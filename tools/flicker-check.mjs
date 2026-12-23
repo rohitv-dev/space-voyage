@@ -1,20 +1,12 @@
 // Drags the camera in the real game and looks at every frame for areas that go black for a moment.
 // Usage: node tools/flicker-check.mjs [query ...]   Saves the worst frames to captures/flicker.
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { chromium } from '@playwright/test';
-import { createServer } from 'vite';
+import { writeFileSync } from 'node:fs';
+import { fail, folder, withGame } from './browser.mjs';
 
 const views = process.argv.length > 2 ? process.argv.slice(2) : ['shot=edge-on', 'shot=tilted', 'shot=skimming', 'shot=inside-disc'];
-mkdirSync('captures/flicker', { recursive: true });
-const server = await createServer({ server: { port: 5190, strictPort: true }, logLevel: 'error' });
-await server.listen();
-const browser = await chromium.launch({ channel: 'chrome' });
-let bad = 0;
-for (const [v, view] of views.entries()) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  page.on('console', (m) => { if (m.type() === 'error') console.log(m.text().slice(0, 500)); });
-  await page.goto(`http://localhost:5190/?${view}`);
-  await page.waitForFunction(() => window.voyage || window.voyageError);
+const out = folder('flicker');
+await withGame(async (open) => { for (const [v, view] of views.entries()) {
+  const page = await open(view, { width: 1280, height: 720 });
   await page.waitForTimeout(700);
   await page.evaluate(() => {
     const [w, h] = [64, 36];
@@ -22,7 +14,7 @@ for (const [v, view] of views.entries()) {
     const canvas = document.querySelector('canvas');
     const kept = [];
     window.found = [];
-    window.seen = 0;
+    window.seen = window.most = 0;
     const tick = () => {
       small.drawImage(canvas, 0, 0, w, h);
       const data = small.getImageData(0, 0, w, h).data;
@@ -36,7 +28,7 @@ for (const [v, view] of views.entries()) {
         const [a, b, c] = kept;
         let count = 0;
         for (let i = 0; i < w * h; i++) if (b.light[i] === 0 && (a.light[i] > 3 || c.light[i] > 3)) count++;
-        window.most = Math.max(window.most ?? 0, count);
+        window.most = Math.max(window.most, count);
         if (count > 400) {
           const entry = { frame: window.seen, count };
           window.found.push(entry);
@@ -58,12 +50,9 @@ for (const [v, view] of views.entries()) {
   await page.mouse.up();
   await page.waitForTimeout(400);
   const { found, seen, exposure, most } = await page.evaluate(async () => ({ found: window.found, seen: window.seen, exposure: await window.voyage.exposure(), most: window.most }));
-  bad += found.length + (exposure.some(Number.isNaN) ? 1 : 0);
+  if (found.length || exposure.some(Number.isNaN)) fail(`${view} has dark flashes or invalid light`);
   console.log(view.padEnd(34), `${seen} frames, ${found.length} blanked, largest change ${most} of 2304 cells`, found.slice(0, 6).map((f) => `${f.frame}:${f.count}`).join(' '), `exposure ${exposure.map((x) => x.toFixed(3)).join(' ')}`);
-  found.forEach((f, i) => { if (f.png) writeFileSync(`captures/flicker/${v}-${i}.png`, Buffer.from(f.png, 'base64')); });
-  await page.screenshot({ path: `captures/flicker/${v}-end.png` });
+  found.forEach((f, i) => { if (f.png) writeFileSync(`${out}/${v}-${i}.png`, Buffer.from(f.png, 'base64')); });
+  await page.screenshot({ path: `${out}/${v}-end.png` });
   await page.close();
-}
-await browser.close();
-await server.close();
-console.log(bad ? `FOUND ${bad} dark frames` : 'No dark flashes.');
+} });

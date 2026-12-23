@@ -1,43 +1,46 @@
-// Plays the real game: start-up test, the fly-to key, quality switching and window resizing.
-import { chromium } from '@playwright/test';
-import { createServer } from 'vite';
+// Plays the real game: flying, looking, taking back control, quality switching and window resizing.
+import { fail, folder, withGame } from './browser.mjs';
 
-const server = await createServer({ server: { port: 5192, strictPort: true }, logLevel: 'error' });
-await server.listen();
-const browser = await chromium.launch({ channel: 'chrome' });
-const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
-page.on('console', (m) => { if (m.type() === 'error') console.log(m.text().slice(0, 500)); });
-page.on('pageerror', (e) => console.log('ERROR', e.message));
-const began = Date.now();
-await page.goto('http://localhost:5192/');
-await page.waitForFunction(() => window.voyage || window.voyageError);
-console.log(`ready after ${((Date.now() - began) / 1000).toFixed(1)} s`, JSON.stringify(await page.evaluate(() => window.voyage.quality())));
-await page.waitForTimeout(1200);
-await page.evaluate(() => {
-  window.frames = [];
-  let last = performance.now();
-  const tick = (now) => { window.frames.push([now - last, window.voyage.distance()]); last = now; requestAnimationFrame(tick); };
-  requestAnimationFrame(tick);
-});
-await page.keyboard.press('KeyF');
-await page.waitForFunction(() => !window.voyage.flyingThere(), null, { timeout: 30000 });
-const frames = (await page.evaluate(() => window.frames)).slice(1);
-const slow = frames.filter(([ms]) => ms > 20);
-console.log(`fly-to: ${(frames.reduce((s, [ms]) => s + ms, 0) / 1000).toFixed(1)} s, worst ${Math.max(...frames.map(([ms]) => ms)).toFixed(1)} ms, over 20 ms: ${slow.length}, ends at ${frames.at(-1)[1].toFixed(1)}`);
-for (const [ms, d] of slow.slice(0, 6)) console.log(`  ${ms.toFixed(1)} ms at distance ${d.toFixed(0)}`);
-await page.waitForTimeout(800);
-await page.screenshot({ path: 'captures/play-arrived.png' });
-console.log(await page.locator('#overlay').innerText());
-for (const name of ['high', 'medium', 'low']) {
+const out = folder('play');
+const expect = (what, ok, detail = '') => { if (ok) console.log(`ok ${what} ${detail}`); else fail(`${what} ${detail}`); };
+
+await withGame(async (open) => {
+  const page = await open('shot=tilted');
+  const distance = () => page.evaluate(() => window.voyage.distance());
+  const flying = () => page.evaluate(() => window.voyage.flyingThere());
+  const quality = () => page.evaluate(() => window.voyage.quality());
+  const hold = async (key, ms) => { await page.keyboard.down(key); await page.waitForTimeout(ms); await page.keyboard.up(key); };
+
+  const start = await distance();
+  await hold('KeyW', 1500);
+  const near = await distance();
+  expect('W flies closer', near < start - 1, `${start.toFixed(1)} to ${near.toFixed(1)}`);
+  await page.waitForTimeout(1500); // coast to a stop
+  const stopped = await distance();
+  await hold('KeyS', 1500);
+  expect('S flies back', await distance() > stopped + 1);
+
+  await page.mouse.move(640, 360); await page.mouse.down(); await page.mouse.move(760, 330, { steps: 8 }); await page.mouse.up();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${out}/looked-aside.png` });
+
+  await page.keyboard.press('KeyF');
+  await page.waitForTimeout(200);
+  expect('F starts the automatic flight', await flying());
+  await hold('KeyA', 100);
+  expect('steering takes back control', !await flying());
+
+  for (const name of ['high', 'medium', 'low']) {
+    await page.keyboard.press('KeyG');
+    await page.waitForTimeout(700);
+    const { choice, width, height } = await quality();
+    expect(`G picks ${name}`, choice === name, `${width}x${height}`);
+    await page.screenshot({ path: `${out}/${name}.png` });
+  }
   await page.keyboard.press('KeyG');
-  await page.waitForTimeout(900);
-  console.log(name, JSON.stringify(await page.evaluate(() => window.voyage.quality())));
-  await page.screenshot({ path: `captures/play-${name}.png` });
-}
-await page.keyboard.press('KeyG');
-await page.setViewportSize({ width: 1000, height: 900 });
-await page.waitForTimeout(1200);
-console.log('resized', JSON.stringify(await page.evaluate(() => window.voyage.quality())));
-await page.screenshot({ path: 'captures/play-resized.png' });
-await browser.close();
-await server.close();
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.waitForTimeout(800);
+  const { choice, width, height } = await quality();
+  expect('resizing follows the window', choice === 'auto' && Math.abs(width / height - 1000 / 900) < 0.01, `${width}x${height}`);
+  await page.screenshot({ path: `${out}/resized.png` });
+});

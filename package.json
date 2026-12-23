@@ -8,9 +8,12 @@
     "build": "tsc --noEmit && vite build && node tools/check-build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "capture": "node tools/capture.mjs"
+    "check": "npm test && npm run build",
+    "check:gpu": "node tools/table-check.mjs && node tools/play-check.mjs && node tools/slow-check.mjs && node tools/flicker-check.mjs && node tools/journey.mjs"
   },
-  "dependencies": { "three": "0.188.0" },
+  "dependencies": {
+    "three": "0.188.0"
+  },
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@types/three": "0.188.0",
