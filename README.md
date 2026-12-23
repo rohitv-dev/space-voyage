@@ -31,7 +31,7 @@ npm run dev
 
 Then open http://localhost:5173.
 
-`npm test` runs the tests, and `npm run build` makes the finished site in `dist`.
+`npm run build` makes the finished site in `dist`. [docs/development.md](docs/development.md) explains the code and how to test it.
 
 It is tuned for 60 fps at 1080p on a GTX 1660 Super. Quality drops automatically on slower graphics cards, but those have not been tested.
 

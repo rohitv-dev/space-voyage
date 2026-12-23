@@ -1,6 +1,6 @@
 # Milestone 1 plan: Sagittarius A*
 
-Status: **approved 2026-12-23**.
+Status: **finished 2026-12-23**. This is the plan as approved, with what changed under Progress. For the code as it is now, see [development.md](development.md).
 
 ## What you will get
 
@@ -206,7 +206,7 @@ I will put each shot beside its reference, list the three weakest things, fix th
 - **Fixed black boxes while moving the camera, found by the user:** rounding at the hole's exact centre made one invalid pixel, which the glow spread. `tools/flicker-check.mjs` drags the camera and guards against it.
 - **Re-timed in stage 8:** see below.
 
-**Stage 8 built, 2026-12-23, awaiting approval of Milestone 1.** Flaws fixed after comparing with the references.
+**Stage 8 built and Milestone 1 approved, 2026-12-23.** Flaws fixed after comparing with the references.
 
 - **Bent images:** the disc's lensed image is now solved exactly at full resolution everywhere, like the photon ring. This removed the grain in the lower arc, and one of the two layers rebuilt from past frames. It is drawn as a thin sheet, so its strands look crisper than in a full volume.
 - **Fine strands:** strands too thin for a pixel fade to a softened copy of the noise, then to their average.
