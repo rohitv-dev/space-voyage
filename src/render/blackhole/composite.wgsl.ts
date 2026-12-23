@@ -85,7 +85,7 @@ fn ringImage(
 fn unsquash(c: vec3f) -> vec3f { return c / max(1.0 - max(c.r, max(c.g, c.b)), 0.01); }`, [lensing, gas]);
 
 /**
- * Stacks the disc's images, nearest first, and applies a filmic curve per channel so orange stays orange.
+ * Stacks the disc's images, nearest first, in front of the sky.
  * speck: how much the hole is drawn as a point instead of a disc (0..1), and the disc's radius in pixels.
  */
 export const compositeBlackHole = wgslFn(/* wgsl */ `
@@ -136,7 +136,5 @@ fn compositeBlackHole(
   let core = (0.7 + 13.0 / (1.0 + 0.6 * grown)) * exp(-spread / (2.6 + 0.12 * grown));
   let point = select(0.0, core + 0.14 * exp(-sqrt(spread) / 6.0), facing < 0.0);
   let tint = mix(vec3f(1.0, 0.55, 0.26), vec3f(1.0, 0.24, 0.05), smoothstep(1.0, 6.0, speck.y));
-  let c = mix(shape + hidden, tint * point + sky, speck.x);
-  // Curve fit by K. Narkowicz.
-  return clamp(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));
+  return mix(shape + hidden, tint * point + sky, speck.x);
 }`, [ringImage, galaxy, skyAngle]);

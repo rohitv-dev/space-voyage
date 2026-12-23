@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { shots, viewFromShot } from '../src/debug/shots';
 import { CLOSEST, flightView, startFlight, stepFlight, type Flight, type FlightInput } from '../src/flight/flight';
+import { stepFlyTo } from '../src/flight/flyTo';
 import { cross, dot, length, sub } from '../src/space/vec3';
 import { sagittariusA } from '../src/world/handcrafted';
 
@@ -48,5 +49,30 @@ describe('flight', () => {
     expect(dot(stepFlight(start, { ...still, turn: [0, 0.1, 0] }, 1 / 60, sagittariusA).forward, start.up)).toBeGreaterThan(0);
     const spun = fly(start, { ...still, turn: [0.03, 0.02, 0.01] }, 60);
     expect(length(sub(cross(spun.right, spun.up), [-spun.forward[0], -spun.forward[1], -spun.forward[2]]))).toBeLessThan(1e-9);
+  });
+});
+
+describe('automatic flight to the hole', () => {
+  const starts = {
+    'a light-year away': startFlight(viewFromShot(shots.speck), sagittariusA),
+    'facing exactly away': startFlight(viewFromShot({ ...shots.speck, yaw: 180 }), sagittariusA),
+    'close, below and tilted': startFlight(viewFromShot({ ...shots['inside-disc'], elevation: -50, yaw: 120, pitch: 40 }), sagittariusA),
+    'over the pole': startFlight(viewFromShot({ ...shots.tilted, elevation: 90 }), sagittariusA),
+  };
+  for (const [name, start] of Object.entries(starts)) it(`arrives level and facing the hole from ${name}`, () => {
+    let flight = start, arrived = false, frames = 0;
+    for (; frames < 40 * 60 && !arrived; frames++) {
+      const before = flight;
+      ({ flight, arrived } = stepFlyTo(flight, 1 / 60, sagittariusA));
+      expect(distance(flight)).toBeGreaterThan(CLOSEST);
+      // No jerks: neither the view nor the distance may jump.
+      expect(dot(before.forward, flight.forward)).toBeGreaterThan(Math.cos(0.12));
+      expect(Math.abs(Math.log(distance(flight) / distance(before)))).toBeLessThan(0.025);
+    }
+    expect(arrived).toBe(true);
+    const end = flightView(flight, sagittariusA);
+    expect(length(end.position)).toBeCloseTo(27, 0);
+    expect(dot(end.forward, end.position) / length(end.position)).toBeLessThan(-0.9999);
+    expect(end.up[1]).toBeGreaterThan(0.95);
   });
 });

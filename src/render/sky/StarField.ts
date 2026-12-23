@@ -27,15 +27,16 @@ const REACH = 3; // sprite half-width, in standard deviations
 export class StarField {
   /** Light-years per horizon radius. */
   readonly unit = uniform(1);
-  private readonly target: RenderTarget;
+  private readonly target = new RenderTarget(1, 1, { type: HalfFloatType, format: RGBAFormat, depthBuffer: false });
+  private readonly size = uniform(new Vector2(1, 1));
+  private readonly density = uniform(1);
   private readonly lensNode;
   private readonly clearNode;
   private readonly placeNode;
   private readonly mesh: Mesh;
   private readonly camera = new OrthographicCamera();
 
-  constructor(private readonly renderer: WebGPURenderer, width: number, height: number, stars: Stars, inputs: SkyInputs) {
-    this.target = new RenderTarget(width, height, { type: HalfFloatType, format: RGBAFormat, depthBuffer: false });
+  constructor(private readonly renderer: WebGPURenderer, stars: Stars, inputs: SkyInputs) {
     const { lut, noise, eye, right, up, forward, scale } = inputs;
 
     const lensTexture = new StorageTexture(LENS_SIZE, 1);
@@ -59,7 +60,7 @@ export class StarField {
       const star = source.element(instanceIndex.div(uint(2)));
       const spot = (placeStar({
         lens, lensSampler: sampler(lens), noise, noiseSampler: sampler(noise), star, seed: float(instanceIndex.div(uint(2))),
-        second: float(instanceIndex.mod(uint(2))), eye, unit: this.unit, right, up, forward, scale, height: float(height),
+        second: float(instanceIndex.mod(uint(2))), eye, unit: this.unit, right, up, forward, scale, density: this.density,
       }) as unknown as Node<'vec4'>).toVar();
       If(spot.z.greaterThan(0), () => {
         const slot = atomicAdd(counter.element(uint(1)), uint(1)).toVar();
@@ -89,8 +90,7 @@ export class StarField {
     );
     // Slots past the limit were never written, so their size is stale: hide them.
     const kept = float(instanceIndex.lessThan(uint(MOST)));
-    const size = uniform(new Vector2(width, height));
-    material.vertexNode = vec4(spot.xy.add(pixels.mul(2).div(size)).mul(kept), 0, 1);
+    material.vertexNode = vec4(spot.xy.add(pixels.mul(2).div(this.size)).mul(kept), 0, 1);
     const place = varying(corner);
     material.colorNode = varying(light.xyz).mul(exp(place.dot(place).mul(-0.5)));
     this.mesh = new Mesh(geometry, material);
@@ -99,6 +99,13 @@ export class StarField {
 
   /** Light of the stars, in the same units as the disc. */
   get image(): Texture { return this.target.texture; }
+
+  /** density: drawn pixels per window pixel, along one side. */
+  resize(width: number, height: number, density: number): void {
+    this.density.value = Math.min(4, density * density);
+    this.target.setSize(width, height);
+    this.size.value.set(width, height);
+  }
 
   async prepare(): Promise<void> {
     this.renderer.setRenderTarget(this.target);

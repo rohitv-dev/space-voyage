@@ -29,15 +29,16 @@ fn sampleHistory(history: texture_2d<f32>, s: sampler, uv: vec2f, size: vec2f) -
 
 /**
  * offset: this frame's sample shift, in small pixels. pick: 0 for the direct layer, 1 for the lensed one.
+ * traced: size of the small image, which may fill only a corner of its texture.
  * turned: how far a very distant point at this pixel moved, from the camera turning alone.
  * frame: frames since the last reset. truth: 1 to average everything, for reference renders of a still view.
  */
 export const accumulateLayer = wgslFn(/* wgsl */ `
 fn accumulateLayer(
   layer: texture_2d<f32>, motion: texture_2d<f32>, history: texture_2d<f32>, historySampler: sampler,
-  pixel: vec2f, offset: vec2f, pick: f32, frame: f32, truth: f32, turned: vec2f,
+  pixel: vec2f, offset: vec2f, pick: f32, frame: f32, truth: f32, turned: vec2f, traced: vec2f,
 ) -> vec4f {
-  let small = vec2i(textureDimensions(layer));
+  let small = vec2i(traced);
   let size = vec2f(textureDimensions(history));
   let ratio = vec2f(small) / size;
   let q = (pixel + 0.5) * ratio - offset;

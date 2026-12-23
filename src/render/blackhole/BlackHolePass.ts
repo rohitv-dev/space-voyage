@@ -52,6 +52,7 @@ function storage(width: number, height: number): StorageTexture {
   return result;
 }
 
+const groups = (size: Vector2) => [Math.ceil(size.x / 8), Math.ceil(size.y / 8), 1];
 const vector = () => uniform(new Vector3());
 const OFFSETS = 32;
 
@@ -60,7 +61,7 @@ const OFFSETS = 32;
  *   sky         stars, with their light bent around the hole
  *   trace       small, shifted samples of the disc's direct and lensed images, with their motion
  *   accumulate  rebuilds both images at full resolution from past frames
- *   screen      adds the photon ring and tone mapping
+ *   screen      adds the photon ring and the sky, as light that Finish turns into a picture
  */
 export class BlackHolePass {
   readonly table: StorageTexture;
@@ -86,27 +87,31 @@ export class BlackHolePass {
   private readonly truthFlag = uniform(0);
   private readonly pixelAngle = uniform(0);
   private readonly speck = uniform(new Vector2());
+  private readonly full = uniform(new Vector2(1, 1));
+  /** Size of the traced image. It can shrink at any moment, since its textures keep room for the largest. */
+  private readonly traced = uniform(new Vector2(1, 1));
+  private readonly small = [storage(1, 1), storage(1, 1), storage(1, 1)];
+  private readonly large = [storage(1, 1), storage(1, 1), storage(1, 1), storage(1, 1)];
   private readonly traceNode;
   private readonly accumulateNodes;
   private readonly screens: QuadMesh[];
   private count = 0;
   private time = 0;
 
-  constructor(private readonly renderer: WebGPURenderer, readonly width: number, readonly height: number, stars: Stars, resolution = 0.5) {
-    const w = Math.round(width * resolution), h = Math.round(height * resolution);
+  constructor(private readonly renderer: WebGPURenderer, stars: Stars) {
     this.table = createLightTable(renderer);
-    const direct = storage(w, h), lensed = storage(w, h), motion = storage(w, h);
+    const [direct, lensed, motion] = this.small;
     const lut = texture(this.table), noise = texture3D(this.noise);
     const shared = {
       lut, lutSampler: sampler(lut), noise, noiseSampler: sampler(noise), eye: this.eye, disc: this.disc, look: this.look,
     };
     const camera = { right: this.right, up: this.up, forward: this.forward, scale: this.scale };
 
-    this.stars = new StarField(renderer, width, height, stars, { lut, noise, eye: this.eye, ...camera });
+    this.stars = new StarField(renderer, stars, { lut, noise, eye: this.eye, ...camera });
 
     this.traceNode = Fn(() => {
       const pixel = vec2(globalId.xy);
-      const screen = pixel.add(0.5).add(this.offset).div(vec2(w, h)).toVar();
+      const screen = pixel.add(0.5).add(this.offset).div(this.traced).toVar();
       const layer = (traceBlackHole({
         ...shared, direction: cameraRay({ screen, ...camera }), screen, maxSteps: this.maxSteps,
         jitter: stepJitter({ pixel, frame: this.frame }),
@@ -115,12 +120,12 @@ export class BlackHolePass {
       textureStore(direct, uvec2(globalId.xy), layer);
       textureStore(lensed, uvec2(globalId.xy), readLensedLayer());
       textureStore(motion, uvec2(globalId.xy), readMotion());
-    })().compute([Math.ceil(w / 8), Math.ceil(h / 8), 1], [8, 8]);
+    })().computeKernel([8, 8]);
 
     // Two sets of history: each frame reads one and writes the other.
-    const history = [0, 1].map(() => [storage(width, height), storage(width, height)]);
+    const history = [this.large.slice(0, 2), this.large.slice(2)];
     this.accumulateNodes = [0, 1].map((target) => Fn(() => {
-      const screen = vec2(globalId.xy).add(0.5).div(vec2(width, height)).toVar();
+      const screen = vec2(globalId.xy).add(0.5).div(this.full).toVar();
       const turned = (screenOf({
         ray: cameraRay({ screen, ...camera }), right: this.oldRight, up: this.oldUp, forward: this.oldForward, scale: this.scale,
       }) as unknown as Node<'vec2'>).sub(screen).toVar();
@@ -128,15 +133,15 @@ export class BlackHolePass {
         const old = texture(history[1 - target][pick]);
         textureStore(history[target][pick], uvec2(globalId.xy), accumulateLayer({
           layer: texture(layer), motion: texture(motion), history: old, historySampler: sampler(old),
-          pixel: vec2(globalId.xy), offset: this.offset, pick, frame: this.frame, truth: this.truthFlag, turned,
+          pixel: vec2(globalId.xy), offset: this.offset, pick, frame: this.frame, truth: this.truthFlag, turned, traced: this.traced,
         }));
       });
-    })().compute([Math.ceil(width / 8), Math.ceil(height / 8), 1], [8, 8]));
+    })().computeKernel([8, 8]));
 
     this.screens = [0, 1].map((target) => {
       const material = new MeshBasicNodeMaterial();
       const at = screenCoordinate.xy;
-      const direction = cameraRay({ screen: at.div(vec2(width, height)), ...camera });
+      const direction = cameraRay({ screen: at.div(this.full), ...camera });
       material.colorNode = compositeBlackHole({
         direct: textureLoad(history[target][0], at.toIVec2()), lensed: textureLoad(history[target][1], at.toIVec2()),
         stars: textureLoad(this.stars.image, at.toIVec2()), ...shared, direction, pixelAngle: this.pixelAngle, speck: this.speck,
@@ -148,9 +153,27 @@ export class BlackHolePass {
   /** Builds every shader now, so nothing stalls when the disc first appears. */
   async prepare(): Promise<void> {
     this.stars.place();
-    this.renderer.compute([this.traceNode, ...this.accumulateNodes]);
+    this.renderer.compute(this.traceNode, [1, 1, 1]);
+    for (const node of this.accumulateNodes) this.renderer.compute(node, [1, 1, 1]);
     await this.stars.prepare();
     for (const screen of this.screens) await this.renderer.compileAsync(screen, screen.camera);
+  }
+
+  /** most: the largest share of the width and height that the disc will be traced at. density: drawn pixels per window pixel. */
+  resize(width: number, height: number, most: number, density: number): void {
+    this.full.value.set(width, height);
+    for (const image of this.large) image.setSize(width, height, 1);
+    for (const image of this.small) image.setSize(Math.ceil(width * most), Math.ceil(height * most), 1);
+    this.stars.resize(width, height, density);
+    this.setDetail(most, this.maxSteps.value);
+    this.reset();
+  }
+
+  /** Changes the disc's resolution and step count. Safe during flight. */
+  setDetail(share: number, steps: number): void {
+    const { x, y } = this.full.value, room = this.small[0].image as { width: number; height: number };
+    this.traced.value.set(Math.min(room.width, Math.round(x * share)), Math.min(room.height, Math.round(y * share)));
+    this.maxSteps.value = steps;
   }
 
   /** Forget past frames, after a jump or a cut. */
@@ -165,8 +188,9 @@ export class BlackHolePass {
       if (this.count === 0) old.value.copy(now.value);
     }
     const tangent = Math.tan((view.fov * Math.PI) / 360);
-    this.scale.value.set((tangent * this.width) / this.height, tangent);
-    this.pixelAngle.value = (2 * tangent) / this.height;
+    const { x: width, y: height } = this.full.value;
+    this.scale.value.set((tangent * width) / height, tangent);
+    this.pixelAngle.value = (2 * tangent) / height;
     // Too small to trace, it is drawn as a point. Artistic: never fainter than a bright star.
     const distance = Math.hypot(...view.position);
     const radius = hole.discOuter / distance / this.pixelAngle.value; // in pixels
@@ -187,10 +211,10 @@ export class BlackHolePass {
   /** True while the hole is only a point, so the disc's passes can rest. */
   get isPoint(): boolean { return this.speck.value.x >= 1; }
 
-  trace(): void { if (!this.isPoint) this.renderer.compute(this.traceNode); }
+  trace(): void { if (!this.isPoint) this.renderer.compute(this.traceNode, groups(this.traced.value)); }
   accumulate(): void {
     if (this.isPoint) this.count = this.count % 2; // start afresh, but keep the two histories in step
-    else this.renderer.compute(this.accumulateNodes[this.count % 2]);
+    else this.renderer.compute(this.accumulateNodes[this.count % 2], groups(this.full.value));
   }
   draw(): void { this.screens[this.count % 2].render(this.renderer); }
 }

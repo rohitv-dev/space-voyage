@@ -82,13 +82,14 @@ const starLook = wgsl('var<private> starLight: vec4f;');
 
 /**
  * Places one image of one star. Returns its screen position (-1..1) and its size along and across the
- * stretch, in pixels. Size 0 means nothing to draw. Colour and stretch direction are read separately.
+ * stretch, in pixels. density: drawn pixels per window pixel, squared, so stretched pictures keep the same
+ * starlight. Size 0 means nothing to draw. Colour and stretch direction are read separately.
  */
 export const placeStar = wgslFn(/* wgsl */ `
 fn placeStar(
   lens: texture_2d<f32>, lensSampler: sampler, noise: texture_3d<f32>, noiseSampler: sampler,
   star: vec4f, seed: f32, second: f32, eye: vec3f, unit: f32,
-  right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, height: f32,
+  right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, density: f32,
 ) -> vec4f {
   let nothing = vec4f(0.0);
   let away = star.xyz - eye * unit;
@@ -131,7 +132,7 @@ fn placeStar(
   // The lens gathers more of the star's light. Capped, so a perfect alignment cannot flash.
   // Stars right behind the camera would focus onto the ring's edge, too finely to size reliably: fade them.
   let behind = 1.0 - second * smoothstep(2.4, 2.9, angle);
-  let flux = light * min(tangential * radial, 12.0) * behind;
+  let flux = light * density * min(tangential * radial, 12.0) * behind;
   if (flux < 0.006) { return nothing; }
 
   // Stars are points, given a slight width so that the lens draws them into short arcs.

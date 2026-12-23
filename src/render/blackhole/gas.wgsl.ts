@@ -9,7 +9,10 @@ export const gas = wgsl(/* wgsl */ `
 // Deep red, orange, then peach as heat rises.
 fn discColour(heat: f32) -> vec3f {
   let h = max(heat, 0.0);
-  return vec3f(1.0, 0.185, 0.045) * pow(vec3f(h), vec3f(1.8, 2.7, 4.6));
+  let c = vec3f(1.0, 0.185, 0.045) * pow(vec3f(h), vec3f(1.8, 2.7, 4.6));
+  // Blue never overtakes green, so the hottest gas turns cream rather than pink.
+  let over = c.b / max(0.62 * c.g, 1e-6);
+  return vec3f(c.rg, c.b / sqrt(sqrt(1.0 + over * over * over * over)));
 }
 
 // Long filaments that shear with the orbit, 0..1. Two copies half a cycle apart fade in and out,

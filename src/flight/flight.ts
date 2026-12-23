@@ -22,11 +22,11 @@ export interface Flight {
   readonly fov: number;
 }
 
-type Hole = Place & { readonly blackHole: BlackHole };
+export type Hole = Place & { readonly blackHole: BlackHole };
 
 /** The camera is gently held outside this distance, in horizon radii. */
 export const CLOSEST = 1.6;
-const SPEED = 0.45; // share of the remaining distance covered per second
+export const SPEED = 0.45; // share of the remaining distance covered per second
 const BOOST = 3;
 const RESPONSE = 0.35; // seconds for the throttle to follow the keys
 
@@ -42,7 +42,7 @@ export function flightView(flight: Flight, hole: Hole): View {
   return { position: scale(displacement(hole.position, flight.position), 1 / radius), right, up, forward, fov };
 }
 
-const spin = (a: Vec3, b: Vec3, angle: number): [Vec3, Vec3] => [
+export const spin = (a: Vec3, b: Vec3, angle: number): [Vec3, Vec3] => [
   add(scale(a, Math.cos(angle)), scale(b, Math.sin(angle))),
   add(scale(b, Math.cos(angle)), scale(a, -Math.sin(angle))),
 ];

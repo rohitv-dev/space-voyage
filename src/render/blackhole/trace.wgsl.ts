@@ -44,18 +44,25 @@ fn previousScreen(
   let angle = sense * atan2(sideLength, dot(outward, gasThen));
   let goal = angle + turnPi * round((theta - angle) / turnPi);
 
-  // Secant search for the view angle whose ray passes through the gas.
+  // Secant search for the view angle whose ray passes through the gas. Once the answer is found, rounding
+  // errors in the table can throw the next guess far off, so steps must shrink and the best guess is kept.
   var x0 = view;
   var f0 = rayRadius(lut, s, castRay(lut, s, 1.0 / r, outward, across, cos(x0), sin(x0)), goal) - u;
   var x1 = view + 0.03 / r;
+  var found = x0;
+  var miss = abs(f0);
+  var reach = 0.2;
   for (var i = 0; i < 4; i++) {
     let f1 = rayRadius(lut, s, castRay(lut, s, 1.0 / r, outward, across, cos(x1), sin(x1)), goal) - u;
+    if (abs(f1) < miss) { miss = abs(f1); found = x1; }
     let slope = (f1 - f0) / (x1 - x0);
-    if (abs(slope) < 1e-9) { break; }
-    let next = x1 - clamp(f1 / slope, -0.2, 0.2);
+    if (abs(slope) < 1e-9 || miss < 2e-5 * u) { break; }
+    let next = x1 - clamp(f1 / slope, -reach, reach);
     x0 = x1; f0 = f1; x1 = next;
+    reach *= 0.4;
     if (abs(x1 - x0) < 1e-6) { break; }
   }
+  x1 = found;
   if (abs(x1 - view) > 0.5 || x1 <= 0.0 || x1 >= 3.14159265) { return vec3f(0.0); }
   return toScreen(before, cos(x1) * outward + sin(x1) * across);
 }`, [lensing]);

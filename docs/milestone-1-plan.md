@@ -192,3 +192,12 @@ I will put each shot beside its reference, list the three weakest things, fix th
 - **Arrival at 1080p:** a light-year in 7.9 s with Shift held. 476 frames, worst 17.1 ms, none over 20 ms.
 - **Speed at 1080p, slowest of 12 views:** 8.9 ms of the 9.8 ms allowed so far (stars 0.5, disc 4.3, past frames 1.1, ring, glow and tone mapping 3.0).
 - **Left for later:** exposure and bloom (stage 7), and faint beading along dark lanes at low angles (stage 8).
+
+**Stage 7 built, 2026-12-23.** Exposure, bloom, automatic flight and quality scaling.
+
+- **Finish:** `src/render/post/` meters the bright parts of the view, adapts like an eye, adds a small glow, then applies the filmic curve and a fine dither against banding.
+- **F flies to the hole:** 14.7 s from a light-year out, worst frame 17.2 ms. Any steering takes back control. Tests cover awkward starting points.
+- **Quality tiers:** high, medium and low, picked by a short speed test at startup or with G. Inside a tier, late frames lower the disc's resolution first, then its steps. `tools/slow-check.mjs` slows the game on purpose to see detail drop and recover.
+- **Fixed:** a ragged inner rim up close, caused by the search for past gas overshooting after it had converged. The hottest gas no longer turns pink.
+- **Speed at 1080p, slowest of 12 views:** 9.5 ms of the 12 ms budget (stars 0.4, disc 4.3, past frames 1.1, ring and sky 2.9, finish 0.8).
+- **Not tested:** real weak graphics cards. The low tier has only run on the GTX 1660 Super.
