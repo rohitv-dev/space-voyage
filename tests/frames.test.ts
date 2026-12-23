@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createFrame, displacement, move, rebase, toChild, toParent, type Position } from '../src/space/frames';
+import { createFrame, displacement, move, rebase, removeFrame, toChild, toParent, type Position } from '../src/space/frames';
 import { AU, KM, LIGHT_YEAR, MEGAPARSEC } from '../src/space/units';
 import { length, scale, sub } from '../src/space/vec3';
 
@@ -61,5 +61,18 @@ describe('nested frames', () => {
     expect(p.frame).toBe(w.local); // slightly outside, but not past the exit distance
     p = rebase(move(p, [0.5 * 1e15, 0, 0]));
     expect(p.frame).toBe(w.system);
+  });
+
+  it('stays fast with thousands of galaxies, and forgets removed ones', () => {
+    const universe = createFrame('universe', MEGAPARSEC, Infinity);
+    const galaxies = Array.from({ length: 20000 }, (_, i) =>
+      createFrame(`galaxy ${i}`, LIGHT_YEAR, 1e5, { frame: universe, offset: [i, 0, 0] }));
+    const last: Position = { frame: universe, offset: [19999.001, 0, 0] };
+    const start = performance.now();
+    for (let i = 0; i < 100; i++) rebase(last);
+    expect((performance.now() - start) / 100).toBeLessThan(2); // ms; far less in practice
+    expect(rebase(last).frame).toBe(galaxies[19999]);
+    removeFrame(galaxies[19999]);
+    expect(rebase(last).frame).toBe(universe);
   });
 });

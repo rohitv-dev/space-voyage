@@ -1,11 +1,8 @@
-import { horizonRadiusMetres } from '../physics/orbits';
 import { move, rebase } from '../space/frames';
 import { add, cross, dot, length, normalize, scale, type Vec3 } from '../space/vec3';
-import { flightView, SPEED, type Flight, type Hole } from './flight';
+import type { Place } from '../world/types';
+import { flightView, SPEED, type Flight } from './flight';
 
-/** Where the flight ends: far enough to see the whole disc, a little above it. */
-const DISTANCE = 27;
-const ELEVATION = 0.2; // radians
 const FASTEST = 1.15; // the distance shrinks by this power of e each second
 const EASE = 0.9; // seconds to pick up speed
 
@@ -21,26 +18,26 @@ function turnTowards(a: Vec3, b: Vec3, share: number): Vec3 {
 }
 
 /**
- * One step of the automatic flight to a hole. It turns to face the hole, levels out with the disc, speeds up,
+ * One step of the automatic flight to a place. It turns to face it, levels out with its equator, speeds up,
  * then eases to a stop. arrived turns true once it has settled.
  */
-export function stepFlyTo(flight: Flight, seconds: number, hole: Hole): { flight: Flight; arrived: boolean } {
-  const { position } = flightView(flight, hole);
+export function stepFlyTo(flight: Flight, seconds: number, goal: Place): { flight: Flight; arrived: boolean } {
+  const { position } = flightView(flight, goal);
   const distance = length(position);
   const outward = scale(position, 1 / distance);
 
   // Distance shrinks exponentially, and more gently near the end.
-  const left = Math.log(distance / DISTANCE);
+  const left = Math.log(distance / goal.arrival.distance);
   const facing = dot(flight.forward, outward) < -0.9 ? 1 : 0.15; // look first, then go
   const wanted = Math.max(-FASTEST, Math.min(FASTEST, left * 0.8)) * facing;
   const before = -dot(flight.drive, outward) * SPEED;
   const rate = Math.abs(wanted) < Math.abs(before) ? wanted : before + (wanted - before) * (1 - Math.exp(-seconds / EASE));
   const next = distance * Math.exp(-rate * seconds);
 
-  // Drift to a little above the disc, on whichever side the camera is.
+  // Drift to a little above the equator, on whichever side the camera is.
   const elevation = Math.asin(Math.max(-1, Math.min(1, outward[1])));
-  const goal = elevation < 0 ? -ELEVATION : ELEVATION;
-  const raised = elevation + (goal - elevation) * (1 - Math.exp(-0.45 * seconds));
+  const wantedElevation = elevation < 0 ? -goal.arrival.elevation : goal.arrival.elevation;
+  const raised = elevation + (wantedElevation - elevation) * (1 - Math.exp(-0.45 * seconds));
   const level = Math.hypot(outward[0], outward[2]);
   const flat: Vec3 = level > 1e-6 ? [outward[0] / level, 0, outward[2] / level] : [0, 0, 1];
   const direction = add(scale(flat, Math.cos(raised)), [0, Math.sin(raised), 0]);
@@ -53,12 +50,12 @@ export function stepFlyTo(flight: Flight, seconds: number, hole: Hole): { flight
   const right = normalize(cross(forward, up));
 
   const drive = scale(direction, -rate / SPEED);
-  const metres = scale(direction, next * horizonRadiusMetres(hole.blackHole.solarMasses));
+  const metres = scale(direction, next * goal.radius);
   return {
     flight: {
-      ...flight, position: rebase(move(hole.position, metres)), velocity: scale(direction, -rate * distance), drive,
+      ...flight, position: rebase(move(goal.position, metres)), velocity: scale(direction, -rate * distance * goal.radius), drive,
       forward, right, up: cross(right, forward),
     },
-    arrived: Math.abs(left) < 0.01 && dot(forward, direction) < -0.99999 && Math.abs(goal - elevation) < 0.005,
+    arrived: Math.abs(left) < 0.01 && dot(forward, direction) < -0.99999 && Math.abs(wantedElevation - elevation) < 0.005,
   };
 }

@@ -7,7 +7,7 @@
 | `src/physics` | Light bending and orbits | No Three.js. Tested against known answers |
 | `src/space` | Nested frames, positions, vectors | No Three.js. All 64-bit |
 | `src/world` | Places, stars, seeded random numbers | Everything made up has the origin `imagined` |
-| `src/flight` | Steering and automatic flight | No Three.js |
+| `src/flight` | Steering and automatic flight, to any `Place` | No Three.js |
 | `src/render` | Everything drawn. Start at `Scene.ts` | Shaders live in `*.wgsl.ts` files |
 | `src/debug` | Overlay, fixed shots, options in the page address | Used by the tools |
 | `tools` | Checks that run the real game in Chrome | All built on `browser.mjs` |

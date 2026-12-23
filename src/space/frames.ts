@@ -63,10 +63,25 @@ export function rebase(position: Position): Position {
     position = toParent(position);
   }
   for (;;) {
-    const inside = position.frame.children
-      .map((child) => toChild(position, child))
-      .find((p) => length(p.offset) < p.frame.radius);
-    if (!inside) return position;
-    position = inside;
+    const child = childAround(position);
+    if (!child) return position;
+    position = toChild(position, child);
   }
+}
+
+/** Runs for every child in every frame drawn, so it makes no garbage. */
+function childAround({ frame, offset: [x, y, z] }: Position): Frame | undefined {
+  for (const child of frame.children) {
+    const reach = child.radius * (child.unit / frame.unit);
+    const dx = x - child.origin[0], dy = y - child.origin[1], dz = z - child.origin[2];
+    if (dx * dx + dy * dy + dz * dz < reach * reach) return child;
+  }
+  return undefined;
+}
+
+/** Forgets a frame made while travelling. Nothing may be inside it any more. */
+export function removeFrame(frame: Frame): void {
+  const siblings = frame.parent?.children ?? [];
+  const at = siblings.indexOf(frame);
+  if (at >= 0) siblings.splice(at, 1);
 }

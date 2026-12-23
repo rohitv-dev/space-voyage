@@ -23,6 +23,12 @@ export interface Place {
   readonly name: string;
   readonly origin: Origin;
   readonly position: Position;
+  /** Metres. Flight near a place is measured in these. */
+  readonly radius: number;
+  /** The camera is gently held outside this distance, in radii. */
+  readonly closest: number;
+  /** Where an automatic flight ends: distance in radii, and radians above the place's equator. */
+  readonly arrival: { readonly distance: number; readonly elevation: number };
   readonly blackHole?: BlackHole;
 }
 
