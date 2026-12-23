@@ -138,6 +138,6 @@ fn compositeBlackHole(
   let core = (0.7 + 13.0 / (1.0 + 0.6 * grown)) * exp(-spread / (2.6 + 0.12 * grown));
   let point = select(0.0, core + 0.14 * exp(-sqrt(spread) / 6.0), facing < 0.0);
   let tint = mix(vec3f(1.0, 0.55, 0.26), vec3f(1.0, 0.24, 0.05), smoothstep(1.0, 6.0, speck.y));
-  let shadow = select(0.0, smoothstep(0.0, 0.7, -high), facing < 0.0) * gap * (1.0 - speck.x);
-  return vec4f(mix(shape + hidden, tint * point + sky, speck.x), 1.0 - 0.88 * shadow);
+  let shadow = select(0.0, smoothstep(0.0, 0.22, -high), facing < 0.0) * gap * (1.0 - speck.x);
+  return vec4f(mix(shape + hidden, tint * point + sky, speck.x), 1.0 - 0.95 * shadow);
 }`, [ringImage, galaxy, skyAngle]);

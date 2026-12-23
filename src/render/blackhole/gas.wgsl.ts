@@ -70,7 +70,8 @@ fn gasDetail(
 struct Gas { glow: vec3f, density: f32 }  // density is per unit length, before dividing by thickness
 
 fn discEdge(r: f32, disc: vec4f) -> f32 {
-  return smoothstep(disc.x, disc.x * 1.25, r) * (1.0 - smoothstep(disc.y * 0.4, disc.y, r));
+  let fade = 1.0 - smoothstep(disc.y * 0.4, disc.y, r);
+  return smoothstep(disc.x, disc.x * 1.25, r) * fade * sqrt(fade);
 }
 
 // Light and density of the gas at one point. axialImpact and lapse give the Doppler shift.
@@ -79,10 +80,14 @@ fn gasAt(
   disc: vec4f, look: vec4f, axialImpact: f32, lapse: f32,
 ) -> Gas {
   let detail = gasDetail(noise, soft, s, p, r, height, look.z, closeness, squeeze);
-  let strand = smoothstep(0.27, 0.8, detail);
+  // The hottest gas needs deeper lanes, or it would all shine as one smooth band.
+  let inner = 1.0 - smoothstep(1.1, 2.2, r / disc.x);
+  let strand = smoothstep(0.27 + 0.13 * inner, 0.8 + 0.06 * inner, detail);
   let rate = sqrt(0.5 / (r * r * r));
   let shift = sqrt(1.0 - 1.5 / r) / (lapse * (1.0 - rate * axialImpact));
-  let heat = (0.62 + disc.w) * pow(disc.x * 1.6 / r, 1.3) * (0.14 + 1.16 * strand);
+  // The outer gas cools to a dark red before it thins out, so the disc has no visible rim.
+  let cool = 1.0 - 0.3 * smoothstep(0.5, 0.95, r / disc.y);
+  let heat = cool * (0.62 + disc.w) * pow(disc.x * 1.6 / r, 1.3) * (0.14 + 1.16 * strand);
   let glow = discColour(heat * mix(1.0, shift, 0.6)) * pow(shift, look.y) * look.x * 2.2;
   // Gas thins out around the camera, so flying through the disc shows streams rather than fog.
   return Gas(glow, exp(-height * height) * discEdge(r, disc) * (0.5 + 2.6 * strand) * mix(1.0, 0.1, closeness));
