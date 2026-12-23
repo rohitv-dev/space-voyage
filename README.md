@@ -8,6 +8,8 @@ So far there is one place to visit: Sagittarius A*, the black hole at the centre
 - The disc's colour and brightness are artistic, since the real one is dim. Its gas also moves much faster than in reality.
 - The stars around it are imagined.
 
+**Play it:** https://rohitv-dev.github.io/space-voyage/ (needs a current Chrome or Edge on a computer)
+
 ## Controls
 
 | Key | Action |
@@ -19,6 +21,7 @@ So far there is one place to visit: Sagittarius A*, the black hole at the centre
 | Shift | Fly faster |
 | F | Fly to the black hole |
 | G | Change quality |
+| P | Show performance |
 
 ## Run it
 

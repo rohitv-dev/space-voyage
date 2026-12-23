@@ -26,7 +26,7 @@ async function start(): Promise<void> {
   const scene = new Scene(renderer, await loadStars(options.stars, 11));
   scene.hole.truth = options.truth;
   const overlay = new Overlay(renderer, element('#overlay'), gpuName);
-  element('#overlay').hidden = element('#help').hidden = options.clean;
+  element('#help').hidden = options.clean;
 
   const render = (view: View, seconds: number, step: number) => scene.render(sagittariusA.blackHole, view, seconds, step,
     (name, run) => overlay.pass(name, () => { for (let i = 0; i < options.repeat; i++) run(); }));
@@ -49,6 +49,7 @@ async function start(): Promise<void> {
   addEventListener('keydown', (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'KeyF') flyingThere = !flyingThere;
+    if (event.code === 'KeyP') element('#overlay').hidden = !element('#overlay').hidden;
     if (event.code === 'KeyG') { quality.next(); showQuality(); }
   });
   let resizing = 0;

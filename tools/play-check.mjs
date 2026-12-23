@@ -30,6 +30,11 @@ await withGame(async (open) => {
   await hold('KeyA', 100);
   expect('steering takes back control', !await flying());
 
+  const panel = page.locator('#overlay');
+  const hidden = !await panel.isVisible();
+  await page.keyboard.press('KeyP');
+  expect('P shows the performance panel', hidden && await panel.isVisible());
+
   for (const name of ['high', 'medium', 'low']) {
     await page.keyboard.press('KeyG');
     await page.waitForTimeout(700);

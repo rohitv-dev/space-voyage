@@ -28,6 +28,8 @@ The tools need Chrome. Sheets and comparisons also need ImageMagick, and timings
 
 **Before and after a refactor,** capture the same shots and compare them. Scripted shots repeat almost exactly: a few pixels differ, because overlapping stars are added in a varying order.
 
+**Publishing:** each push to `main` tests, builds and publishes the game to GitHub Pages, using `.github/workflows/pages.yml`.
+
 ## Things that are easy to get wrong
 
 - **Timings:** another program on the graphics card spoils them. So does a lightly loaded card, which lowers its clock, so trust `sweep.mjs` and not the overlay.
