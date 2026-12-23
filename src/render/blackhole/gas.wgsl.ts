@@ -15,8 +15,6 @@ fn discColour(heat: f32) -> vec3f {
   return vec3f(c.rg, c.b / sqrt(sqrt(1.0 + over * over * over * over)));
 }
 
-// Long filaments that shear with the orbit, 0..1. Two copies half a cycle apart fade in and out,
-// so the pattern never winds up into rings.
 // Half-thickness relative to its maximum: thin near the hole, fuller further out, tapering at the rim.
 fn discProfile(r: f32, disc: vec4f) -> f32 {
   let x = (r - disc.x) / (disc.y - disc.x);
@@ -35,6 +33,8 @@ fn strands(noise: texture_3d<f32>, soft: texture_3d<f32>, s: sampler, p: vec3f, 
   return mix(textureSampleLevel(noise, s, p, 0.0), smoothed, blur);
 }
 
+// Long filaments that shear with the orbit, 0..1. Two copies half a cycle apart fade in and out,
+// so the pattern never winds up into rings.
 // squeeze: how much log(r) one pixel spans.
 // closeness: 0 far away, 1 beside the camera, where extra fine strands appear.
 fn gasDetail(

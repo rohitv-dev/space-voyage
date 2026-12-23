@@ -27,7 +27,7 @@ export class Overlay {
     });
   }
 
-  endFrame(now: number, extra: string): void {
+  endFrame(now: number, extra: string[]): void {
     if (this.lastFrame) { this.frames.push(now - this.lastFrame); if (this.frames.length > SAMPLES) this.frames.shift(); }
     this.lastFrame = now;
     if (now - this.lastDraw < 250) return;
@@ -38,7 +38,7 @@ export class Overlay {
       this.gpuName, ...passes,
       `frame         ${average(this.frames).toFixed(1)} ms, worst ${Math.max(0, ...this.frames).toFixed(1)}`,
       `textures      ${memory.textures}, ${((memory as { total?: number }).total ?? 0) / 2 ** 20 | 0} MB total`,
-      extra,
+      ...extra,
     ].join('\n');
   }
 

@@ -1,0 +1,48 @@
+import type { FixedQuality } from '../render/QualitySettings';
+import type { View } from '../render/view';
+import { moves, type MoveName } from './autopilot';
+import { shots, viewFromShot, type ShotName } from './shots';
+
+/** Settings read from the page address. Players never need them; the tools in tools/ do. */
+export interface Options {
+  /** Where the camera starts. From shot, with distance, elevation, yaw, pitch and fov to adjust it. */
+  readonly opening: View;
+  readonly stars: number;
+  /** Hides the text on screen. */
+  readonly clean: boolean;
+  /** Runs each pass this often, so benchmarks keep the card at full clock speed. */
+  readonly repeat: number;
+  /** Plays this many frames of a known camera move, then stops. 0 for normal play. */
+  readonly frames: number;
+  readonly move: (view: View, seconds: number) => View;
+  /** Renders only the last moment of the move, perfectly. */
+  readonly truth: boolean;
+  /** Fixes the time in the world. */
+  readonly time?: number;
+  readonly quality: FixedQuality;
+}
+
+export function readOptions(address: string): Options {
+  const query = new URLSearchParams(address);
+  const number = (name: string) => (query.has(name) ? Number(query.get(name)) : undefined);
+  const pick = <T extends object>(from: T, name: string, usual: keyof T & string): T[keyof T] => {
+    const key = query.get(name) ?? usual;
+    if (!Object.hasOwn(from, key)) throw new Error(`Unknown ${name} "${key}". Known: ${Object.keys(from).join(', ')}`);
+    return from[key as keyof T];
+  };
+  const adjusted = Object.fromEntries(['distance', 'elevation', 'yaw', 'pitch', 'fov'].filter((k) => query.has(k)).map((k) => [k, number(k)]));
+  return {
+    opening: viewFromShot({ ...pick<Record<ShotName, (typeof shots)[ShotName]>>(shots, 'shot', 'speck'), ...adjusted }),
+    stars: number('stars') ?? 400000,
+    clean: query.has('clean'),
+    repeat: number('repeat') ?? 1,
+    frames: number('frames') ?? 0,
+    move: pick<Record<MoveName, (view: View, seconds: number) => View>>(moves, 'move', 'still'),
+    truth: query.has('truth'),
+    time: number('time'),
+    quality: {
+      fixed: ['clean', 'repeat', 'frames', 'scale', 'steps'].some((name) => query.has(name)),
+      width: number('width'), height: number('height'), scale: number('scale'), steps: number('steps'),
+    },
+  };
+}

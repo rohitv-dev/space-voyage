@@ -1,7 +1,11 @@
-import { FloatType, RGBAFormat, StorageTexture, type WebGPURenderer } from 'three/webgpu';
+import { FloatType, type Data3DTexture, type StorageTexture, type WebGPURenderer } from 'three/webgpu';
 import { Fn, globalId, textureStore, uvec2, wgslFn } from 'three/tsl';
 import { TABLE_HEIGHT, TABLE_MIN_W, TABLE_WIDTH } from '../../physics/table';
 import { TABLE_LOG_RANGE } from '../../physics/schwarzschild';
+import { storageTexture } from '../textures';
+
+/** What every pass needs to bend light and draw clouds of gas or dust. */
+export interface Lens { readonly table: StorageTexture; readonly noise: Data3DTexture }
 
 /**
  * GPU version of physics/table.ts. Channels: angle at u, final angle, u at angle, closest approach.
@@ -82,10 +86,7 @@ fn lightTableTexel(id: vec2u) -> vec4f {
 }`);
 
 export function createLightTable(renderer: WebGPURenderer): StorageTexture {
-  const table = new StorageTexture(TABLE_WIDTH, TABLE_HEIGHT);
-  table.format = RGBAFormat;
-  table.type = FloatType;
-  table.generateMipmaps = false;
+  const table = storageTexture(TABLE_WIDTH, TABLE_HEIGHT, FloatType);
   const fill = Fn(() => {
     textureStore(table, uvec2(globalId.xy), lightTableTexel({ id: globalId.xy }));
   })().compute([TABLE_WIDTH / 8, TABLE_HEIGHT / 8, 1], [8, 8]);

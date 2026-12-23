@@ -57,7 +57,6 @@ struct Ray {
   across: vec3f,   // unit vector the ray turns towards
   start: f32,      // path angle at the camera
   way: f32,        // +1 when the path angle grows along the ray
-  here: f32,       // path angle of the camera's radius
   inbound: bool,
   impact: f32,
 }
@@ -75,7 +74,7 @@ fn castPath(
   let inbound = cosView < 0.0;
   let start = select(here, 2.0 * path.end - here, path.scatter && !inbound);
   let way = select(1.0, -1.0, !path.scatter && !inbound);
-  return Ray(path, outward, across, start, way, here, inbound, b);
+  return Ray(path, outward, across, start, way, inbound, b);
 }
 
 fn aimRay(lut: texture_2d<f32>, s: sampler, eye: vec3f, ray: vec3f) -> Ray {

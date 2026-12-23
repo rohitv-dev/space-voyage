@@ -1,16 +1,11 @@
 import { Data3DTexture, LinearFilter, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three/webgpu';
+import { seededRandom } from '../../world/random';
 
 const SIZE = 64;
 
 /** Seamlessly repeating noise. Each channel is an independent pattern with fine detail built in. */
 export function createNoise(seed = 1): Data3DTexture {
-  let state = seed >>> 0;
-  const random = () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  const random = seededRandom(seed);
   const data = new Uint8Array(SIZE ** 3 * 4);
   const smooth = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
   for (let channel = 0; channel < 4; channel++) {

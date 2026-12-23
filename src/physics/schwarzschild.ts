@@ -5,7 +5,7 @@
  * Every path lies in a plane and obeys (du/dphi)^2 = 1/b^2 - u^2 + u^3.
  * phi is measured along the path from infinity.
  *
- * This is the exact reference. render/blackhole/tables.wgsl.ts evaluates the same integrals on
+ * This is the exact reference. render/blackhole/lightTable.ts evaluates the same integrals on
  * the GPU. Method after E. Bruneton, "Real-time High-Quality Rendering of Non-Rotating Black Holes" (2020).
  */
 

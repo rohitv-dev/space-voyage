@@ -18,7 +18,7 @@ const HALF = TABLE_WIDTH / 2;
 
 export interface LightTable { readonly phi: Float32Array; readonly end: Float32Array; readonly u: Float32Array }
 
-export function columnPath(x: number): Path {
+function columnPath(x: number): Path {
   const kind: PathKind = x < HALF ? 'scatter' : 'capture';
   return pathFromTable(kind, Math.max(TABLE_MIN_W, (x % HALF) / (HALF - 1)));
 }

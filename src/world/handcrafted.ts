@@ -1,3 +1,4 @@
+import { INNERMOST_STABLE_ORBIT } from '../physics/orbits';
 import { createFrame } from '../space/frames';
 import { AU, KM, LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import type { Provider } from './types';
@@ -13,7 +14,7 @@ export const sagittariusA = {
   position: { frame: nearHole, offset: [0, 0, 0] },
   blackHole: {
     solarMasses: 4.3e6,
-    discInner: 3,
+    discInner: INNERMOST_STABLE_ORBIT,
     discOuter: 12.3,
     discThickness: 0.045,
     temperature: 0.26,

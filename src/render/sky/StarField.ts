@@ -1,20 +1,17 @@
 import {
   AdditiveBlending, BufferGeometry, Float32BufferAttribute, FloatType, HalfFloatType, IndirectStorageBufferAttribute,
-  Mesh, MeshBasicNodeMaterial, OrthographicCamera, RenderTarget, RGBAFormat, StorageBufferAttribute, StorageTexture, Vector2,
+  Mesh, MeshBasicNodeMaterial, OrthographicCamera, RenderTarget, RGBAFormat, StorageBufferAttribute,
   type Node, type Texture, type WebGPURenderer,
 } from 'three/webgpu';
 import {
-  Fn, If, atomicAdd, atomicStore, cos, exp, float, globalId, instanceIndex, sampler, sin, storage, texture, textureStore,
+  Fn, If, atomicAdd, atomicStore, cos, exp, float, globalId, instanceIndex, sampler, sin, storage, texture, texture3D, textureStore,
   uint, uniform, uvec2, varying, vec2, vec4, vertexIndex,
 } from 'three/tsl';
 import type { Stars } from '../../world/stars';
+import type { Lens } from '../blackhole/lightTable';
+import type { Camera } from '../Camera';
+import { storageTexture } from '../textures';
 import { LENS_SIZE, lensEntry, placeStar, readStarLight } from './sky.wgsl';
-
-/** Nodes shared with the black hole: its lookup table, the noise and the camera. */
-export interface SkyInputs {
-  readonly lut: any; readonly noise: any;
-  readonly eye: any; readonly right: any; readonly up: any; readonly forward: any; readonly scale: any;
-}
 
 /** Most star images that can be on screen at once. */
 const MOST = 60000;
@@ -28,20 +25,19 @@ export class StarField {
   /** Light-years per horizon radius. */
   readonly unit = uniform(1);
   private readonly target = new RenderTarget(1, 1, { type: HalfFloatType, format: RGBAFormat, depthBuffer: false });
-  private readonly size = uniform(new Vector2(1, 1));
   private readonly density = uniform(1);
   private readonly lensNode;
   private readonly clearNode;
   private readonly placeNode;
   private readonly mesh: Mesh;
-  private readonly camera = new OrthographicCamera();
+  /** Three.js wants one, though the shader places the stars itself. */
+  private readonly unused = new OrthographicCamera();
 
-  constructor(private readonly renderer: WebGPURenderer, stars: Stars, inputs: SkyInputs) {
-    const { lut, noise, eye, right, up, forward, scale } = inputs;
+  constructor(private readonly renderer: WebGPURenderer, private readonly shared: Camera, lens: Lens, stars: Stars) {
+    const lut = texture(lens.table), noise = texture3D(lens.noise);
+    const { now: { eye, right, up, forward }, scale } = shared;
 
-    const lensTexture = new StorageTexture(LENS_SIZE, 1);
-    lensTexture.type = FloatType;
-    lensTexture.generateMipmaps = false;
+    const lensTexture = storageTexture(LENS_SIZE, 1, FloatType);
     this.lensNode = Fn(() => {
       textureStore(lensTexture, uvec2(globalId.x, 0), lensEntry({
         lut, s: sampler(lut), index: float(globalId.x), distance: eye.length(),
@@ -55,11 +51,11 @@ export class StarField {
     const counter = storage(draw, 'uint').toAtomic();
     this.clearNode = Fn(() => { atomicStore(counter.element(uint(1)), uint(0)); })().compute(1);
 
-    const lens = texture(lensTexture);
+    const lensMap = texture(lensTexture);
     this.placeNode = Fn(() => {
       const star = source.element(instanceIndex.div(uint(2)));
       const spot = (placeStar({
-        lens, lensSampler: sampler(lens), noise, noiseSampler: sampler(noise), star, seed: float(instanceIndex.div(uint(2))),
+        lens: lensMap, lensSampler: sampler(lensMap), noise, noiseSampler: sampler(noise), star, seed: float(instanceIndex.div(uint(2))),
         second: float(instanceIndex.mod(uint(2))), eye, unit: this.unit, right, up, forward, scale, density: this.density,
       }) as unknown as Node<'vec4'>).toVar();
       If(spot.z.greaterThan(0), () => {
@@ -90,7 +86,7 @@ export class StarField {
     );
     // Slots past the limit were never written, so their size is stale: hide them.
     const kept = float(instanceIndex.lessThan(uint(MOST)));
-    material.vertexNode = vec4(spot.xy.add(pixels.mul(2).div(this.size)).mul(kept), 0, 1);
+    material.vertexNode = vec4(spot.xy.add(pixels.mul(2).div(shared.size)).mul(kept), 0, 1);
     const place = varying(corner);
     material.colorNode = varying(light.xyz).mul(exp(place.dot(place).mul(-0.5)));
     this.mesh = new Mesh(geometry, material);
@@ -100,16 +96,15 @@ export class StarField {
   /** Light of the stars, in the same units as the disc. */
   get image(): Texture { return this.target.texture; }
 
-  /** density: drawn pixels per window pixel, along one side. */
-  resize(width: number, height: number, density: number): void {
+  /** Follows the camera's size. density: drawn pixels per window pixel, along one side. */
+  resize(density: number): void {
     this.density.value = Math.min(4, density * density);
-    this.target.setSize(width, height);
-    this.size.value.set(width, height);
+    this.target.setSize(this.shared.size.value.x, this.shared.size.value.y);
   }
 
   async prepare(): Promise<void> {
     this.renderer.setRenderTarget(this.target);
-    await this.renderer.compileAsync(this.mesh, this.camera);
+    await this.renderer.compileAsync(this.mesh, this.unused);
     this.renderer.setRenderTarget(null);
   }
 
@@ -117,7 +112,7 @@ export class StarField {
 
   draw(): void {
     this.renderer.setRenderTarget(this.target);
-    this.renderer.render(this.mesh, this.camera);
+    this.renderer.render(this.mesh, this.unused);
     this.renderer.setRenderTarget(null);
   }
 }
