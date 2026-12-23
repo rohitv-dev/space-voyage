@@ -1,20 +1,16 @@
-import { MeshBasicNodeMaterial, QuadMesh, type Node } from 'three/webgpu';
-import { texture, wgslFn } from 'three/tsl';
 import { buildTable } from './physics/table';
+import { moves, type MoveName } from './debug/autopilot';
 import { Overlay } from './debug/overlay';
 import { shots, viewFromShot, type ShotName } from './debug/shots';
 import { flightInput } from './flight/input';
 import { flightView, startFlight, stepFlight } from './flight/flight';
 import { BlackHolePass } from './render/blackhole/BlackHolePass';
 import { createRenderer, UnsupportedError } from './render/device';
+import type { View } from './render/view';
 import { length } from './space/vec3';
 import { sagittariusA } from './world/handcrafted';
 
 declare global { interface Window { voyage?: unknown; voyageError?: string } }
-
-/** Filmic curve applied to each channel alone, so orange stays orange. Curve fit by K. Narkowicz. */
-const filmic = wgslFn(/* wgsl */ `
-fn filmic(c: vec3f) -> vec3f { return clamp(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), vec3f(0.0), vec3f(1.0)); }`);
 
 const message = document.querySelector<HTMLElement>('#message')!;
 
@@ -25,45 +21,59 @@ async function start(): Promise<void> {
   renderer.setPixelRatio(1);
   renderer.setSize(width, height);
 
-  const scale = Number(query.get('scale') ?? 0.5);
-  const hole = new BlackHolePass(renderer, Math.round(width * scale), Math.round(height * scale), query.has('flat'));
+  const hole = new BlackHolePass(renderer, width, height, Number(query.get('scale') ?? 0.5));
   hole.maxSteps.value = Number(query.get('steps') ?? 48);
-  const material = new MeshBasicNodeMaterial();
-  material.colorNode = filmic({ c: texture(hole.output).rgb }) as unknown as Node<'vec3'>;
-  const screen = new QuadMesh(material);
+  hole.truth = query.has('truth');
 
   document.querySelector<HTMLElement>('#overlay')!.hidden = query.has('clean');
+  document.querySelector<HTMLElement>('#help')!.hidden = query.has('clean');
   const overlay = new Overlay(renderer, document.querySelector('#overlay')!, gpuName);
   const shot = (query.get('shot') ?? 'tilted') as ShotName;
   const override = Object.fromEntries(
     ['distance', 'elevation', 'yaw', 'pitch', 'fov'].filter((k) => query.has(k)).map((k) => [k, Number(query.get(k))]),
   );
-  let flight = startFlight(viewFromShot({ ...shots[shot], ...override }), sagittariusA);
+  const opening = viewFromShot({ ...shots[shot], ...override });
+  let flight = startFlight(opening, sagittariusA);
   const readInput = flightInput(renderer.domElement);
-  document.querySelector<HTMLElement>('#help')!.hidden = query.has('clean');
-  let last = 0;
-  const frozen = query.get('time');
-  const repeat = Number(query.get('repeat') ?? 1);
-
-  await renderer.compileAsync(screen, screen.camera);
+  await hole.prepare();
   message.hidden = true;
+
+  // Benchmarks repeat a pass so the card runs at full clock speed, then divide by the count.
+  const repeat = Number(query.get('repeat') ?? 1);
+  const pass = (name: string, run: () => void) => overlay.pass(name, () => { for (let i = 0; i < repeat; i++) run(); });
+  const render = (view: View, seconds: number) => {
+    hole.update(sagittariusA.blackHole, view, seconds);
+    pass('disc', () => hole.trace());
+    pass('past frames', () => hole.accumulate());
+    pass('screen', () => hole.draw());
+  };
+
+  // Scripted run: "frames" steps of a known camera move, then stop. "truth" renders only the final moment, perfectly.
+  const frames = Number(query.get('frames') ?? 0);
+  const move = moves[(query.get('move') ?? 'still') as MoveName];
+  const startTime = Number(query.get('time') ?? 0);
+  let last = 0, index = 0, finished = false;
   renderer.setAnimationLoop((now: number) => {
+    if (frames) {
+      const at = (hole.truth ? frames - 1 : index) / 60;
+      if (index < (hole.truth ? 96 : frames)) render(move(opening, at), startTime + at);
+      else finished = true;
+      index++;
+      return;
+    }
     // Long pauses, such as a hidden tab, must not fling the camera.
     const seconds = Math.min(0.05, (now - last) / 1000);
-    flight = stepFlight(flight, readInput(seconds), seconds, sagittariusA);
     last = now;
+    flight = stepFlight(flight, readInput(seconds), seconds, sagittariusA);
     const view = flightView(flight, sagittariusA);
-    // Benchmarks repeat the pass so the card runs at full clock speed, then divide by the count.
-    overlay.pass('black hole', () => {
-      for (let i = 0; i < repeat; i++) hole.render(sagittariusA.blackHole, view, frozen ? Number(frozen) : now / 1000);
-    });
-    overlay.pass('screen', () => screen.render(renderer));
+    render(view, query.has('time') ? startTime : now / 1000);
     overlay.endFrame(now, `distance      ${length(view.position).toFixed(2)} horizon radii, ${flight.position.frame.name} frame`);
   });
 
   window.voyage = {
     gpuName,
     report: () => overlay.report(),
+    finished: () => finished,
     reset: () => overlay.reset(),
     distance: () => length(flightView(flight, sagittariusA).position),
     /** Largest differences between the GPU table and the exact CPU one, per channel. */

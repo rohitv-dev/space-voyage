@@ -20,10 +20,11 @@ for (const distance of distances.split(',')) for (const elevation of elevations.
   await page.evaluate(() => window.voyage.reset());
   await page.waitForFunction(() => window.voyage.report().samples >= 45, null, { timeout: 15000 });
   const passes = await page.evaluate(() => window.voyage.report().passes);
-  results.push({ distance, elevation, ms: passes['black hole'] / Number(repeat), mhz: clock() });
+  const each = Object.entries(passes).map(([name, ms]) => [name, ms / Number(repeat)]);
+  results.push({ distance, elevation, ms: each.reduce((sum, [, ms]) => sum + ms, 0), each, mhz: clock() });
 }
 results.sort((a, b) => b.ms - a.ms);
 console.log(`${query || 'defaults'} (repeat ${repeat})`);
-for (const r of results.slice(0, 5)) console.log(`  ${r.ms.toFixed(2)} ms at ${r.mhz} MHz, distance ${r.distance}, elevation ${r.elevation}`);
+for (const r of results.slice(0, 5)) console.log(`  ${r.ms.toFixed(2)} ms at ${r.mhz} MHz, distance ${r.distance}, elevation ${r.elevation} (${r.each.map(([name, ms]) => `${name} ${ms.toFixed(2)}`).join(', ')})`);
 await browser.close();
 await server.close();

@@ -173,3 +173,12 @@ I will put each shot beside its reference, list the three weakest things, fix th
 - The skimming shot now dips in the middle like reference 4. An earlier version arched up only because the camera was badly placed.
 - Fixed a jagged tear at right angles to the hole, found by the user. The `side-on` shot and a test guard against it.
 - Close to the hole, the approaching side burns out to white. Adaptive exposure in stage 7 must control it.
+
+**Stage 5 built, 2026-12-23.** The disc is traced at half resolution and rebuilt at full resolution from past frames.
+
+- **Following the gas:** each patch is wound back along its orbit, and its light is bent through the previous camera. The disc's direct and lensed images are kept apart, because they move differently.
+- **Fast gas:** close to the camera, gas streams past and changes brightness, so its history counts less there. Turning the camera does not count as streaming.
+- **Photon ring:** drawn at full resolution. Its exact edges are solved for, since it can be a tenth of a pixel wide. The lensed image uses the same method where it is under 8 pixels wide.
+- **Quality:** `tools/truth.mjs` compares the fast picture with a converged one during camera moves at 720p. Results: 42 to 47 dB outside the disc and 38 dB inside it.
+- **Speed at 1080p, slowest of 12 views:** 8.1 ms (disc 4.4, past frames 1.1, ring and tone mapping 2.6). The budget for disc, past frames, ring and sky together is 9.8 ms, so the sky has about 1.7 ms.
+- **Known limits:** gas entering at the screen edge is softer for a few frames. The inside view keeps slight grain.

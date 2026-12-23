@@ -1,118 +1,80 @@
 import { wgsl, wgslFn } from 'three/tsl';
-import { TABLE_HEIGHT, TABLE_WIDTH } from '../../physics/table';
-import { TABLE_LOG_RANGE } from '../../physics/schwarzschild';
+import { gas } from './gas.wgsl';
+import { lensing } from './lensing.wgsl';
 
-/** Reads the light-bending table. Lengths are in horizon radii; u = 1/r. */
-const tableAccess = wgsl(/* wgsl */ `
-struct LightPath {
-  scatter: bool,   // escapes, rather than falling in
-  column: f32,     // table column, 0..1
-  end: f32,        // final angle from infinity
-  apsis: f32,      // largest u reached, if it escapes
-}
-
-fn tableRow(t: f32) -> f32 { return (clamp(t, 0.0, 1.0) * ${TABLE_HEIGHT - 1}.0 + 0.5) / ${TABLE_HEIGHT}.0; }
-
-fn lightPath(lut: texture_2d<f32>, s: sampler, b: f32) -> LightPath {
-  let ratio = b * b / 6.75;
-  let scatter = ratio > 1.0;
-  let q = min(select(ratio, 1.0 / ratio, scatter), 0.9999999);
-  let l = select(-log(1.0 - q), q + 0.5 * q * q, q < 0.003);
-  let w = min(1.0, sqrt(l / ${TABLE_LOG_RANGE}));
-  let column = (w * ${TABLE_WIDTH / 2 - 1}.0 + 0.5 + select(${TABLE_WIDTH / 2}.0, 0.0, scatter)) / ${TABLE_WIDTH}.0;
-  let row = textureSampleLevel(lut, s, vec2f(column, 0.5), 0.0);
-  return LightPath(scatter, column, row.y, row.w);
-}
-
-fn angleAt(lut: texture_2d<f32>, s: sampler, path: LightPath, u: f32) -> f32 {
-  let t = select(u, 1.0 - sqrt(max(0.0, 1.0 - u / path.apsis)), path.scatter);
-  return textureSampleLevel(lut, s, vec2f(path.column, tableRow(t)), 0.0).x;
-}
-
-// Angle at the camera itself. Seen side-on, the camera is at the path's closest approach, where the
-// general lookup magnifies tiny table errors into a visible tear. The view angle gives it exactly.
-// See distanceFromApsis in physics/schwarzschild.ts.
-fn angleAtCamera(lut: texture_2d<f32>, s: sampler, path: LightPath, u: f32, cosView: f32, sinView: f32) -> f32 {
-  if (!path.scatter) { return angleAt(lut, s, path, u); }
-  let cotView = cosView / sinView;
-  let q = max(path.apsis * (1.0 - path.apsis) + (1.0 - path.apsis) * u - u * u, 1e-4);
-  let t = 1.0 - sqrt(u * u * (1.0 - u) * cotView * cotView / (q * path.apsis));
-  return textureSampleLevel(lut, s, vec2f(path.column, tableRow(t)), 0.0).x;
-}
-
-fn radiusAt(lut: texture_2d<f32>, s: sampler, path: LightPath, angle: f32) -> f32 {
-  let a = select(angle, 2.0 * path.end - angle, path.scatter && angle > path.end);
-  return textureSampleLevel(lut, s, vec2f(path.column, tableRow(a / path.end)), 0.0).z;
-}`);
-
-const gas = wgsl(/* wgsl */ `
-// Deep red, orange, then peach as heat rises.
-fn discColour(heat: f32) -> vec3f {
-  let h = max(heat, 0.0);
-  return vec3f(1.0, 0.185, 0.045) * pow(vec3f(h), vec3f(1.8, 2.7, 4.6));
-}
-
-// Long filaments that shear with the orbit, 0..1. Two copies half a cycle apart fade in and out,
-// so the pattern never winds up into rings.
-// Half-thickness relative to its maximum: thin near the hole, fuller further out, tapering at the rim.
-fn discProfile(r: f32, disc: vec4f) -> f32 {
-  let x = (r - disc.x) / (disc.y - disc.x);
-  return mix(0.55, 1.0, smoothstep(0.0, 0.45, x)) * mix(1.0, 0.3, smoothstep(0.45, 1.0, x));
-}
-
-// closeness: 0 far away, 1 beside the camera, where extra fine strands appear.
-fn gasDetail(noise: texture_3d<f32>, s: sampler, p: vec3f, r: f32, height: f32, time: f32, closeness: f32) -> f32 {
-  let rate = sqrt(0.5 / (r * r * r));
-  let turn = atan2(p.z, p.x) / 6.2831853;
-  let ring = log(r);
-  let cycle = 90.0;
-  var sum = 0.0;
-  var power = 0.0;
-  for (var i = 0; i < 2; i++) {
-    let phase = fract(time / cycle + 0.5 * f32(i));
-    let weight = 1.0 - abs(2.0 * phase - 1.0);
-    // The +0.5 gives every copy some shear from the start, so filaments always trail.
-    let a = turn + rate * (phase + 0.5) * cycle / 6.2831853 + 0.31 * f32(i);
-    let warp = textureSampleLevel(noise, s, vec3f(a, ring * 0.9, height * 0.07 + 0.5 * f32(i)), 0.0).z - 0.5;
-    let across = ring + warp * 0.22;
-    let broad = textureSampleLevel(noise, s, vec3f(a * 2.0, across * 2.6, height * 0.16), 0.0).x;
-    let fine = textureSampleLevel(noise, s, vec3f(a * 3.0, across * 9.0, height * 0.4 + 0.3), 0.0).y;
-    var strand = 0.55 * broad + 0.45 * fine - 0.5;
-    if (closeness > 0.01) {
-      let tiny = textureSampleLevel(noise, s, vec3f(a * 7.0, across * 34.0, height * 1.5), 0.0).w;
-      strand += closeness * 0.6 * (tiny - 0.5);
-    }
-    sum += weight * strand;
-    power += weight * weight;
-  }
-  return clamp(0.5 + 1.35 * sum / sqrt(power), 0.0, 1.0);
-}`);
+/** Results other than the return value, read back with the small functions below. */
+const results = wgsl(/* wgsl */ `
+var<private> lensedLayer: vec4f;
+var<private> layerMotion: vec4f;
+`);
 
 /**
- * Follows one camera ray. Returns light (rgb) and how much background shows through (a).
- * disc: inner radius, outer radius, thickness/radius, temperature.
- * look: brightness, Doppler strength, time, mode (0 = flat test disc, 1 = volumetric).
+ * Finds where a patch of gas was on the previous screen, by bending its light through the previous camera.
+ * The ray stays in the plane of hole, camera and gas, so this is a search over one angle.
+ * Returns the position (0..1) and whether it was found.
+ */
+const reproject = wgsl(/* wgsl */ `
+struct Camera { eye: vec3f, right: vec3f, up: vec3f, forward: vec3f, scale: vec2f }
+
+fn toScreen(camera: Camera, ray: vec3f) -> vec3f {
+  let z = dot(ray, camera.forward);
+  let ndc = vec2f(dot(ray, camera.right), -dot(ray, camera.up)) / (max(z, 1e-4) * camera.scale);
+  return vec3f(ndc * 0.5 + 0.5, step(1e-3, z));
+}
+
+fn previousScreen(
+  lut: texture_2d<f32>, s: sampler, ray: Ray, view: f32, theta: f32, elapsed: f32, before: Camera,
+) -> vec3f {
+  let u = rayRadius(lut, s, ray, theta);
+  if (u <= 0.0 || u >= 0.9) { return vec3f(0.0); }
+  // Wind the gas back along its orbit.
+  let turn = sqrt(0.5 * u * u * u) * elapsed;
+  let now = rayDirection(ray, theta);
+  let gasThen = vec3f(now.x * cos(turn) - now.z * sin(turn), now.y, now.x * sin(turn) + now.z * cos(turn));
+
+  let r = length(before.eye);
+  let outward = before.eye / r;
+  let side = gasThen - outward * dot(outward, gasThen);
+  let sideLength = length(side);
+  if (sideLength < 1e-5) { return vec3f(0.0); }
+  // Keep the same image: the same way round the hole, and the same number of turns.
+  let sense = select(-1.0, 1.0, dot(side, ray.across) >= 0.0);
+  let across = sense * side / sideLength;
+  let turnPi = 6.28318531;
+  let angle = sense * atan2(sideLength, dot(outward, gasThen));
+  let goal = angle + turnPi * round((theta - angle) / turnPi);
+
+  // Secant search for the view angle whose ray passes through the gas.
+  var x0 = view;
+  var f0 = rayRadius(lut, s, castRay(lut, s, 1.0 / r, outward, across, cos(x0), sin(x0)), goal) - u;
+  var x1 = view + 0.03 / r;
+  for (var i = 0; i < 4; i++) {
+    let f1 = rayRadius(lut, s, castRay(lut, s, 1.0 / r, outward, across, cos(x1), sin(x1)), goal) - u;
+    let slope = (f1 - f0) / (x1 - x0);
+    if (abs(slope) < 1e-9) { break; }
+    let next = x1 - clamp(f1 / slope, -0.2, 0.2);
+    x0 = x1; f0 = f1; x1 = next;
+    if (abs(x1 - x0) < 1e-6) { break; }
+  }
+  if (abs(x1 - view) > 0.5 || x1 <= 0.0 || x1 >= 3.14159265) { return vec3f(0.0); }
+  return toScreen(before, cos(x1) * outward + sin(x1) * across);
+}`, [lensing]);
+
+/**
+ * Follows one camera ray through the gas. Returns the disc's direct image: light (rgb) and how much shows
+ * through (a). The disc's second, lensed image and the motion of both are kept as extra results.
+ * Higher images form the photon ring, which is drawn separately at full resolution.
  */
 export const traceBlackHole = wgslFn(/* wgsl */ `
 fn traceBlackHole(
   lut: texture_2d<f32>, lutSampler: sampler, noise: texture_3d<f32>, noiseSampler: sampler,
-  eye: vec3f, ray: vec3f, disc: vec4f, look: vec4f, jitter: f32, maxSteps: f32,
+  eye: vec3f, direction: vec3f, disc: vec4f, look: vec4f, jitter: f32, maxSteps: f32, screen: vec2f,
+  oldEye: vec3f, oldRight: vec3f, oldUp: vec3f, oldForward: vec3f, scale: vec2f,
 ) -> vec4f {
+  let ray = aimRay(lut, lutSampler, eye, direction);
   let rc = length(eye);
-  let er = eye / rc;
-  let across = cross(er, ray);
-  let sinView = max(length(across), 1e-6);
-  let et = normalize(cross(across, er));
   let lapse = sqrt(1.0 - 1.0 / rc);
-  let b = rc * sinView / lapse;
-  let inbound = dot(er, ray) < 0.0;
-  let path = lightPath(lut, lutSampler, b);
-
-  // Angle along the path is start + way * theta, where theta is measured from the camera.
-  let here = angleAtCamera(lut, lutSampler, path, 1.0 / rc, dot(er, ray), sinView);
-  var start = here; var way = 1.0;
-  if (path.scatter && !inbound) { start = 2.0 * path.end - here; }
-  if (!path.scatter && !inbound) { way = -1.0; }
+  let path = ray.path;
 
   // Where the path crosses the disc's inner and outer radius.
   let angleOut = angleAt(lut, lutSampler, path, 1.0 / disc.y);
@@ -122,69 +84,59 @@ fn traceBlackHole(
     if (path.apsis > 1.0 / disc.y) {
       let mirror = 2.0 * path.end;
       if (path.apsis > 1.0 / disc.x) {
-        spans[0] = vec2f(angleOut, angleIn) - start;
-        spans[1] = vec2f(mirror - angleIn, mirror - angleOut) - start;
-      } else { spans[0] = vec2f(angleOut, mirror - angleOut) - start; }
+        spans[0] = vec2f(angleOut, angleIn) - ray.start;
+        spans[1] = vec2f(mirror - angleIn, mirror - angleOut) - ray.start;
+      } else { spans[0] = vec2f(angleOut, mirror - angleOut) - ray.start; }
     }
-  } else if (inbound) { spans[0] = vec2f(angleOut, angleIn) - start; }
-  else { spans[0] = start - vec2f(angleIn, angleOut); }
+  } else if (ray.inbound) { spans[0] = vec2f(angleOut, angleIn) - ray.start; }
+  else { spans[0] = ray.start - vec2f(angleIn, angleOut); }
 
   // Height above the disc plane along the path is tilt * sin(theta - node).
-  let tilt = max(length(vec2f(er.y, et.y)), 1e-6);
-  let node = atan2(-er.y, et.y);
-  let reach = 2.6 * disc.z;
-  let half = asin(min(1.0, reach / tilt));
+  let tilt = max(length(vec2f(ray.outward.y, ray.across.y)), 1e-6);
+  let node = atan2(-ray.outward.y, ray.across.y);
+  let half = asin(min(1.0, 2.6 * disc.z / tilt));
+  // The first crossing ahead of the camera. It moves smoothly across the screen, so the layers have no seam.
+  let ahead = node + (floor(-node / 3.14159265) + 1.0) * 3.14159265;
   // Sideways part of the path along the orbit axis, for the Doppler shift.
-  let axialImpact = -b * cross(er, et).y;
+  let axialImpact = -ray.impact * cross(ray.outward, ray.across).y;
 
-  var light = vec3f(0.0);
-  var clear = 1.0;
+  var layers = array<vec4f, 2>(vec4f(0.0, 0.0, 0.0, 1.0), vec4f(0.0, 0.0, 0.0, 1.0));
+  var depths = array<vec2f, 2>(vec2f(0.0), vec2f(0.0)); // sum of theta * opacity, and of opacity
   var steps = 0.0;
   var travelled = 0.0; // through gas so far
-  for (var i = 0; i < 2; i++) {
-    let span = vec2f(max(spans[i].x, 0.0), spans[i].y);
-    if (span.y <= span.x) { continue; }
-    var k = ceil((span.x - half - node) / PI_D);
-    for (var n = 0; n < 5; n++) {
-      let crossing = node + k * PI_D;
-      k += 1.0;
-      let from1 = max(crossing - half, span.x);
-      let to1 = min(crossing + half, span.y);
-      if (crossing - half > span.y) { break; }
-      if (look.w < 0.5) {
-        if (crossing < span.x || crossing > span.y) { continue; }
-        let r = 1.0 / radiusAt(lut, lutSampler, path, start + way * crossing);
-        let p = cos(crossing) * er + sin(crossing) * et;
-        let checker = step(0.5, fract(r * 0.5)) * 0.6 + step(0.5, fract(atan2(p.z, p.x) * 12.0 / 6.2831853)) * 0.4;
-        return vec4f(vec3f(0.15 + 0.5 * checker) * mix(vec3f(1.0, 0.5, 0.2), vec3f(0.3, 0.6, 1.0), step(1.5, f32(n))), 0.0);
-      }
-      var theta = from1;
+  // Window 0 is gas around the camera itself, 1 the first crossing, 2 the second. The first two share a layer.
+  for (var window = 0; window < 3; window++) {
+    let n = max(window - 1, 0);
+    if (n == 1 && layers[0].a < 0.03) { break; }
+    let crossing = ahead + f32(window - 1) * 3.14159265;
+    var light = layers[n].rgb;
+    var clear = layers[n].a;
+    for (var i = 0; i < 2; i++) {
+      let start = max(max(crossing - half, spans[i].x), 0.0);
+      var theta = start;
+      let last = min(crossing + half, spans[i].y);
       var first = true;
-      while (theta < to1 && steps < 1.5 * maxSteps && clear > 0.01) {
-        let u = radiusAt(lut, lutSampler, path, start + way * theta);
+      while (theta < last && steps < 1.5 * maxSteps && clear > 0.03) {
+        let u = radiusAt(lut, lutSampler, path, ray.start + ray.way * theta);
         let r = 1.0 / max(u, 1e-6);
         let profile = discProfile(r, disc);
         let thick = disc.z * r * profile;
+        let pace = ray.impact * u * u * sqrt(max(1.0 - u, 0.02));
         // Steps follow the local thickness, then grow with depth so grazing rays reach the far side.
-        let pace = b * u * u * sqrt(max(1.0 - u, 0.02));
-        let dl = max(0.45 * thick, 0.05 * travelled);
-        if (first) { theta += jitter * dl * pace; first = false; }
-        let dir = cos(theta) * er + sin(theta) * et;
+        let dl = max(0.45 * thick, 0.065 * travelled);
+        // Each step stands for the stretch around it, cut off where the window ends.
+        if (first) { theta += jitter * min(dl * pace, last - theta); first = false; }
+        let begin = max(theta - jitter * dl * pace, start);
+        let stretch = (min(theta + (1.0 - jitter) * dl * pace, last) - begin) / pace;
+        let dir = rayDirection(ray, theta);
         let height = dir.y / (disc.z * profile);
-        let edge = smoothstep(disc.x, disc.x * 1.25, r) * (1.0 - smoothstep(disc.y * 0.4, disc.y, r));
-        let slab = exp(-height * height) * edge;
-        if (slab > 0.004) {
+        if (exp(-height * height) * discEdge(r, disc) > 0.004) {
           let closeness = 1.0 - smoothstep(0.3, 3.5, distance(dir * r, eye));
-          let detail = gasDetail(noise, noiseSampler, dir * r, r, height, look.z, closeness);
-          let strand = smoothstep(0.27, 0.8, detail);
-          // Gas thins out around the camera, so flying through the disc shows streams rather than fog.
-          let density = slab * (0.5 + 2.6 * strand) * mix(1.0, 0.1, closeness) / thick;
-          let rate = sqrt(0.5 / (r * r * r));
-          let shift = sqrt(1.0 - 1.5 / r) / (lapse * (1.0 - rate * axialImpact));
-          let heat = (0.62 + disc.w) * pow(disc.x * 1.6 / r, 1.05) * (0.14 + 1.16 * strand);
-          let glow = discColour(heat * mix(1.0, shift, 0.6)) * pow(shift, look.y) * look.x * 2.2;
-          let fade = exp(-density * dl);
-          light += clear * (1.0 - fade) * glow;
+          let g = gasAt(noise, noiseSampler, dir * r, r, height, closeness, disc, look, axialImpact, lapse);
+          let fade = exp(-g.density * stretch / thick);
+          let opacity = clear * (1.0 - fade);
+          light += opacity * g.glow;
+          depths[n] += vec2f(theta, 1.0) * opacity;
           clear *= fade;
         }
         theta += dl * pace;
@@ -192,7 +144,25 @@ fn traceBlackHole(
         steps += 1.0;
       }
     }
+    layers[n] = vec4f(light, clear);
   }
-  if (!path.scatter && inbound) { clear = 0.0; }
-  return vec4f(light, clear);
-}`.replaceAll('PI_D', '3.14159265'), [tableAccess, gas]);
+
+  // Motion in screen units. A huge value marks "no history".
+  let before = Camera(oldEye, oldRight, oldUp, oldForward, scale);
+  let view = atan2(length(cross(ray.outward, direction)), dot(ray.outward, direction));
+  var motion = vec4f(9.0);
+  if (depths[0].y > 1e-3) {
+    let p = previousScreen(lut, lutSampler, ray, view, depths[0].x / depths[0].y, look.w, before);
+    if (p.z > 0.0) { motion = vec4f(p.xy - screen, motion.zw); }
+  }
+  if (depths[1].y > 1e-3) {
+    let p = previousScreen(lut, lutSampler, ray, view, depths[1].x / depths[1].y, look.w, before);
+    if (p.z > 0.0) { motion = vec4f(motion.xy, p.xy - screen); }
+  }
+  lensedLayer = layers[1];
+  layerMotion = motion;
+  return layers[0];
+}`, [lensing, gas, reproject, results]);
+
+export const readLensedLayer = wgslFn('fn readLensedLayer() -> vec4f { return lensedLayer; }', [results]);
+export const readMotion = wgslFn('fn readMotion() -> vec4f { return layerMotion; }', [results]);
