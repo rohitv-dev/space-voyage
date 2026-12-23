@@ -1,0 +1,165 @@
+import { wgsl, wgslFn } from 'three/tsl';
+import { TABLE_HEIGHT, TABLE_WIDTH } from '../../physics/table';
+import { TABLE_LOG_RANGE } from '../../physics/schwarzschild';
+
+/** Reads the light-bending table. Lengths are in horizon radii; u = 1/r. */
+const tableAccess = wgsl(/* wgsl */ `
+struct LightPath {
+  scatter: bool,   // escapes, rather than falling in
+  column: f32,     // table column, 0..1
+  end: f32,        // final angle from infinity
+  apsis: f32,      // largest u reached, if it escapes
+}
+
+fn tableRow(t: f32) -> f32 { return (clamp(t, 0.0, 1.0) * ${TABLE_HEIGHT - 1}.0 + 0.5) / ${TABLE_HEIGHT}.0; }
+
+fn lightPath(lut: texture_2d<f32>, s: sampler, b: f32) -> LightPath {
+  let ratio = b * b / 6.75;
+  let scatter = ratio > 1.0;
+  let q = min(select(ratio, 1.0 / ratio, scatter), 0.9999999);
+  let l = select(-log(1.0 - q), q + 0.5 * q * q, q < 0.003);
+  let w = min(1.0, sqrt(l / ${TABLE_LOG_RANGE}));
+  let column = (w * ${TABLE_WIDTH / 2 - 1}.0 + 0.5 + select(${TABLE_WIDTH / 2}.0, 0.0, scatter)) / ${TABLE_WIDTH}.0;
+  let row = textureSampleLevel(lut, s, vec2f(column, 0.5), 0.0);
+  return LightPath(scatter, column, row.y, row.w);
+}
+
+fn angleAt(lut: texture_2d<f32>, s: sampler, path: LightPath, u: f32) -> f32 {
+  let t = select(u, 1.0 - sqrt(max(0.0, 1.0 - u / path.apsis)), path.scatter);
+  return textureSampleLevel(lut, s, vec2f(path.column, tableRow(t)), 0.0).x;
+}
+
+fn radiusAt(lut: texture_2d<f32>, s: sampler, path: LightPath, angle: f32) -> f32 {
+  let a = select(angle, 2.0 * path.end - angle, path.scatter && angle > path.end);
+  return textureSampleLevel(lut, s, vec2f(path.column, tableRow(a / path.end)), 0.0).z;
+}`);
+
+const gas = wgsl(/* wgsl */ `
+fn discColour(heat: f32) -> vec3f {
+  let h = max(heat, 0.0);
+  return vec3f(1.0, 0.36, 0.1) * pow(vec3f(h), vec3f(1.6, 2.6, 3.8));
+}
+
+// Gas pattern that shears with the orbit. Two copies, half a cycle apart, fade in and out so it never winds up.
+fn gasDetail(noise: texture_3d<f32>, s: sampler, p: vec3f, r: f32, height: f32, time: f32) -> f32 {
+  let rate = sqrt(0.5 / (r * r * r));
+  let turn = atan2(p.z, p.x) / 6.2831853;
+  let cycle = 260.0;
+  var sum = 0.0;
+  for (var i = 0; i < 2; i++) {
+    let phase = fract(time / cycle + 0.5 * f32(i));
+    let a = turn + rate * (phase - 0.5) * cycle / 6.2831853;
+    let q = vec3f(a * 2.0, log(r) * 1.7 + 0.37 * f32(i), height * 0.18);
+    let broad = textureSampleLevel(noise, s, q, 0.0).x;
+    let fine = textureSampleLevel(noise, s, q * vec3f(3.0, 5.0, 2.0) + broad * 0.15, 0.0).y;
+    sum += (0.6 * broad + 0.4 * fine) * (1.0 - abs(2.0 * phase - 1.0));
+  }
+  return sum;
+}`);
+
+/**
+ * Follows one camera ray. Returns light (rgb) and how much background shows through (a).
+ * disc: inner radius, outer radius, thickness/radius, temperature.
+ * look: brightness, Doppler strength, time, mode (0 = flat test disc, 1 = volumetric).
+ */
+export const traceBlackHole = wgslFn(/* wgsl */ `
+fn traceBlackHole(
+  lut: texture_2d<f32>, lutSampler: sampler, noise: texture_3d<f32>, noiseSampler: sampler,
+  eye: vec3f, ray: vec3f, disc: vec4f, look: vec4f, jitter: f32, maxSteps: f32,
+) -> vec4f {
+  let rc = length(eye);
+  let er = eye / rc;
+  let across = cross(er, ray);
+  let sinView = max(length(across), 1e-6);
+  let et = normalize(cross(across, er));
+  let lapse = sqrt(1.0 - 1.0 / rc);
+  let b = rc * sinView / lapse;
+  let inbound = dot(er, ray) < 0.0;
+  let path = lightPath(lut, lutSampler, b);
+
+  // Angle along the path is start + way * theta, where theta is measured from the camera.
+  let here = angleAt(lut, lutSampler, path, 1.0 / rc);
+  var start = here; var way = 1.0;
+  if (path.scatter && !inbound) { start = 2.0 * path.end - here; }
+  if (!path.scatter && !inbound) { way = -1.0; }
+
+  // Where the path crosses the disc's inner and outer radius.
+  let angleOut = angleAt(lut, lutSampler, path, 1.0 / disc.y);
+  let angleIn = angleAt(lut, lutSampler, path, 1.0 / disc.x);
+  var spans = array<vec2f, 2>(vec2f(0.0), vec2f(0.0));
+  if (path.scatter) {
+    if (path.apsis > 1.0 / disc.y) {
+      let mirror = 2.0 * path.end;
+      if (path.apsis > 1.0 / disc.x) {
+        spans[0] = vec2f(angleOut, angleIn) - start;
+        spans[1] = vec2f(mirror - angleIn, mirror - angleOut) - start;
+      } else { spans[0] = vec2f(angleOut, mirror - angleOut) - start; }
+    }
+  } else if (inbound) { spans[0] = vec2f(angleOut, angleIn) - start; }
+  else { spans[0] = start - vec2f(angleIn, angleOut); }
+
+  // Height above the disc plane along the path is tilt * sin(theta - node).
+  let tilt = max(length(vec2f(er.y, et.y)), 1e-6);
+  let node = atan2(-er.y, et.y);
+  let reach = 2.6 * disc.z;
+  let half = asin(min(1.0, reach / tilt));
+  // Sideways part of the path along the orbit axis, for the Doppler shift.
+  let axialImpact = -b * cross(er, et).y;
+
+  var light = vec3f(0.0);
+  var clear = 1.0;
+  var steps = 0.0;
+  for (var i = 0; i < 2; i++) {
+    let span = vec2f(max(spans[i].x, 0.0), spans[i].y);
+    if (span.y <= span.x) { continue; }
+    var k = ceil((span.x - half - node) / PI_D);
+    for (var n = 0; n < 5; n++) {
+      let crossing = node + k * PI_D;
+      k += 1.0;
+      let from1 = max(crossing - half, span.x);
+      let to1 = min(crossing + half, span.y);
+      if (crossing - half > span.y) { break; }
+      if (look.w < 0.5) {
+        if (crossing < span.x || crossing > span.y) { continue; }
+        let r = 1.0 / radiusAt(lut, lutSampler, path, start + way * crossing);
+        let p = cos(crossing) * er + sin(crossing) * et;
+        let checker = step(0.5, fract(r * 0.5)) * 0.6 + step(0.5, fract(atan2(p.z, p.x) * 12.0 / 6.2831853)) * 0.4;
+        return vec4f(vec3f(0.15 + 0.5 * checker) * mix(vec3f(1.0, 0.5, 0.2), vec3f(0.3, 0.6, 1.0), step(1.5, f32(n))), 0.0);
+      }
+      var theta = from1;
+      // Grazing rays cross a lot of gas. Stretch their steps so they always reach the far side.
+      let nearPoint = (cos(from1) * er + sin(from1) * et) / max(radiusAt(lut, lutSampler, path, start + way * from1), 1e-6);
+      let farPoint = (cos(to1) * er + sin(to1) * et) / max(radiusAt(lut, lutSampler, path, start + way * to1), 1e-6);
+      let shortest = distance(nearPoint, farPoint) / (0.6 * maxSteps);
+      var first = true;
+      while (theta < to1 && steps < 1.5 * maxSteps && clear > 0.01) {
+        let u = radiusAt(lut, lutSampler, path, start + way * theta);
+        let r = 1.0 / max(u, 1e-6);
+        let thick = disc.z * r;
+        // Equal steps of real length, about a third of the local thickness.
+        let pace = b * u * u * sqrt(max(1.0 - u, 0.02));
+        let dl = max(0.45 * thick, shortest);
+        if (first) { theta += jitter * dl * pace; first = false; }
+        let dir = cos(theta) * er + sin(theta) * et;
+        let height = dir.y / disc.z;
+        let edge = smoothstep(disc.x, disc.x * 1.25, r) * (1.0 - smoothstep(disc.y * 0.45, disc.y, r));
+        let slab = exp(-height * height) * edge;
+        if (slab > 0.004) {
+          let detail = gasDetail(noise, noiseSampler, dir * r, r, height, look.z);
+          let density = slab * smoothstep(0.28, 0.75, detail) * 2.2 / thick;
+          let rate = sqrt(0.5 / (r * r * r));
+          let shift = sqrt(1.0 - 1.5 / r) / (lapse * (1.0 - rate * axialImpact));
+          let heat = (0.55 + disc.w) * pow(disc.x / r, 0.6) * (0.55 + 0.9 * detail);
+          let glow = discColour(heat * mix(1.0, shift, 0.5)) * pow(shift, look.y) * look.x * 3.0;
+          let fade = exp(-density * dl);
+          light += clear * (1.0 - fade) * glow;
+          clear *= fade;
+        }
+        theta += dl * pace;
+        steps += 1.0;
+      }
+    }
+  }
+  if (!path.scatter && inbound) { clear = 0.0; }
+  return vec4f(light, clear);
+}`.replaceAll('PI_D', '3.14159265'), [tableAccess, gas]);

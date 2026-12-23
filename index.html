@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <link rel="icon" href="data:," />
+    <title>Space Voyage</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; color: #cfc8bf; overflow: hidden; }
+      canvas { display: block; }
+      #message { position: fixed; inset: 0; display: grid; place-items: center; padding: 2rem; font: 1.1rem/1.6 system-ui, sans-serif; text-align: center; }
+      #message[hidden] { display: none; }
+      #overlay { position: fixed; top: 12px; left: 12px; margin: 0; font: 12px/1.5 ui-monospace, Consolas, monospace; text-shadow: 0 0 3px #000; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <pre id="overlay"></pre>
+    <div id="message">Preparing the voyage…</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -151,3 +151,17 @@ I will put each shot beside its reference, list the three weakest things, fix th
 | Ghost trails in fast-moving gas | Separate histories and strict rejection. Shorter history if needed |
 | The photon ring shimmers | Full resolution, with its brightness averaged across each pixel |
 | Being inside the disc looks like fog | No reference exists, so I will show you this shot early, in stage 4 |
+
+## Progress
+
+**Stages 1 to 3 done, 2026-12-23.** Speed check passed on the GTX 1660 Super at 1080p, with a rough disc:
+
+| Disc resolution | Slowest view tested | Budget |
+| --- | --- | --- |
+| Half width and height | 2.0 ms (of 18 views) | 6.5 ms |
+| Full | 5.4 ms (of 6 views) | 6.5 ms |
+
+- The final gas needs more detail than this version, so expect the cost to rise.
+- The card lowers its clock under light load, which can more than double the timings shown in the overlay. Use `tools/sweep.mjs` for real figures. Automatic quality scaling must react to missed frames, not to raw GPU time.
+- The inside-disc view is plain fog so far. Stage 4 must solve it.
+- The overlay's worst frame time reads 67 to 100 ms in short captures. Startup is the likely cause, but this is not confirmed. Check it in stage 7.

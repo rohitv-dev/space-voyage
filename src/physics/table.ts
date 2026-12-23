@@ -25,11 +25,11 @@ export function columnPath(x: number): Path {
 
 /** u after travelling phi from infinity, by direct integration of the path equation. */
 export function radiusAtAngle(path: Path, phi: number, steps = 512): number {
-  const e = Math.sqrt((4 / 27) * (path.kind === 'scatter' ? 1 - path.epsilon : 1 / (1 - path.epsilon)));
-  // Escaping paths start at closest approach, where they are symmetric and stable to integrate.
-  let u = path.kind === 'scatter' ? closestApproach(path.epsilon) : 0;
-  let v = path.kind === 'scatter' ? 0 : e;
-  const h = (path.kind === 'scatter' ? finalAngle(path) - phi : phi) / steps;
+  // Start where errors cannot grow: closest approach for escaping paths, the photon sphere for captured ones.
+  const scatter = path.kind === 'scatter';
+  let u = scatter ? closestApproach(path.epsilon) : 2 / 3;
+  let v = scatter ? 0 : Math.sqrt((4 / 27) * (path.epsilon / (1 - path.epsilon)));
+  const h = (scatter ? finalAngle(path) - phi : phi - angleFromInfinity(path, 2 / 3)) / steps;
   const force = (x: number) => 1.5 * x * x - x;
   for (let i = 0; i < steps; i++) {
     const a1 = force(u), b1 = v;
