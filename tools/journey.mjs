@@ -1,14 +1,16 @@
 // Flies to the hole with F and checks every frame for pops: changes much bigger than those just before and after.
 // Saves a contact sheet to captures/journey.png.
+// Usage: node tools/journey.mjs [width] [height]
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 
+const [width = 1280, height = 720] = process.argv.slice(2).map(Number);
 const server = await createServer({ server: { port: 5187, strictPort: true }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch({ channel: 'chrome' });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const page = await browser.newPage({ viewport: { width, height } });
 page.on('console', (m) => { if (m.type() === 'error') console.log(m.text().slice(0, 500)); });
 await page.goto('http://localhost:5187/');
 await page.waitForFunction(() => window.voyage || window.voyageError);
@@ -54,7 +56,7 @@ for (let i = 4; i < log.length - 3; i++) {
   const usual = near[3] * Math.max(1, log[i].ms / 16.7);
   if (log[i].change > 2.5 * usual + 1) { pops++; console.log(`  pop at frame ${i}, distance ${log[i].distance.toFixed(0)}: change ${log[i].change.toFixed(2)}, usual ${usual.toFixed(2)}`); }
 }
-console.log(`${log.length} frames, ${pops} pops, slow frames (over 25 ms): ${log.slice(3).filter((f) => f.ms > 25).length}`);
+console.log(`${width}x${height}: ${log.length} frames, worst ${Math.max(...log.slice(3).map((f) => f.ms)).toFixed(1)} ms, ${pops} pops, slow frames (over 25 ms): ${log.slice(3).filter((f) => f.ms > 25).length}`);
 mkdirSync('captures/journey', { recursive: true });
 const files = pictures.map((p, i) => { const f = `captures/journey/${String(i).padStart(2, '0')}.png`; writeFileSync(f, Buffer.from(p, 'base64')); return f; });
 execFileSync('magick', ['montage', ...files, '-tile', '3x', '-geometry', '640x360+3+3', 'PNG24:captures/journey.png']);

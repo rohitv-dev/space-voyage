@@ -204,13 +204,13 @@ I will put each shot beside its reference, list the three weakest things, fix th
 - **Softer amber, after the user found it too bright beside the sky:** lower brightness and saturation, a deeper red rim, and exposure no longer brightens distant views. Awaiting approval.
 - **Stronger glow, asked for by the user:** only bright gas glows, and the light is added on top, so the sky keeps its contrast. The shadow is mostly spared, so it stays black.
 - **Fixed black boxes while moving the camera, found by the user:** rounding at the hole's exact centre made one invalid pixel, which the glow spread. `tools/flicker-check.mjs` drags the camera and guards against it.
-- **To re-time:** the slowest view (distance 4, elevation 1) with the stronger glow. Another program was using the graphics card; the other slow views were unchanged.
+- **Re-timed in stage 8:** see below.
 
 **Stage 8 built, 2026-12-23, awaiting approval of Milestone 1.** Flaws fixed after comparing with the references.
 
 - **Bent images:** the disc's lensed image is now solved exactly at full resolution everywhere, like the photon ring. This removed the grain in the lower arc, and one of the two layers rebuilt from past frames. It is drawn as a thin sheet, so its strands look crisper than in a full volume.
 - **Fine strands:** strands too thin for a pixel fade to a softened copy of the noise, then to their average.
 - **Three weakest things, fixed:** the inner gas was one smooth bright band (deeper lanes), glow spilled into the shadow (now held back more), and the outer rim looked cut off (it now cools to dark red).
-- **Full flight at 720p:** `tools/journey.mjs` checks every frame from a light-year out to arrival. 884 frames, no pops, none over 25 ms.
+- **Full flight at 1080p:** `tools/journey.mjs` checks every frame from a light-year out to arrival. 884 frames, no pops, worst 16.9 ms.
 - **Known limits:** the lower arc shows faintly through the front of the disc.
-- **Speed not confirmed:** a game was using the graphics card. Run `tools/sweep.mjs` with the card free. The ring and sky pass now does more work, so the 12 ms budget may be exceeded.
+- **Speed at 1080p with the card free, slowest of 18 swept views and 5 fixed shots:** 9.2 ms of the 12 ms budget (stars 0.4, disc 3.4, past frames 0.7, ring and sky 4.1, finish 0.7). Inside the disc: 8.3 ms.

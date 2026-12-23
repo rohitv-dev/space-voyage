@@ -2,6 +2,7 @@ node_modules/
 dist/
 captures/
 *.log
+*.stackdump
 CLAUDE.md
 .env*
 .claude/
