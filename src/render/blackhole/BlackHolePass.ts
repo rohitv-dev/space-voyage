@@ -3,7 +3,7 @@ import {
 } from 'three/webgpu';
 import { Fn, float, globalId, sampler, texture, texture3D, textureStore, uniform, uvec2, vec2, wgslFn } from 'three/tsl';
 import { lightCrossingSeconds } from '../../physics/orbits';
-import type { View } from '../../debug/shots';
+import type { View } from '../view';
 import type { BlackHole } from '../../world/types';
 import { createLightTable } from './lightTable';
 import { createNoise } from './noise';

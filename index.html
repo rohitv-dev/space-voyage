@@ -7,15 +7,17 @@
     <title>Space Voyage</title>
     <style>
       html, body { margin: 0; height: 100%; background: #000; color: #cfc8bf; overflow: hidden; }
-      canvas { display: block; }
+      canvas { display: block; cursor: crosshair; touch-action: none; }
       #message { position: fixed; inset: 0; display: grid; place-items: center; padding: 2rem; font: 1.1rem/1.6 system-ui, sans-serif; text-align: center; }
       #message[hidden] { display: none; }
+      #help { position: fixed; bottom: 20px; left: 0; right: 0; margin: 0; text-align: center; font: 14px/1.5 system-ui, sans-serif; text-shadow: 0 0 6px #000; pointer-events: none; }
       #overlay { position: fixed; top: 12px; left: 12px; margin: 0; font: 12px/1.5 ui-monospace, Consolas, monospace; text-shadow: 0 0 3px #000; pointer-events: none; }
     </style>
   </head>
   <body>
     <canvas></canvas>
     <pre id="overlay"></pre>
+    <p id="help">Drag to look &nbsp;·&nbsp; W A S D to fly &nbsp;·&nbsp; Space / C up and down &nbsp;·&nbsp; Q / E roll &nbsp;·&nbsp; Shift faster</p>
     <div id="message">Preparing the voyage…</div>
     <script type="module" src="/src/main.ts"></script>
   </body>

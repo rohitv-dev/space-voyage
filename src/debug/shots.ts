@@ -1,4 +1,5 @@
-import type { Vec3 } from '../space/vec3';
+import type { View } from '../render/view';
+import { cross, type Vec3 } from '../space/vec3';
 
 /** A fixed view of a black hole. Distance is in horizon radii, angles in degrees. */
 export interface Shot {
@@ -20,10 +21,7 @@ export const shots = {
 
 export type ShotName = keyof typeof shots;
 
-export interface View { readonly position: Vec3; readonly right: Vec3; readonly up: Vec3; readonly forward: Vec3; readonly fov: number }
-
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 /** The disc lies in the xz plane. */
 export function viewFromShot(shot: Shot): View {

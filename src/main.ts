@@ -3,8 +3,11 @@ import { texture, wgslFn } from 'three/tsl';
 import { buildTable } from './physics/table';
 import { Overlay } from './debug/overlay';
 import { shots, viewFromShot, type ShotName } from './debug/shots';
+import { flightInput } from './flight/input';
+import { flightView, startFlight, stepFlight } from './flight/flight';
 import { BlackHolePass } from './render/blackhole/BlackHolePass';
 import { createRenderer, UnsupportedError } from './render/device';
+import { length } from './space/vec3';
 import { sagittariusA } from './world/handcrafted';
 
 declare global { interface Window { voyage?: unknown; voyageError?: string } }
@@ -35,25 +38,34 @@ async function start(): Promise<void> {
   const override = Object.fromEntries(
     ['distance', 'elevation', 'yaw', 'pitch', 'fov'].filter((k) => query.has(k)).map((k) => [k, Number(query.get(k))]),
   );
-  const view = viewFromShot({ ...shots[shot], ...override });
+  let flight = startFlight(viewFromShot({ ...shots[shot], ...override }), sagittariusA);
+  const readInput = flightInput(renderer.domElement);
+  document.querySelector<HTMLElement>('#help')!.hidden = query.has('clean');
+  let last = 0;
   const frozen = query.get('time');
   const repeat = Number(query.get('repeat') ?? 1);
 
   await renderer.compileAsync(screen, screen.camera);
   message.hidden = true;
   renderer.setAnimationLoop((now: number) => {
+    // Long pauses, such as a hidden tab, must not fling the camera.
+    const seconds = Math.min(0.05, (now - last) / 1000);
+    flight = stepFlight(flight, readInput(seconds), seconds, sagittariusA);
+    last = now;
+    const view = flightView(flight, sagittariusA);
     // Benchmarks repeat the pass so the card runs at full clock speed, then divide by the count.
     overlay.pass('black hole', () => {
       for (let i = 0; i < repeat; i++) hole.render(sagittariusA.blackHole, view, frozen ? Number(frozen) : now / 1000);
     });
     overlay.pass('screen', () => screen.render(renderer));
-    overlay.endFrame(now, `shot          ${shot}`);
+    overlay.endFrame(now, `distance      ${length(view.position).toFixed(2)} horizon radii, ${flight.position.frame.name} frame`);
   });
 
   window.voyage = {
     gpuName,
     report: () => overlay.report(),
     reset: () => overlay.reset(),
+    distance: () => length(flightView(flight, sagittariusA).position),
     /** Largest differences between the GPU table and the exact CPU one, per channel. */
     checkTable: async () => {
       const exact = buildTable(256);
