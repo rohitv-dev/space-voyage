@@ -6,13 +6,13 @@ import { Fn, float, globalId, sampler, screenCoordinate, screenUV, storage, text
 import { develop, meter, shrink, spread } from './post.wgsl';
 
 const LEVELS = 6;
-const SPREAD = 0.55; // how far the glow reaches
+const SPREAD = 0.86; // how far the glow reaches
 
 /** Turns the scene's light into the final picture: bloom, eye adaptation, filmic curve and dither. */
 export class Finish {
   /** The scene is drawn into this. */
   readonly target = new RenderTarget(1, 1, { type: HalfFloatType, format: RGBAFormat, depthBuffer: false });
-  readonly glow = uniform(0.055);
+  readonly glow = uniform(0.8);
   private readonly down: StorageTexture[] = [];
   private readonly up: StorageTexture[] = [];
   private readonly nodes: any[] = [];

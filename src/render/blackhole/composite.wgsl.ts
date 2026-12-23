@@ -86,6 +86,7 @@ fn unsquash(c: vec3f) -> vec3f { return c / max(1.0 - max(c.r, max(c.g, c.b)), 0
 
 /**
  * Stacks the disc's images, nearest first, in front of the sky.
+ * Returns light, and how much of the glow may show here: little inside the shadow, so that it stays black.
  * speck: how much the hole is drawn as a point instead of a disc (0..1), and the disc's radius in pixels.
  */
 export const compositeBlackHole = wgslFn(/* wgsl */ `
@@ -93,7 +94,7 @@ fn compositeBlackHole(
   direct: vec4f, lensed: vec4f, stars: vec4f,
   lut: texture_2d<f32>, lutSampler: sampler, noise: texture_3d<f32>, noiseSampler: sampler,
   eye: vec3f, direction: vec3f, disc: vec4f, look: vec4f, pixelAngle: f32, speck: vec2f,
-) -> vec3f {
+) -> vec4f {
   let rc = length(eye);
   let outward = eye / rc;
   let side = cross(outward, direction);
@@ -105,7 +106,7 @@ fn compositeBlackHole(
   let reach = 1.2 * pixelAngle;
   let ends = vec2f(sin(max(view - reach, 0.0)), sin(view + reach)) * rc / lapse - CRITICAL;
   let low = min(ends.x, ends.y);
-  let high = max(max(ends.x, ends.y), low + 1e-6);
+  let high = max(max(ends.x, ends.y), low + 1e-6 * (1.0 + abs(low)));
   let across = normalize(cross(side, outward));
   let v = RingView(outward, across, rc, lapse, sign(facing), low, high, (high - low) / 2.4);
 
@@ -130,11 +131,13 @@ fn compositeBlackHole(
   let gap = direct.a * lens.a * (1.0 - far.opacity * (1.0 - far.wide));
   let shape = unsquash(direct.rgb) + direct.a * (lens.rgb + lens.a * ring);
   let hidden = (sky - stars.rgb) * gap + stars.rgb * gap * gap * gap;
-  let spread = (1.0 - facing * facing) / (pixelAngle * pixelAngle);
+  // From sinView, since rounding can make 1 - facing^2 negative at the very centre.
+  let spread = sinView * sinView / (pixelAngle * pixelAngle);
   // As it nears, the point widens and dims to the disc's own brightness and colour.
   let grown = speck.y * speck.y;
   let core = (0.7 + 13.0 / (1.0 + 0.6 * grown)) * exp(-spread / (2.6 + 0.12 * grown));
   let point = select(0.0, core + 0.14 * exp(-sqrt(spread) / 6.0), facing < 0.0);
   let tint = mix(vec3f(1.0, 0.55, 0.26), vec3f(1.0, 0.24, 0.05), smoothstep(1.0, 6.0, speck.y));
-  return mix(shape + hidden, tint * point + sky, speck.x);
+  let shadow = select(0.0, smoothstep(0.0, 0.7, -high), facing < 0.0) * gap * (1.0 - speck.x);
+  return vec4f(mix(shape + hidden, tint * point + sky, speck.x), 1.0 - 0.88 * shadow);
 }`, [ringImage, galaxy, skyAngle]);

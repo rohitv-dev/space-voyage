@@ -142,10 +142,10 @@ export class BlackHolePass {
       const material = new MeshBasicNodeMaterial();
       const at = screenCoordinate.xy;
       const direction = cameraRay({ screen: at.div(this.full), ...camera });
-      material.colorNode = compositeBlackHole({
+      material.outputNode = compositeBlackHole({
         direct: textureLoad(history[target][0], at.toIVec2()), lensed: textureLoad(history[target][1], at.toIVec2()),
         stars: textureLoad(this.stars.image, at.toIVec2()), ...shared, direction, pixelAngle: this.pixelAngle, speck: this.speck,
-      }) as unknown as Node<'vec3'>;
+      }) as unknown as Node<'vec4'>;
       return new QuadMesh(material);
     });
   }

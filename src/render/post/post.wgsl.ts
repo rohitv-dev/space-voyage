@@ -22,7 +22,10 @@ fn shrink(source: texture_2d<f32>, s: sampler, pixel: vec2f, first: f32) -> vec4
     let held = 0.125 / (1.0 + first * 0.4 * max(c.r, max(c.g, c.b)));
     sum += c * held; weights += held;
   }
-  return vec4f(sum / weights, 1.0);
+  let c = sum / weights;
+  // Only bright light glows. The dark sky keeps its contrast.
+  let l = max(c.r, max(c.g, c.b));
+  return vec4f(c * mix(1.0, l / (l + 0.3), first), 1.0);
 }`);
 
 /** Adds a smaller, blurrier glow to the next size up. */
@@ -54,8 +57,8 @@ fn meter(source: texture_2d<f32>, before: vec4f, seconds: f32) -> vec4f {
   } }
   let mean = sum / f32(size.x * size.y);
   let bright = squares / max(sum, 1e-5);
-  // 0.22 is the disc seen from a distance, whose look was approved at exposure 1.
-  let goal = clamp(pow(0.22 / max(bright, 1e-4), 0.46), 0.3, 1.0);
+  // 0.15 is a little brighter than the whole disc seen from a distance, which is shown unchanged.
+  let goal = clamp(pow(0.15 / max(bright, 1e-4), 0.46), 0.3, 1.0);
   let settled = seconds < 0.0 || before.x <= 0.0;
   // Eyes close quickly and open slowly.
   let pace = select(1.6, 0.5, goal < before.x);
@@ -66,7 +69,7 @@ fn meter(source: texture_2d<f32>, before: vec4f, seconds: f32) -> vec4f {
 /** Glow, exposure, filmic curve and dither, in that order. */
 export const develop = wgslFn(/* wgsl */ `
 fn develop(light: vec4f, glow: vec4f, exposure: f32, strength: f32, pixel: vec2f, frame: f32) -> vec3f {
-  let c = mix(light.rgb, glow.rgb, strength) * exposure;
+  let c = (light.rgb + glow.rgb * strength * light.a) * exposure;
   // Curve fit by K. Narkowicz, per channel so orange stays orange.
   let shown = clamp(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));
   // Noise of one display step, so dark gradients never form bands. The slope undoes the display's own curve.

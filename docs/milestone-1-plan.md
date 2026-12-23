@@ -202,3 +202,6 @@ I will put each shot beside its reference, list the three weakest things, fix th
 - **Speed at 1080p, slowest of 12 views:** 9.5 ms of the 12 ms budget (stars 0.4, disc 4.3, past frames 1.1, ring and sky 2.9, finish 0.8).
 - **Not tested:** real weak graphics cards. The low tier has only run on the GTX 1660 Super.
 - **Softer amber, after the user found it too bright beside the sky:** lower brightness and saturation, a deeper red rim, and exposure no longer brightens distant views. Awaiting approval.
+- **Stronger glow, asked for by the user:** only bright gas glows, and the light is added on top, so the sky keeps its contrast. The shadow is mostly spared, so it stays black.
+- **Fixed black boxes while moving the camera, found by the user:** rounding at the hole's exact centre made one invalid pixel, which the glow spread. `tools/flicker-check.mjs` drags the camera and guards against it.
+- **To re-time:** the slowest view (distance 4, elevation 1) with the stronger glow. Another program was using the graphics card; the other slow views were unchanged.
