@@ -56,12 +56,13 @@ export class Scene {
     const { renderer, finish } = this;
     this.camera.update(moment.pose, this.cut);
     const presence = this.layers.map((layer) => layer.update(moment));
-    const { spot, radius, share } = this.galaxy.standIn;
-    this.web.hide(spot, radius, share); // the volume takes the place of the small picture
+    this.web.hide(this.galaxy.standIn); // the volume takes the place of the small picture
     const first = Math.max(0, presence.lastIndexOf('cover')); // whatever lies behind it stays hidden
+    // A galaxy that is not drawn must not come back with old frames.
+    if (first > this.layers.indexOf(this.galaxy)) this.galaxy.reset();
     renderer.setRenderTarget(finish.target);
-    // Alpha says how much glow may show. A covering layer sets its own.
-    renderer.setClearColor(0, presence[first] === 'cover' ? 0 : 1);
+    // Alpha says how much glow may show. A covering black hole sets its own; planets and stars leave it alone.
+    renderer.setClearColor(0, presence[first] === 'cover' && this.layers[first] === this.hole ? 0 : 1);
     renderer.clear();
     renderer.autoClear = false; // layers add to each other
     this.layers.forEach((layer, i) => { if (i >= first && presence[i] !== 'rest') layer.draw(finish.target, pass); });

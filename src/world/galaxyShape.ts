@@ -37,3 +37,6 @@ export function smooth(from: number, to: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
   return t * t * (3 - 2 * t);
 }
+
+/** Radius on screen, in pixels, between which an imagined galaxy grows from a small picture into a volume. */
+export const VOLUME_FROM = [40, 90] as const;

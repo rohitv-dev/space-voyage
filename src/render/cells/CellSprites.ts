@@ -1,13 +1,14 @@
 import {
   BufferGeometry, CustomBlending, Float32BufferAttribute, IndirectStorageBufferAttribute, Mesh, MeshBasicNodeMaterial, OneFactor,
-  OrthographicCamera, StorageBufferAttribute, Vector3, ZeroFactor, type Node, type RenderTarget, type WebGPURenderer,
+  OrthographicCamera, StorageBufferAttribute, Vector3, Vector4, ZeroFactor, type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
 import {
-  Fn, If, atomicAdd, atomicStore, cos, float, instanceIndex, sin, storage, uint, uniform, varying, vec2, vec4, vertexIndex, wgslFn,
+  Fn, If, abs, atomicAdd, atomicStore, cos, dot, float, instanceIndex, sin, storage, uint, uniform, varying, vec2, vec4, vertexIndex, wgslFn,
 } from 'three/tsl';
 import type { Vec3 } from '../../space/vec3';
 import { CELL_STRIDE, STRIDE, type CellStream } from '../../world/cells';
 import type { Camera } from '../Camera';
+import type { StandIn } from '../Layer';
 import { sprite } from './streak.wgsl';
 
 type Shader = ReturnType<typeof wgslFn>;
@@ -39,6 +40,9 @@ export class CellSprites {
   /** How far the camera moved since the last frame, in the stream's unit. */
   private readonly moved = uniform(new Vector3());
   private readonly density = uniform(1);
+  /** Up to four objects drawn exactly elsewhere, by their numbers, and how much of each is. -1 matches none. */
+  private readonly taken = uniform(new Vector4(-1, -1, -1, -1));
+  private readonly takenShare = uniform(new Vector4());
   private readonly objects: StorageBufferAttribute;
   private readonly cells: StorageBufferAttribute;
   private readonly clear;
@@ -59,7 +63,9 @@ export class CellSprites {
 
     this.place = Fn(() => {
       const cell = instanceIndex.div(uint(stream.capacity)).mul(uint(CELL_STRIDE / 4)).toVar();
-      const shows = cells.element(cell.add(uint(1))).x.toVar();
+      // Numbers are whole, so this is 1 for the very object and 0 for every other.
+      const same = abs(this.taken.sub(vec4(float(instanceIndex)))).min(1).oneMinus();
+      const shows = cells.element(cell.add(uint(1))).x.mul(float(1).sub(dot(same, this.takenShare))).toVar();
       const one = objects.element(instanceIndex.mul(uint(STRIDE / 4))).toVar();
       If(shows.greaterThan(0).and(one.w.greaterThan(0)), () => {
         const corner = cells.element(cell).toVar();
@@ -100,6 +106,19 @@ export class CellSprites {
     material.colorNode = look.shade({ corner: varying(corner), light: varying(light.xyz), extra: varying(extra) }) as unknown as Node<'vec3'>;
     this.mesh = new Mesh(geometry, material);
     this.mesh.frustumCulled = false;
+  }
+
+  /** Leaves out of the sprites what is drawn exactly instead. */
+  hide(standIns: readonly StandIn[]): void {
+    this.taken.value.set(-1, -1, -1, -1);
+    this.takenShare.value.set(0, 0, 0, 0);
+    let used = 0;
+    for (const { found, share } of standIns) {
+      const number = this.stream.objectAt(found.cell, found.index);
+      if (number < 0 || share <= 0 || used === 4) continue;
+      this.taken.value.setComponent(used, number);
+      this.takenShare.value.setComponent(used++, share);
+    }
   }
 
   resize(density: number): void { this.density.value = Math.min(4, density * density); }

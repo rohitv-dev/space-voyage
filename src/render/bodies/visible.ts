@@ -1,11 +1,12 @@
 import { displacement } from '../../space/frames';
 import { LIGHT_YEAR } from '../../space/units';
-import { dot, length, normalize, scale, type Vec3 } from '../../space/vec3';
+import { starGlow } from '../../world/imagined';
+import { add, dot, length, normalize, scale, type Vec3 } from '../../space/vec3';
 import { UP, type Body, type Place } from '../../world/types';
 import { from, type Pose } from '../view';
 
-/** Most bodies drawn at once. */
-export const MOST = 12;
+/** Most bodies drawn at once: the solar system, and the imagined stars being visited. */
+export const MOST = 16;
 /** How far a star's glow and Earth's air reach, in radii. The shaders fade both to nothing there. */
 export const CORONA = 6, AIR = 1.03;
 /** Light of a star's surface, and of a white surface in full sunlight. */
@@ -19,8 +20,6 @@ const DIMMING = 0.8;
 const PLANET_FADE = [0.02, 0.2] as const;
 /** The Sun as one of the stars of StarLayer: its brightness at one light-year, and where it fades out. */
 const SUN_AT_ONE = 200, STAR_FADE = [30, 60] as const, BRIGHTEST = 9;
-/** An imagined star is also drawn by StarLayer, so its point here only takes over nearby. */
-const TAKE_OVER = [0.05, 0.5] as const;
 /** Fainter points cannot be seen. */
 const FAINTEST = 0.0015;
 /** Drawn pixels of room around everything, for soft edges. */
@@ -52,6 +51,8 @@ export interface Shown {
   /** How much of it is drawn as a disc, 0..1, and the part of the screen that needs. */
   readonly disc: number;
   readonly discBox?: Box;
+  /** The solid ball fills the whole picture, so nothing behind it can be seen. */
+  readonly covers: boolean;
   /** The rest is a soft point. Light is its total, divided by pi, in window pixels: the same measure as in StarLayer. */
   readonly light: Vec3;
   /** Centre of the point, in drawn pixels from the top left, and its softness. */
@@ -84,16 +85,19 @@ function surface(body: Body, lit: number): Vec3 {
 }
 
 /** Light of the soft point. pixels: apparent radius in window pixels. metres: distance. */
-export function pointLight(place: Place, body: Body, pixels: number, metres: number, lit: number): Vec3 {
+export function pointLight(body: Body, pixels: number, metres: number, lit: number): Vec3 {
   const years = metres / LIGHT_YEAR, whole = surface(body, lit);
   // From here on a true disc is about to take over, so the point carries exactly its light.
   const disc = scale(whole, pixels * pixels);
   let light: Vec3;
-  if (body.kind === 'star') {
+  if (body.glow) {
+    // An imagined star: exactly its sprite's light at any distance, until the disc is brighter.
+    const point = starGlow(body.colour, body.glow, metres);
+    return brightest(disc) > brightest(point) ? disc : point;
+  } else if (body.kind === 'star') {
     // The same rule as in StarLayer.
     const star = Math.min(0.055 * (SUN_AT_ONE / (years * years)) ** 0.62, BRIGHTEST);
-    const fade = place.origin === 'imagined' ? 1 - smoothstep(...TAKE_OVER, years) : 1 - smoothstep(...STAR_FADE, years);
-    const point = scale(body.colour, star * fade);
+    const point = scale(body.colour, star * (1 - smoothstep(...STAR_FADE, years)));
     light = brightest(disc) > brightest(point) ? disc : point;
   } else {
     light = pixels > DISC_FROM ? disc : scale(whole, (pixels / DISC_FROM) ** DIMMING * DISC_FROM ** 2 * (1 - smoothstep(...PLANET_FADE, years)));
@@ -113,6 +117,18 @@ function reach(side: number, ahead: number, sine: number, tangent: number, margi
   return low < 1 && high > -1 ? [Math.max(-1, low), Math.min(1, high)] : undefined;
 }
 
+/** Whether a ball hides the whole picture: the rays through all four corners, and a little beyond, hit it. */
+export function coversScreen(toward: Vec3, distance: number, aim: Pose, lens: Lens): boolean {
+  if (distance <= 1) return false;
+  const edge = Math.sqrt(1 - 1 / (distance * distance)); // cosine of its apparent radius
+  const [across, upright] = lens.scale.map((tangent, i) => tangent * (1 + (2 * MARGIN) / lens.size[i]));
+  // What a ball hides is convex on screen, so the corners speak for everything between them.
+  return [[1, 1], [1, -1], [-1, 1], [-1, -1]].every(([x, y]) => {
+    const ray = add(aim.forward, add(scale(aim.right, x * across), scale(aim.up, y * upright)));
+    return dot(ray, toward) > edge * length(ray);
+  });
+}
+
 /** The screen box around a ball, or nothing if it is out of sight. sine: of its apparent radius. */
 export function boxAround(toward: Vec3, sine: number, aim: Pose, lens: Lens): Box | undefined {
   const ahead = dot(toward, aim.forward);
@@ -121,22 +137,23 @@ export function boxAround(toward: Vec3, sine: number, aim: Pose, lens: Lens): Bo
   return across && upright && [across[0], upright[0], across[1], upright[1]];
 }
 
-function show(place: Place, body: Body, pose: Pose, lens: Lens): Shown | undefined {
+function show(place: Place, body: Body, pose: Pose, lens: Lens, share: number): Shown | undefined {
   const eye = from(place, pose.position), distance = length(eye);
   const toward = scale(eye, -1 / distance);
   const pixels = Math.asin(Math.min(1, 1 / distance)) / ((2 * lens.scale[1]) / lens.size[1]);
   const window = pixels / Math.sqrt(lens.density);
   const sun = body.sun ? normalize(displacement(place.position, body.sun)) : UP;
 
-  const disc = smoothstep(DISC_FROM, DISC_FULL, window);
+  const resolved = smoothstep(DISC_FROM, DISC_FULL, window), disc = resolved * share;
   const discBox = disc > 0 ? boxAround(toward, extent(body) / distance, pose, lens) : undefined;
 
-  const light = scale(pointLight(place, body, window, distance * place.radius, phase(-dot(sun, toward))), 1 - disc);
+  const light = scale(pointLight(body, window, distance * place.radius, phase(-dot(sun, toward))), (1 - resolved) * share);
   const pointBox = brightest(light) > 0 ? boxAround(toward, 0, pose, lens) : undefined;
   if (!discBox && !pointBox) return undefined;
   const ahead = Math.max(1e-3, dot(toward, pose.forward));
   return {
     place, body, toward, distance, pixels, sun, disc, discBox, light, pointBox,
+    covers: disc === 1 && coversScreen(toward, distance, pose, lens),
     softness: 0.62 + 0.5 * smoothstep(0.6, 6, brightest(light)),
     spot: [
       (0.5 + (0.5 * dot(toward, pose.right)) / (ahead * lens.scale[0])) * lens.size[0],
@@ -145,11 +162,11 @@ function show(place: Place, body: Body, pose: Pose, lens: Lens): Shown | undefin
   };
 }
 
-/** Everything worth drawing, furthest first. */
-export function visibleBodies(places: readonly Place[], pose: Pose, lens: Lens): Shown[] {
+/** Everything worth drawing, furthest first. shares: how much of a visited place its sprite has handed over. */
+export function visibleBodies(places: readonly Place[], pose: Pose, lens: Lens, shares?: ReadonlyMap<Place, number>): Shown[] {
   const shown: Shown[] = [];
   for (const place of places) {
-    const one = place.body && show(place, place.body, pose, lens);
+    const one = place.body && show(place, place.body, pose, lens, shares?.get(place) ?? 1);
     if (one) shown.push(one);
   }
   if (shown.length > MOST) shown.sort((a, b) => b.pixels - a.pixels).length = MOST;

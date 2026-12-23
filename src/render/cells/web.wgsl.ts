@@ -15,21 +15,20 @@ fn galaxyShows(radius: f32) -> f32 { return smoothstep(1.5, 5.0, radius); }
 
 /**
  * Places one imagined galaxy. one.w: brightness. two: radius, height and turn of its axis, its own number.
- * hidden: a point measured from the camera and the distance around it where galaxies are dimmed, by hiddenShare.
- * clearness: how much of their light gets through to the camera.
+ * clearness: how much of their light gets through to the camera. perSecond: frames per second, as moved is per frame.
  * Leaves for the shade function, in spriteExtra: x, the share of the length that is streak, in thousandths, plus the own
  * number as a fraction; y, the radius in pixels, negative if the axis points away; zw, the axis as seen on screen.
- * And in spriteLight: x, brightness; y, the angle from the disc's own zero to its long side on screen.
+ * And in spriteLight: x, brightness of the small picture; y, the angle from the disc's own zero to its long side on
+ * screen; z, strength of the picture of a volume, which takes over from the small one as the galaxy grows.
  */
 export const placeGalaxy = wgslFn(/* wgsl */ `
 fn placeCellGalaxy(
   way: vec3f, moved: vec3f, one: vec4f, two: vec4f, size: f32, shows: f32, density: f32,
-  right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, screen: vec2f, hidden: vec4f, hiddenShare: f32, clearness: f32,
+  right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, screen: vec2f, clearness: f32, perSecond: f32,
 ) -> vec4f {
   let nothing = vec4f(0.0);
   let d = length(way);
   var presence = shows * (1.0 - smoothstep(1.5, 2.0, d / size));
-  if (distance(way, hidden.xyz) < hidden.w) { presence *= 1.0 - hiddenShare; }
   let ahead = dot(way, forward);
   if (presence <= 0.0 || ahead <= 0.02 * d) { return nothing; }
 
@@ -37,7 +36,12 @@ fn placeCellGalaxy(
   let bright = 0.34 * clearness * pow(one.w / (d * d), 0.70);
   // The brightest look a few pixels wide from afar, so that the sky is more than dots. Close by, only the true size counts.
   let halo = 17.0 * sqrt(density) * smoothstep(0.10, 1.9, bright);
-  let radius = length(vec2f(two.x / max(ahead, 0.3 * d) * 0.5 * screen.y / scale.y, halo));
+  let solid = two.x / max(ahead, 0.3 * d) * 0.5 * screen.y / scale.y;
+  // From here the picture turns into that of the volume it will hand over to (VOLUME_FROM), which has no halo.
+  // Not for what rushes past, which is never visited: its volume's picture would flash by for a frame or two.
+  let pace = length(moved) * perSecond / d; // share of its distance covered in a second; visits stop at 2
+  let near = smoothstep(8.0, 40.0, solid) * (1.0 - smoothstep(2.1, 4.2, pace));
+  let radius = length(vec2f(solid, halo * (1.0 - near)));
   // So close that it would fill the view, a flat sprite cannot stand for a galaxy any more.
   presence *= 1.0 - smoothstep(0.35, 0.7, radius / screen.y);
   if (presence <= 0.0) { return nothing; }
@@ -54,8 +58,9 @@ fn placeCellGalaxy(
   let width = max(POINT, 0.3 * radius);
   // Its light spreads along the streak, so speed never brightens the picture. As for stars, much is given back.
   let spread = pow(width / sqrt(width * width + 0.6 * long * long), 0.45);
-  let light = mix(point, surface, galaxyShows(radius)) * presence * spread;
-  if (light < 0.0015) { return nothing; }
+  let light = mix(point, surface, galaxyShows(radius)) * presence * spread * (1.0 - near);
+  let volume = presence * spread * near;
+  if (light + volume < 0.0015) { return nothing; }
 
   // The axis as seen from here: across, up, and towards the camera. Same axis as galaxyAxis in world/imagined.ts.
   let level = sqrt(max(1.0 - two.y * two.y, 0.0));
@@ -76,7 +81,7 @@ fn placeCellGalaxy(
 
   // From the screen's directions to the sprite's own, which follow the streak.
   let c = cos(s.angle); let n = sin(s.angle);
-  spriteLight = vec4f(light, start, 0.0, s.angle);
+  spriteLight = vec4f(light, start, volume, s.angle);
   spriteExtra = vec4f(
     floor(999.0 * long / (long + reach)) + (floor(clamp(two.w, 0.0, 0.999) * 256.0) + 0.5) / 256.0,
     select(radius, -radius, dot(axis, sight) > 0.0),
@@ -114,8 +119,9 @@ fn galaxyTint(own: f32) -> vec3f {
   return pale;
 }
 
-// The disc of a spiral at a place in its plane, in radii. fine: pixels per radius, after tilting.
-fn galaxyDisc(p: vec2f, start: f32, own: f32, fine: f32) -> vec3f {
+// The arms of a spiral at a place in its plane, in radii. fine: pixels per radius, after tilting.
+// Returns their strength, 0.375 on average, how sharp they are, and the place unwound.
+fn galaxyArms(p: vec2f, start: f32, own: f32, fine: f32) -> vec4f {
   let r = length(p);
   let count = 2.0 + floor(galaxyHash(vec2f(1.0, 5.0), own) * 2.999);
   let open = 1.7 + 1.2 * galaxyHash(vec2f(2.0, 9.0), own); // 1 / tan(pitch)
@@ -130,11 +136,63 @@ fn galaxyDisc(p: vec2f, start: f32, own: f32, fine: f32) -> vec3f {
   let apart = 6.28 * r * fine / (count * open);
   let sharp = smoothstep(3.5, 10.0, apart);
   let arm = mix(0.375, wave * wave * (0.2 + 1.6 * galaxyNoise(mix(p, flat, 0.6) * 4.0 + 90.0, own)), sharp);
+  return vec4f(arm, sharp, flat);
+}
+
+// The disc of a spiral.
+fn galaxyDisc(p: vec2f, start: f32, own: f32, fine: f32) -> vec3f {
+  let r = length(p);
+  let arms = galaxyArms(p, start, own, fine);
+  let arm = arms.x;
+  let sharp = arms.y;
+  let flat = arms.zw;
   let knots = galaxyNoise(mix(p, flat, 0.5) * 11.0 + 60.0, own);
   let knotty = mix(1.0, 0.55 + 1.5 * knots * knots, smoothstep(25.0, 60.0, fine) * sharp);
   let old = vec3f(1.0, 0.78, 0.58) * exp(-r / 0.17) * 0.16;
   let young = vec3f(0.62, 0.78, 1.0) * exp(-r / 0.30) * smoothstep(0.04, 0.26, r) * arm * knotty * 0.5;
   return (old + young) * (1.0 - smoothstep(0.55, 1.05, r));
+}
+
+// What the volume of each kind looks like from outside (galaxy/galaxy.wgsl.ts), fitted along lines of sight: a sharp
+// middle and a broad body. tests/galaxy.test.ts holds the two together. along, high: on screen, in radii, high the way
+// the axis leans. toward: -1 when the axis points away.
+fn galaxyVolume(along: f32, high: f32, face: f32, toward: f32, start: f32, own: f32, radius: f32, fine: f32) -> vec3f {
+  // Per kind: brightness and width of the middle, the same of the body, flatness seen edge-on, and how much brighter then.
+  var middle = vec2f(0.570, 0.058);
+  var body = vec2f(0.097, 0.576);
+  var thin = 0.005;
+  var gain = 0.715;
+  var inner = vec3f(1.0, 0.66, 0.49);
+  var outer = vec3f(0.70, 0.77, 1.0);
+  if (own >= 0.85) {
+    middle = vec2f(1.05, 0.012);
+    body = vec2f(0.084, 0.599);
+    thin = 0.143;
+    gain = 0.58;
+    inner = vec3f(1.0, 0.65, 0.53);
+  } else if (own >= 0.6) {
+    middle = vec2f(0.252, 0.260);
+    body = vec2f(0.22, 0.453);
+    thin = 0.590;
+    gain = 0.647;
+    inner = vec3f(1.0, 0.67, 0.48);
+    outer = vec3f(1.0, 0.76, 0.64);
+  }
+  let ratio = sqrt(thin * thin + (1.0 - thin * thin) * face * face);
+  let p = vec2f(along, high / ratio);
+  let r = length(p);
+  // Never sharper than a pixel: a narrower middle is widened and dimmed, keeping its light.
+  let soft = 0.6 / radius;
+  let width = max(middle.y, 1.0 / radius);
+  let core = middle.x * (middle.y * middle.y) / (width * width) * exp(-sqrt(r * r + soft * soft) / width);
+  var broad = body.x * exp(-r * r / (body.y * body.y));
+  if (own < 0.6) {
+    let arms = galaxyArms(vec2f(along, high * toward / ratio), start, own, fine * ratio);
+    broad *= mix(1.0, arms.x / 0.375, 0.5 * smoothstep(0.04, 0.26, r));
+  }
+  let tint = mix(inner, outer, smoothstep(0.0, 0.5, r));
+  let light = (core + broad) * pow(ratio, -gain) * (1.0 - smoothstep(0.7, 1.15, length(vec2f(along, high))));
+  return tint * (light / dot(tint, vec3f(0.2126, 0.7152, 0.0722)));
 }
 `);
 
@@ -199,5 +257,8 @@ fn shadeCellGalaxy(corner: vec2f, light: vec3f, extra: vec4f) -> vec3f {
     let heart = exp(-dot(fixedSpot - aside, fixedSpot - aside) / 0.02);
     shape = tint * (body * (0.03 + 0.4 * patches * patches) + 0.12 * heart);
   }
-  return mix(tint * point, shape, shown) * edge;
+  let small = mix(tint * point, shape, shown) * edge;
+  if (light.z <= 0.0) { return small; }
+  let volume = galaxyVolume(along, high, face, select(1.0, -1.0, extra.y < 0.0), light.y, own, radius, fine);
+  return small + volume * light.z * (1.0 - smoothstep(0.8, 1.0, out2));
 }`, [shared, parts]);

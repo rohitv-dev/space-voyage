@@ -109,6 +109,12 @@ export class CellStream {
     this.update(at, 0, -1);
   }
 
+  /** The number of an object among all of them, as the shaders count, or -1 unless its cell is in its slot and full. */
+  objectAt({ level, x, y, z }: Cell, index: number): number {
+    const at = slotOf(level, x, y, z), slot = this.slots[at];
+    return slot.state === 'full' && slot.x === x && slot.y === y && slot.z === z ? at * this.capacity + index : -1;
+  }
+
   /** Points the slots of a level at the cells now around the camera. */
   private follow(level: number, size: number, at: Vec3): void {
     const x0 = Math.floor(at[0] / size), y0 = Math.floor(at[1] / size), z0 = Math.floor(at[2] / size);
@@ -116,7 +122,7 @@ export class CellStream {
     if (x0 === x1 && y0 === y1 && z0 === z1) return;
     this.corner[level] = [x0, y0, z0];
     for (let z = z0 - REACH; z <= z0 + REACH; z++) for (let y = y0 - REACH; y <= y0 + REACH; y++) for (let x = x0 - REACH; x <= x0 + REACH; x++) {
-      const slot = this.slots[level * PER_LEVEL + (wrap(z) * ACROSS + wrap(y)) * ACROSS + wrap(x)];
+      const slot = this.slots[slotOf(level, x, y, z)];
       if (slot.x === x && slot.y === y && slot.z === z) continue;
       slot.x = x; slot.y = y; slot.z = z; slot.age = 0; slot.state = 'wanted';
     }
@@ -174,3 +180,4 @@ export class CellStream {
 }
 
 const wrap = (n: number) => ((n % ACROSS) + ACROSS) % ACROSS;
+const slotOf = (level: number, x: number, y: number, z: number) => level * PER_LEVEL + (wrap(z) * ACROSS + wrap(y)) * ACROSS + wrap(x);

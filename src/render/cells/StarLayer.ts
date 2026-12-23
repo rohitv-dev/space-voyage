@@ -20,6 +20,7 @@ fn placeCellStar(
   if (!s.seen) { return nothing; }
 
   // Compressed, as eyes do: true brightness would leave a few blinding stars and nothing else.
+  // A visited star's body keeps the same light and tint: starGlow and starTint in world/imagined.ts.
   let light = min(0.13 * pow(one.w / (d * d), 0.75), 9.0) * edge * shows;
   let sharp = 0.62 + 0.5 * smoothstep(0.6, 6.0, light);
   let long = sqrt(sharp * sharp + s.long * s.long * 0.6);
@@ -54,8 +55,9 @@ export class StarLayer implements Layer {
   resize(_most: number, density: number): void { this.sprites.resize(density); }
   prepare(target: RenderTarget): Promise<void> { return this.sprites.prepare(target); }
 
-  update({ space }: Moment): Presence {
+  update({ space, visited }: Moment): Presence {
     this.sprites.update(space.starsMoved);
+    this.sprites.hide(visited.filter((one) => one.kind === 'star'));
     // Outside the galaxy there are none.
     return Math.hypot(...this.space.starsAt) < 250000 ? 'show' : 'rest';
   }

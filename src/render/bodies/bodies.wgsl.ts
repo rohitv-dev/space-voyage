@@ -204,41 +204,233 @@ fn earthLight${INPUTS} {
 }`, [air]);
 
 const craters = wgsl(/* wgsl */ `
+const CRATER_DENSITY = 1.0;       // share of cells that hold a crater on crowded ground
+const CRATER_FRESH = 0.1;         // share of craters that are young, with a sharp rim and a bright apron
+const CRATER_DEPTH = 0.42;        // of a small fresh bowl below the ground, in its radii
+const CRATER_FLAT_DEPTH = 0.22;   // the same for large ones, with flat floors
+const CRATER_BIG_DEPTH = 0.05;    // and for the largest, which are far shallower for their size
+const CRATER_RIM = 0.09;          // height of a fresh rim above the ground, in radii
+const CRATER_SHADOW_SOFT = 0.05;  // width of a shadow's edge, in radii, and never under a pixel
+const CRATER_BEND = 0.06;         // how far outlines stray from a circle
+const CRATER_APRON = 0.9;         // brightening around young craters, seen with the sun high
+const CRATER_RAYS = 0.8;          // brightening of the rays of the few largest young ones
+const CRATER_ROUGH = 1.0;         // tilt of the ground between craters
+const CRATER_LARGEST = 0.27;      // radius in cells: no crater in a cell is larger
+const CRATER_FADE_FROM = 2.6;     // radius in pixels at which a crater begins to show
+const CRATER_FADE_FULL = 5.5;     // and at which it shows fully
+
+// What craters do to the ground: its gradient, the share of sunlight their rims let in, and how much brighter it is.
+struct Relief { slope: vec3f, sunlit: f32, bright: f32 }
+
+fn addRelief(a: Relief, b: Relief) -> Relief {
+  return Relief(a.slope + b.slope, a.sunlit * b.sunlit, a.bright + b.bright);
+}
+
 /**
- * Craters of one size, from cells that each hold one. frequency: cells per radius. Returns how far they tilt the
- * surface, and how much of a crater's floor this is.
+ * One crater at one point. v: from its middle along the ground, in its radii. sunward: level direction to the sun, and
+ * climb: how steeply it stands. size: its radius in the world's radii. wear: 0 new to 1 nearly gone. k: its own numbers.
+ * blur: about one and a half pixels, in its radii. Nothing may change over less, or edges break into steps and flicker.
  */
-fn craters(p: vec3f, frequency: f32, seed: vec3f, grain: f32) -> vec4f {
-  var sum = vec4f(0.0);
-  let pixel = max(frequency * grain, 1e-7);
-  if (pixel > 0.25) { return sum; }
-  let shift = seed * 19.0 + 3.0;
+fn crater(v: vec3f, sunward: vec3f, climb: f32, size: f32, pixels: f32, blur: f32, wear: f32, young: f32, k: vec3f) -> Relief {
+  // Fades in, so that nothing pops in flight.
+  let shows = smoothstep(CRATER_FADE_FROM, CRATER_FADE_FULL, pixels);
+  let r = max(length(v), 1e-4);
+  let outward = v / r;
+  let large = smoothstep(0.006, 0.012, size);
+  // Two and three waves round the edge, so that no outline is a perfect circle.
+  let axis = normalize(k - 0.5 + vec3f(0.0, 0.0, 1e-3));
+  let two = dot(outward, axis);
+  let three = dot(outward, axis.yzx);
+  let wave = clamp(CRATER_BEND * (0.5 + 0.5 * wear + 0.4 * large) * (2.0 * two * two - 1.0 + 0.8 * three * (4.0 * three * three - 3.0)), -0.1, 0.1);
+  let t = r * (1.0 + wave);
+
+  // The height, in radii, and its slope. Inside: a bowl, or for large ones a flat floor under a steeper wall.
+  // The larger, the shallower for its size. Age takes less from the largest, which are shallow already.
+  let big = smoothstep(0.012, 0.08, size);
+  let shallow = mix(CRATER_FLAT_DEPTH, CRATER_BIG_DEPTH, big);
+  let deep = mix(CRATER_DEPTH, shallow, large) * mix(1.0, mix(0.22, 0.6, big), wear);
+  let rim = CRATER_RIM * mix(1.0, shallow / CRATER_FLAT_DEPTH, large) * mix(1.0, mix(0.12, 0.5, big), wear);
+  let start = 0.55 * large;
+  let u = max((t - start) / (1.0 - start), 0.0);
+  let w = min(u, 1.0);
+  let shelf = 0.12 * large; // a hint of a step in the wall
+  var inside = -deep + (deep + rim) * (u * u + shelf * 16.0 * w * w * (1.0 - w) * (1.0 - w));
+  var insideSlope = (deep + rim) * (2.0 * u + shelf * 32.0 * w * (1.0 - w) * (1.0 - 2.0 * w)) / (1.0 - start);
+  // A low central peak in some of the large ones.
+  let peak = 0.35 * deep * large * select(0.0, 1.0, k.y > 0.5) * smoothstep(5.0, 10.0, pixels);
+  let hill = max(1.0 - t * t / 0.05, 0.0);
+  inside += peak * hill * hill;
+  insideSlope -= peak * 4.0 * hill * t / 0.05;
+  // Outside, it falls away gently to 1.5 radii. The crest between is rounder the older the crater.
+  let fall = max((1.5 - t) / 0.5, 0.0);
+  let outside = rim * fall * fall;
+  let outsideSlope = -4.0 * rim * fall;
+  let crest = min(max(mix(0.04, 0.45, wear), blur), 0.5); // the most worn are soft dimples with no outline
+  let x = clamp((t - 1.0 + crest) / (2.0 * crest), 0.0, 1.0);
+  let blend = x * x * (3.0 - 2.0 * x);
+  let height = mix(inside, outside, blend);
+  let slope = mix(insideSlope, outsideSlope, blend) + 3.0 * x * (1.0 - x) / crest * (outside - inside);
+
+  // The rim towards the sun hides it where it stands higher than the sun's ray from here.
+  var sunlit = 1.0;
+  if (t < 1.0) {
+    let along = dot(v, sunward) * (1.0 + wave);
+    let reach = sqrt(max(along * along + 1.0 - t * t, 0.0)) - along;
+    let edge = min(max(CRATER_SHADOW_SOFT, blur), 1.0);
+    // The margin changes this fast along the ground, so this makes the shadow's edge as wide as wanted.
+    let lit = clamp((reach * climb - (rim - height)) / (edge * (climb + abs(slope)) + 1e-4) + 0.5, 0.0, 1.0);
+    sunlit = 1.0 - (1.0 - mix(lit, 1.0, smoothstep(1.0 - edge, 1.0, t))) * shows;
+  }
+  let apron = clamp(2.0 - t, 0.0, 1.0);
+  return Relief(outward * slope * shows, sunlit, young * CRATER_APRON * apron * apron * shows);
+}
+
+// How crowded with craters the ground is: x is 1 on highlands and 0 on dark plains, y gathers them in clumps.
+// From the noise that colours the ground in rockLight, so that the two agree.
+fn craterLand(broad: vec4f, middling: vec4f) -> vec2f {
+  return vec2f(smoothstep(-0.07, 0.10, broad.x + 0.45 * middling.x), clamp(0.85 + 4.0 * middling.w, 0.3, 1.0));
+}
+
+// The same around a point other than the pixel's, which takes three reads of the noise.
+fn craterGround(noise: texture_3d<f32>, s: sampler, p: vec3f, seed: vec3f) -> vec2f {
+  let bend = detail(noise, s, p * 0.6 + seed, 0.0);
+  let q = TURN * p + bend.xyz * 0.35;
+  let broad = detail(noise, s, q * 0.8 + seed.yzx, 0.0);
+  let middling = detail(noise, s, q * 3.1 + seed.zxy, 0.0);
+  return craterLand(broad, middling);
+}
+
+/**
+ * Craters of one range of sizes, one or two to a cell. frequency: cells per radius. share: of the cells that may hold
+ * one. seed: the world's own, and own: that of this range. world: x is 1 where craters are few and worn, y is 1 where
+ * they crowd the plains too. here: craterLand at the pixel. slant: the longer side of a pixel on the ground.
+ */
+fn craterLayer(
+  noise: texture_3d<f32>, s: sampler, p: vec3f, frequency: f32, share: f32, seed: vec3f, own: vec3f, grain: f32, slant: f32,
+  world: vec2f, here: vec2f, sunward: vec3f, climb: f32,
+) -> Relief {
+  var sum = Relief(vec3f(0.0), 1.0, 0.0);
+  let shift = own * 19.0 + 3.0;
   let q = p * frequency + shift;
   let first = vec3i(floor(q - 0.5));
+  let most = share * CRATER_DENSITY;
+  // Large craters look at the ground at their own middle, so that none is cut in half. For small ones the pixel's
+  // ground is near enough, and costs nothing: they fade where it grows too bare for them.
+  let ownGround = frequency < 20.0;
+  // Plains keep a few of the small ones and hardly any large.
+  let bare = select(0.15, 0.03, ownGround);
+  let limit = most * here.y * mix(bare, 1.0, max(here.x, world.y));
+  let enough = select(limit, most, ownGround);
+  // Radii from here to CRATER_LARGEST, mostly small.
+  let smallest = select(select(0.14, 0.13, ownGround), 0.12, frequency > 500.0);
+  // A second in each cell covers more ground. Not in the coarsest, which are rare, or the finest, which cost the most.
+  let pair = select(1, 2, frequency > 20.0 && frequency < 200.0);
+  let skew = 1.0 - smallest * smallest / (CRATER_LARGEST * CRATER_LARGEST);
   // No crater reaches further than half a cell, so eight cells are enough.
   for (var i = 0; i < 8; i++) {
     let cell = first + vec3i(i & 1, (i >> 1) & 1, (i >> 2) & 1);
-    let h = hash3(cell);
-    let middle = vec3f(cell) + h;
-    let own = fract(h.x * 7.31 + h.y * 13.7 + h.z * 3.3);
-    let radius = 0.09 + 0.26 * own;
-    // The surface cuts through the ball around the middle, which leaves a circle.
-    let depth = length(middle - shift) - frequency;
-    let circle = radius * radius - depth * depth;
-    if (circle < 4e-4) { continue; }
-    let size = sqrt(circle);
-    let away = q - middle;
-    let t = sqrt(max(dot(away, away) - depth * depth, 0.0)) / size;
-    if (t > 1.35) { continue; }
-    let shows = smoothstep(1.5, 5.0, size / pixel) * smoothstep(0.02, 0.07, size);
-    let flat = away - p * dot(away, p);
-    let slope = 0.9 * t * (1.0 - smoothstep(0.78, 1.0, t)) - 0.5 * smoothstep(0.85, 1.05, t) * (1.0 - smoothstep(1.05, 1.35, t));
-    sum += shows * vec4f(-flat / max(length(flat), 1e-4) * slope, 1.0 - smoothstep(0.7, 1.0, t));
+    let hashed = hash3(cell);
+    for (var j = 0; j < pair; j++) {
+      // The second comes from the first, so the cell is hashed only once.
+      let h = select(hashed, fract(hashed.zxy * 127.1 + hashed.yxz * 311.7), j == 1);
+      let chance = fract(h.x * 7.31 + h.y * 13.7 + h.z * 3.3);
+      if (chance >= enough) { continue; }
+      let k = fract(h.zxy * 61.7 + h.yzx * 23.3);
+      let radius = smallest / sqrt(1.0 - skew * k.x);
+      let pixels = radius / (frequency * grain);
+      if (pixels <= CRATER_FADE_FROM) { continue; }
+      let middle = vec3f(cell) + h - shift;
+      let far = length(middle);
+      let off = far - frequency; // from the surface
+      if (off * off > 0.19 - 1.5625 * radius * radius) { continue; }
+      // The crater lies on the ground below the cell's point.
+      let n = middle / far;
+      let away = (p - n) * frequency;
+      let v = (away - p * dot(away, p)) / radius;
+      let age = k.z;
+      let size = radius / frequency;
+      let young = select(0.0, 1.0, age < CRATER_FRESH && world.x < 0.5 && size < 0.04);
+      if (dot(v, v) > select(2.8, 5.0, young > 0.5)) { continue; }
+      // Whatever it does ends inside the cells searched, so that no seam shows.
+      let window = 1.0 - smoothstep(0.43, 0.5, length(p * frequency - middle));
+      if (window <= 0.0) { continue; }
+      var land = max(here.x, world.y);
+      var strength = window;
+      if (ownGround) {
+        let ground = craterGround(noise, s, n, seed);
+        land = max(ground.x, world.y);
+        if (chance >= most * ground.y * mix(bare, 1.0, land)) { continue; }
+      } else {
+        strength *= smoothstep(0.0, 0.12, limit - chance);
+      }
+      // Mostly old, and many worn right down.
+      let old = min(0.3 + 0.9 * sqrt(max(age - CRATER_FRESH, 0.0) / (1.0 - CRATER_FRESH)), 1.0);
+      var wear = select(old, age / CRATER_FRESH * 0.15, young > 0.5) * mix(0.4, 1.0, land);
+      if (size >= 0.04) { wear = max(wear, 0.6); } // the largest are all old
+      wear = mix(wear, 1.0, 0.5 * world.x);
+      let one = crater(v, sunward, climb, size, pixels, 1.5 * slant / size, wear, young, fract(k * 17.3 + h));
+      sum = addRelief(sum, Relief(one.slope * strength, mix(1.0, one.sunlit, strength), one.bright * strength));
+    }
   }
+  return sum;
+}
+
+// The few young craters large enough to throw rays, placed by the world's seed.
+fn rayCraters(noise: texture_3d<f32>, s: sampler, p: vec3f, seed: vec3f, grain: f32, slant: f32, sunward: vec3f, climb: f32) -> Relief {
+  var sum = Relief(vec3f(0.0), 1.0, 0.0);
+  for (var i = 0; i < 4; i++) {
+    let j = f32(i);
+    let spot = fract(seed * 7.13 + j * vec3f(0.618, 0.755, 0.414));
+    let n = normalize(spot - 0.5 + vec3f(0.0, 0.0, 1e-3));
+    let size = 0.012 + 0.018 * fract(j * 0.618 + seed.y);
+    // Most pixels are nowhere near.
+    if (dot(p, n) < 1.0 - 35.2 * size * size) { continue; } // beyond 8 radii
+    let away = p - n;
+    let level = away - p * dot(away, p);
+    let v = level / size;
+    let reach = length(v);
+    if (reach > 8.0) { continue; }
+    var one = Relief(vec3f(0.0), 1.0, 0.0);
+    if (reach < 2.3) { one = crater(v, sunward, climb, size, size / grain, 1.5 * slant / size, 0.0, 1.0, fract(spot * 31.7)); }
+    if (reach > 1.0) {
+      // Thin and uneven, by noise that changes with the direction from the middle only.
+      let streak = detail(noise, s, level / max(length(level), 1e-6) * 1.1 + n * 5.0, 0.0);
+      one.bright += CRATER_RAYS * smoothstep(0.04, 0.17, streak.x) * clamp(0.7 + 3.0 * streak.y, 0.2, 1.0)
+        * smoothstep(1.0, 1.8, reach) * (1.0 - smoothstep(3.0, 8.0, reach)) * smoothstep(CRATER_FADE_FROM, CRATER_FADE_FULL, size / grain);
+    }
+    sum = addRelief(sum, one);
+  }
+  return sum;
+}
+
+/** Craters of every size. world: as for craterLayer. */
+fn allCraters(noise: texture_3d<f32>, s: sampler, p: vec3f, seed: vec3f, grain: f32, slant: f32, world: vec2f, here: vec2f, sun: vec3f) -> Relief {
+  var sum = Relief(vec3f(0.0), 1.0, 0.0);
+  let high = dot(p, sun);
+  if (high < -0.1) { return sum; } // nothing shows on the night side
+  let level = sun - p * dot(sun, p);
+  let flatness = max(length(level), 1e-4);
+  let sunward = level / flatness;
+  let climb = max(high, 0.0) / flatness;
+  if (world.x < 0.5) { sum = rayCraters(noise, s, p, seed, grain, slant, sunward, climb); }
+  // Worn worlds have fewer.
+  let fewer = mix(1.0, 0.45, world.x);
+  var frequency = 2.4;
+  for (var layer = 0; layer < 8; layer++) {
+    // Finer layers than the pixels can show are not searched.
+    if (frequency * grain * CRATER_FADE_FROM > CRATER_LARGEST) { break; }
+    // The largest are rare.
+    let share = select(select(1.0, 0.65, layer == 1), 0.35, layer == 0);
+    let own = fract(seed + f32(layer) * vec3f(0.37, 0.59, 0.83));
+    sum = addRelief(sum, craterLayer(noise, s, p, frequency, share * fewer, seed, own, grain, slant, world, here, sunward, climb));
+    frequency *= 2.35;
+  }
+  // Bright ground shows fully with the sun high, and fades away as it sinks.
+  sum.bright *= smoothstep(0.05, 0.6, high);
   return sum;
 }`, [common]);
 
-/** Airless worlds and deserts. ball.w: 1 for polar caps. */
+/** Airless worlds and deserts. ball.w: 1 for polar caps, and for craters that are few and worn. */
 export const rock = wgslFn(/* wgsl */ `
 fn rockLight${INPUTS} {
   let m = meetBall(ray, forward, toward, ball, pixelAngle);
@@ -256,22 +448,25 @@ fn rockLight${INPUTS} {
   let f2 = detail(noise, s, t * 41.0 + seed.yxz, 41.0 * g);
   let f3 = detail(noise, s, TURN * t * 150.0 + seed.zyx, 150.0 * g);
   let f4 = detail(noise, s, t * 520.0 + seed, 520.0 * g);
-  let dents = craters(p, 3.3, seed, g) + craters(p, 9.0, seed.yzx, g) * 0.9 + craters(p, 25.0, seed.zxy, g) * 0.8
-    + craters(p, 80.0, seed.yxz, g) * 0.7 + craters(p, 260.0, seed.zyx, g) * 0.6;
+  // A pixel seen at a slant is longer than grain, by up to this.
+  let slant = g / pow(max(m.facing, 0.02), 0.3);
+  // Warmer rock, as on Mercury, is crowded with craters all over.
+  let crowded = smoothstep(0.03, 0.06, colour.r - colour.b) * (1.0 - ball.w);
+  let dents = allCraters(noise, s, p, seed, g, slant, vec2f(ball.w, crowded), craterLand(broad, middling), sun);
 
   // Dark plains and pale highlands.
   let plains = smoothstep(-0.07, 0.10, broad.x + 0.45 * middling.x + 0.15 * f1.x + 0.08 * f2.x);
-  let patches = 1.0 + 0.8 * middling.y + 0.7 * f1.y + 0.6 * f2.y + 0.6 * f3.y + 0.5 * f4.y - 0.10 * dents.w;
+  let patches = 1.0 + 0.8 * middling.y + 0.7 * f1.y + 0.4 * f2.y + 0.4 * f3.y + 0.33 * f4.y;
   let hue = vec3f(1.0 + 0.12 * broad.z, 1.0, 1.0 - 0.12 * broad.z);
-  var surface = colour * hue * mix(0.56, 1.12, plains) * clamp(patches, 0.4, 1.6);
+  var surface = colour * hue * mix(0.56, 1.12, plains) * clamp(patches, 0.4, 1.6) * (1.0 + min(dents.bright, 1.2));
   let cap = smoothstep(0.945, 0.965 + g, abs(p.y) + 0.14 * middling.z + 0.07 * f1.z + 0.04 * f2.z) * ball.w;
   surface = mix(surface, vec3f(0.74, 0.70, 0.67), cap);
 
-  // The relief only tilts the surface, so it shows where the light falls at a slant.
-  let rough = 0.30 * middling.xyz + 0.35 * f1.xyz + 0.35 * f2.xyz + 0.35 * f3.xyz + 0.3 * f4.xyz;
-  let tilted = normalize(p + (dents.xyz * 0.42 + rough) * (1.0 - 0.6 * cap));
+  // The relief only tilts the surface, so it shows where the light falls at a slant. Craters carry most of it.
+  let rough = CRATER_ROUGH * (0.08 * middling.xyz + 0.14 * f1.xyz + 0.11 * f2.xyz + 0.15 * f3.xyz + 0.25 * f4.xyz);
+  let tilted = normalize(p + (rough - dents.slope) * (1.0 - 0.6 * cap));
   let high = dot(p, sun);
-  let day = max((dot(tilted, sun) + 0.03) / 1.03, 0.0) * smoothstep(-0.10, 0.10, high);
+  let day = max((dot(tilted, sun) + 0.03) / 1.03, 0.0) * smoothstep(-0.10, 0.10, high) * mix(dents.sunlit, 1.0, 0.6 * cap);
   let light = surface * (day * SUNLIGHT + 0.0012) * mix(0.75, 1.0, smoothstep(0.0, 0.5, m.facing));
   return vec4f(light, 1.0) * m.cover * ball.z;
 }`, [craters]);

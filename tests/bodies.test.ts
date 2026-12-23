@@ -25,7 +25,7 @@ const only = (place: Place, pose: Pose, view = lens): Shown | undefined => visib
 const total = (one: Shown | undefined, place: Place): number => {
   if (!one) return 0;
   const lit = phase(-dot(one.sun, one.toward));
-  return Math.max(...one.light) + one.disc * Math.max(...pointLight(place, place.body!, one.pixels, 0.001 * LIGHT_YEAR, lit));
+  return Math.max(...one.light) + one.disc * Math.max(...pointLight(place.body!, one.pixels, 0.001 * LIGHT_YEAR, lit));
 };
 const planet = (name: string) => solar.places.find((place) => place.name === name)!;
 
@@ -82,12 +82,38 @@ describe('choosing what to draw', () => {
   });
 });
 
+describe('a body that fills the screen', () => {
+  const covers = (place: Place, distance: number, turned = 0) => only(place, facing(place, distance, undefined, turned))!.covers;
+  /** Radians from the middle of the picture to its corners. */
+  const corner = Math.atan(Math.hypot(...lens.scale));
+  /** The distance at which a ball, seen straight on, just reaches an angle. */
+  const reaching = (angle: number) => 1 / Math.sin(angle);
+
+  it('covers it only once the ball reaches past all four corners', () => {
+    expect(covers(earth, reaching(corner * 1.02))).toBe(true);
+    expect(covers(earth, reaching(corner * 0.99))).toBe(false);
+    expect(covers(moon, 1.03)).toBe(true);
+    expect(covers(sun, 1.3)).toBe(true);
+  });
+
+  it('keeps a margin of a few pixels', () => expect(covers(earth, reaching(corner + pixelAngle))).toBe(false));
+
+  it('does not cover it when seen off to one side', () => {
+    expect(covers(earth, reaching(corner * 1.2))).toBe(true);
+    expect(covers(earth, reaching(corner * 1.2), corner * 0.4)).toBe(false);
+  });
+
+  it('counts the ball alone, never its rings, air or glow', () => {
+    for (const place of [planet('Saturn'), earth, sun]) expect(covers(place, reaching(corner * 0.9))).toBe(false);
+  });
+});
+
 describe('bodies too small to resolve', () => {
   const at = (place: Place, pixels: number, view = lens) => only(place, facing(place, 1 / Math.sin(pixels * pixelAngle)), view);
 
   it('carry exactly the light of the disc they replace', () => {
     const lit = 0.7, year = 1e-5 * LIGHT_YEAR;
-    const small = pointLight(earth, earth.body!, 1.2, year, lit), large = pointLight(earth, earth.body!, 2.4, year, lit);
+    const small = pointLight(earth.body!, 1.2, year, lit), large = pointLight(earth.body!, 2.4, year, lit);
     expect((large[0] + 0.0015 / 1.5) / (small[0] + 0.0015 / 1.5)).toBeCloseTo(4, 1);
   });
 
@@ -119,7 +145,7 @@ describe('bodies too small to resolve', () => {
   });
 
   it('show planets across the solar system, but not from the stars', () => {
-    const lit = (name: string, metres: number) => Math.max(...pointLight(planet(name), planet(name).body!, planet(name).radius / metres / pixelAngle, metres, 1));
+    const lit = (name: string, metres: number) => Math.max(...pointLight(planet(name).body!, planet(name).radius / metres / pixelAngle, metres, 1));
     expect(lit('Jupiter', 5 * AU)).toBeGreaterThan(0.02);
     expect(lit('Neptune', 30 * AU)).toBeGreaterThan(0.0005);
     expect(lit('Jupiter', 0.3 * LIGHT_YEAR)).toBe(0);

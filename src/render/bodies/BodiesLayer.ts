@@ -77,11 +77,14 @@ export class BodiesLayer implements Layer {
   /** Limited in the same way as the stars. */
   resize(_most: number, density: number): void { this.density = Math.min(4, density * density); }
 
-  update({ pose, places, seconds }: Moment): Presence {
+  update({ pose, places, visited, seconds }: Moment): Presence {
     const { scale, size } = this.camera;
     this.drift = (seconds / DRIFT) % 1;
-    this.shown = visibleBodies(places, pose, { scale: [scale.value.x, scale.value.y], size: [size.value.x, size.value.y], density: this.density });
-    return this.shown.length ? 'show' : 'rest';
+    const lens = { scale: [scale.value.x, scale.value.y], size: [size.value.x, size.value.y], density: this.density } as const;
+    this.shown = visibleBodies(places, pose, lens, new Map(visited.map((one) => [one.place, one.share])));
+    if (!this.shown.length) return 'rest';
+    // Bodies are drawn furthest first, so one that covers hides none in front of it.
+    return this.shown.some((one) => one.covers) ? 'cover' : 'show';
   }
 
   draw(target: RenderTarget, pass: RunPass): void {

@@ -143,3 +143,31 @@ None of these shows motion, so the streaks are our own design. No picture of the
 - **NASA star trails from the space station** (iss073e0427643 and 54054828189): the station fills part of the view, and the stars turn in circles instead of rushing past.
 - **TNG300 dark matter with insets:** labels and small pictures cover it.
 - **Hubble Ultra Deep Field and M101:** the site did not answer.
+
+# Crater references: the Moon and other rocky worlds
+
+Collected 2026-12-23.
+
+## 11-moon-terminator.jpg (5568x3712)
+
+- **Source:** https://images.nasa.gov/details/art002e014055
+- **Credit:** NASA
+- **Type:** photo by the Artemis II crew, 6 April 2026
+- **Match, shape:** deep bowls filled with shadow, soft rims, a wide range of sizes, and a flat floor with a central peak.
+- **Do not copy:** the flat blue haze.
+
+## 12-moon-whole.jpg (3000x3000)
+
+- **Source:** https://images.nasa.gov/details/as08-14-2505
+- **Credit:** NASA
+- **Type:** photo, from Apollo 8, December 1968
+- **Match, shape:** dark plains with few craters, and crowded bright highlands.
+- **Match, brightness:** small bright fresh craters.
+
+## 13-moon-small-craters.jpg (1400x1400)
+
+- **Source:** https://images.nasa.gov/details/PIA14008
+- **Credit:** NASA/GSFC/Arizona State University
+- **Type:** photo, from the Lunar Reconnaissance Orbiter
+- **Match, shape:** many small craters among few large, clustering together.
+- **Match, fine detail:** soft old craters beside sharp fresh ones.

@@ -52,6 +52,6 @@ It is tuned for 60 fps at 1080p on a GTX 1660 Super. Quality drops automatically
 
 ## Credits
 
-Built with [Three.js](https://threejs.org). The look was guided by images from NASA's Goddard Space Flight Center, the NASA Scientific Visualization Studio, the NASA/ESA Hubble Space Telescope, NASA's EPIC camera, ESO, the NASA/ESA/CSA Webb telescope and the TNG simulations. They are not part of the game. Full credits are in [references/notes.md](references/notes.md).
+Built with [Three.js](https://threejs.org). The look was guided by images from NASA's Goddard Space Flight Center, the NASA Scientific Visualization Studio, the NASA/ESA Hubble Space Telescope, NASA's EPIC camera, photos from Apollo 8, Artemis II and the Lunar Reconnaissance Orbiter, ESO, the NASA/ESA/CSA Webb telescope and the TNG simulations. They are not part of the game. Full credits are in [references/notes.md](references/notes.md).
 
 Just for fun, built with Claude.

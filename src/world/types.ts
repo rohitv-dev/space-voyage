@@ -31,6 +31,8 @@ export interface Body {
   readonly rings?: readonly [number, number];
   /** The star that lights it. */
   readonly sun?: Position;
+  /** An imagined star's light from afar: brightness at one light-year, and the size of its cell in light-years. */
+  readonly glow?: { readonly luminosity: number; readonly reach: number };
 }
 
 export interface Place {

@@ -16,17 +16,19 @@
 
 `main.ts` only connects these parts.
 
-**Layers.** `Scene` draws a list of layers, furthest first, then `Finish` turns their light into a picture. Every layer has the interface in `Layer.ts`, and says each frame whether it rests, shows, or covers all the layers before it. Close to the black hole its layer covers everything, so nothing else is drawn. All layers share one `Camera`, which holds only directions. Each keeps its own `Eye`: the camera's position from the layer's own origin, in its own unit.
+**Layers.** `Scene` draws a list of layers, furthest first, then `Finish` turns their light into a picture. Every layer has the interface in `Layer.ts`, and says each frame whether it rests, shows, or covers all the layers before it. Close to the black hole, or to a planet or star that fills the screen, that layer covers everything before it, so those are not drawn. All layers share one `Camera`, which holds only directions. Each keeps its own `Eye`: the camera's position from the layer's own origin, in its own unit.
 
 **Cells.** `CellStream` keeps cubes of cells filled around the camera, on several levels. Each level has cells twice as large, holding brighter objects. A `CellSource` decides what is in a cell, from its coordinates and the world seed alone. A worker runs it. `CellSprites` draws the result: `StarLayer` for stars, and `WebLayer` for galaxies, placed by the cosmic web of `world/web.ts`.
 
-**From small picture to volume.** A galaxy far away is one flat sprite. As the nearest one grows on screen, `GalaxyLayer` fades in as a volume, and `WebLayer` hides that sprite. Planets, moons and nearby stars are perfect balls worked out per pixel, in `render/bodies`.
+**From small picture to volume.** A galaxy far away is one flat sprite. As the largest visited one grows on screen, `GalaxyLayer` fades in as a volume, and `WebLayer` dims that one sprite by as much. `VolumeChoice` picks the largest galaxy in view, holds it until another is clearly larger, and fades one volume out before another in. As a sprite grows from 8 to 40 pixels it turns into a fitted picture of its volume (`galaxyVolume` in `web.wgsl.ts`); after changing how volumes look, fit that again. Planets, moons and nearby stars are perfect balls worked out per pixel, in `render/bodies`.
+
+**One light each.** A visited star or galaxy would be drawn twice: exactly, and by its sprite. `CellStream.objectAt` gives its number, and `CellSprites.hide` multiplies that sprite by 1 minus the share that the exact one has taken over. The sprite's position is worked out in 32 bits, off by about 1e-7 of its cell's size, so the hand-over must happen from well outside that error. A visited star's point has its sprite's light and tint: `starGlow` in `world/imagined.ts` and `placeCellStar` must stay the same.
 
 **Surveyed regions.** Sources ask `surveys.ts` before placing anything. Add a region there to keep it free of imagined objects.
 
 **Looking during a flight.** `Voyage` keeps the automatic flight apart from what the player sees, so dragging cannot change its path or speed. A view the player turned swings back only for the arrival.
 
-**Visiting.** An imagined star or galaxy becomes a `Place` with its own frames when the player picks it. `Voyage` removes them after the player has left.
+**Visiting.** An imagined star or galaxy becomes a `Place` with its own frames when the player picks it, or comes slowly near it. `Voyage` keeps a few at once. Each takes over from its sprite over half a second, sets the pace of flight by as much, and gives it back before its frames are removed.
 
 ## Checks
 

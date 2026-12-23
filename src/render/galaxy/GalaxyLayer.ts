@@ -3,25 +3,20 @@ import {
   type Data3DTexture, type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
 import { Fn, globalId, sampler, screenCoordinate, texture, texture3D, textureLoad, textureStore, uniform, uvec2, vec2 } from 'three/tsl';
-import { MEGAPARSEC } from '../../space/units';
-import { cross, dot, length, scale as times, type Vec3 } from '../../space/vec3';
+import { cross, dot, type Vec3 } from '../../space/vec3';
 import { sidesOf, TO_CENTRE } from '../../world/directions';
 import { milkyWay } from '../../world/handcrafted';
-import { smooth, type GalaxyShape } from '../../world/galaxyShape';
+import { smooth } from '../../world/galaxyShape';
 import { UP, type Place } from '../../world/types';
 import { accumulateLayer } from '../blackhole/accumulate.wgsl';
 import { cameraRay, Eye, screenOf, type Camera } from '../Camera';
-import type { Layer, Moment, Presence, RunPass } from '../Layer';
+import type { Layer, Moment, Presence, RunPass, StandIn } from '../Layer';
 import { haltonOffset, rayJitter } from '../jitter';
 import { storageTexture } from '../textures';
 import { from } from '../view';
 import { galaxyMotion, showGalaxy, traceGalaxy } from './galaxy.wgsl';
+import { VolumeChoice } from './VolumeChoice';
 
-type Galaxy = Place & { readonly galaxy: GalaxyShape };
-/** Radius on screen, in pixels, between which an imagined galaxy grows from a small picture into a volume. */
-export const VOLUME_FROM = [40, 90] as const;
-/** The Milky Way has no small picture. It fades in as a point. */
-const POINT_FROM = [1.5, 5] as const;
 
 /** Directions along which a galaxy's shape is described. */
 function axesOf(place: Place): [Vec3, Vec3, Vec3] {
@@ -49,10 +44,11 @@ export class GalaxyLayer implements Layer {
   private readonly accumulateNodes;
   private readonly screens: QuadMesh[];
   private count = 0;
-  private shown?: Place;
+  private drawn?: Place;
+  private readonly choice = new VolumeChoice();
 
-  /** Where the volume stands in for a small picture: the way there from the camera, its size (both in megaparsecs), and by how much. */
-  standIn: { spot: Vec3; radius: number; share: number } = { spot: [0, 0, 0], radius: 0, share: 0 };
+  /** The small picture the volume stands in for, if any. */
+  standIn: readonly StandIn[] = [];
 
   constructor(private readonly renderer: WebGPURenderer, private readonly camera: Camera, clouds: Data3DTexture) {
     const [direct, motion] = this.small, noise = texture3D(clouds), { scale, size } = camera;
@@ -109,25 +105,18 @@ export class GalaxyLayer implements Layer {
     this.steps.value = steps * 1.1; // this number is meant for the disc of the black hole
   }
 
-  reset(): void { this.count = 0; }
+  reset(): void { this.count = 0; this.choice.reset(); }
 
-  update({ pose, places }: Moment): Presence {
-    let best: Galaxy | undefined, size = 0;
-    for (const place of places) {
-      if (!place.galaxy) continue;
-      const apparent = 1 / length(from(place, pose.position));
-      if (apparent > size) { size = apparent; best = place as Galaxy; }
-    }
-    const pixels = size / this.camera.pixelAngle.value;
-    const [least, full] = best?.origin === 'imagined' ? VOLUME_FROM : POINT_FROM;
-    if (!best || pixels < least) { this.count = 0; this.shown = undefined; this.standIn = { spot: [0, 0, 0], radius: 0, share: 0 }; return 'rest'; }
-    if (best !== this.shown) this.count = 0;
-    this.shown = best;
+  update({ pose, places, visited, step }: Moment): Presence {
+    const { scale, pixelAngle } = this.camera;
+    const chosen = this.choice.choose(places, visited, pose, [scale.value.x, scale.value.y], pixelAngle.value, step);
+    this.standIn = chosen?.standIn ?? [];
+    if (!chosen) { this.count = 0; this.drawn = undefined; return 'rest'; }
+    const { galaxy: best, size, presence } = chosen;
+    if (best !== this.drawn) this.count = 0;
+    this.drawn = best;
     const cut = this.count === 0;
-    const t = Math.min(1, (pixels - least) / (full - least));
-    this.presence.value = t * t * (3 - 2 * t);
-    const radius = best.radius / MEGAPARSEC;
-    this.standIn = { spot: times(from(best, pose.position), -radius), radius: radius * 0.3, share: this.presence.value };
+    this.presence.value = presence;
 
     // Everything is turned to the galaxy's own axes here, so the shader never needs to.
     const axes = axesOf(best), local = (v: Vec3): Vec3 => [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])];

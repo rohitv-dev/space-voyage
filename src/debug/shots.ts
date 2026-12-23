@@ -22,7 +22,7 @@ export interface Shot {
   readonly look?: Place;
 }
 
-const saturn = solar.places.find(({ name }) => name === 'Saturn')!;
+const planet = (wanted: string) => solar.places.find(({ name }) => name === wanted)!;
 
 export const shots = {
   /** One light-year out. */
@@ -39,7 +39,9 @@ export const shots = {
   /** Where the game starts: 20,000 km above Earth. */
   earth: { place: earth, distance: 4.14, elevation: 12, round: 62, yaw: -9, pitch: 3, fov: 50 },
   moon: { place: moon, distance: 4, elevation: 8, round: 60, yaw: 0, pitch: 0, fov: 50 },
-  saturn: { place: saturn, distance: 6, elevation: 14, round: 50, yaw: 0, pitch: 0, fov: 50 },
+  mercury: { place: planet('Mercury'), distance: 1.5, elevation: 8, round: 80, yaw: 0, pitch: 0, fov: 50 },
+  mars: { place: planet('Mars'), distance: 2, elevation: 8, round: 60, yaw: 0, pitch: 0, fov: 50 },
+  saturn: { place: planet('Saturn'), distance: 6, elevation: 14, round: 50, yaw: 0, pitch: 0, fov: 50 },
   sun: { place: sun, distance: 700, elevation: 10, yaw: 12, pitch: 0, fov: 50 },
   /** The night sky towards the centre of the galaxy, from beyond Neptune. */
   'milky-way-inside': { place: sun, distance: 12000, elevation: 30, look: milkyWay, yaw: 0, pitch: 0, fov: 80 },
