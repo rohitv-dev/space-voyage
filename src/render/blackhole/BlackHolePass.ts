@@ -5,8 +5,11 @@ import {
 import {
   Fn, globalId, sampler, screenCoordinate, texture, texture3D, textureLoad, textureStore, uniform, uvec2, vec2, wgslFn,
 } from 'three/tsl';
-import { lightCrossingSeconds } from '../../physics/orbits';
+import { horizonRadiusMetres, lightCrossingSeconds } from '../../physics/orbits';
+import { LIGHT_YEAR } from '../../space/units';
+import type { Stars } from '../../world/stars';
 import type { BlackHole } from '../../world/types';
+import { StarField } from '../sky/StarField';
 import type { View } from '../view';
 import { accumulateLayer } from './accumulate.wgsl';
 import { compositeBlackHole } from './composite.wgsl';
@@ -53,7 +56,8 @@ const vector = () => uniform(new Vector3());
 const OFFSETS = 32;
 
 /**
- * Draws one black hole. Three passes:
+ * Draws one black hole and the sky behind it. Passes:
+ *   sky         stars, with their light bent around the hole
  *   trace       small, shifted samples of the disc's direct and lensed images, with their motion
  *   accumulate  rebuilds both images at full resolution from past frames
  *   screen      adds the photon ring and tone mapping
@@ -64,6 +68,7 @@ export class BlackHolePass {
   /** Average every frame of a still view, to produce a reference picture. */
   truth = false;
 
+  readonly stars: StarField;
   private readonly noise: Data3DTexture = createNoise(7);
   private readonly eye = vector();
   private readonly right = vector();
@@ -80,13 +85,14 @@ export class BlackHolePass {
   private readonly frame = uniform(0);
   private readonly truthFlag = uniform(0);
   private readonly pixelAngle = uniform(0);
+  private readonly speck = uniform(new Vector2());
   private readonly traceNode;
   private readonly accumulateNodes;
   private readonly screens: QuadMesh[];
   private count = 0;
   private time = 0;
 
-  constructor(private readonly renderer: WebGPURenderer, readonly width: number, readonly height: number, resolution = 0.5) {
+  constructor(private readonly renderer: WebGPURenderer, readonly width: number, readonly height: number, stars: Stars, resolution = 0.5) {
     const w = Math.round(width * resolution), h = Math.round(height * resolution);
     this.table = createLightTable(renderer);
     const direct = storage(w, h), lensed = storage(w, h), motion = storage(w, h);
@@ -95,6 +101,8 @@ export class BlackHolePass {
       lut, lutSampler: sampler(lut), noise, noiseSampler: sampler(noise), eye: this.eye, disc: this.disc, look: this.look,
     };
     const camera = { right: this.right, up: this.up, forward: this.forward, scale: this.scale };
+
+    this.stars = new StarField(renderer, width, height, stars, { lut, noise, eye: this.eye, ...camera });
 
     this.traceNode = Fn(() => {
       const pixel = vec2(globalId.xy);
@@ -131,13 +139,17 @@ export class BlackHolePass {
       const direction = cameraRay({ screen: at.div(vec2(width, height)), ...camera });
       material.colorNode = compositeBlackHole({
         direct: textureLoad(history[target][0], at.toIVec2()), lensed: textureLoad(history[target][1], at.toIVec2()),
-        ...shared, direction, pixelAngle: this.pixelAngle,
+        stars: textureLoad(this.stars.image, at.toIVec2()), ...shared, direction, pixelAngle: this.pixelAngle, speck: this.speck,
       }) as unknown as Node<'vec3'>;
       return new QuadMesh(material);
     });
   }
 
+  /** Builds every shader now, so nothing stalls when the disc first appears. */
   async prepare(): Promise<void> {
+    this.stars.place();
+    this.renderer.compute([this.traceNode, ...this.accumulateNodes]);
+    await this.stars.prepare();
     for (const screen of this.screens) await this.renderer.compileAsync(screen, screen.camera);
   }
 
@@ -155,7 +167,13 @@ export class BlackHolePass {
     const tangent = Math.tan((view.fov * Math.PI) / 360);
     this.scale.value.set((tangent * this.width) / this.height, tangent);
     this.pixelAngle.value = (2 * tangent) / this.height;
+    // Too small to trace, it is drawn as a point. Artistic: never fainter than a bright star.
+    const distance = Math.hypot(...view.position);
+    const radius = hole.discOuter / distance / this.pixelAngle.value; // in pixels
+    const t = Math.min(1, Math.max(0, (radius - 3) / 6));
+    this.speck.value.set(1 - t * t * (3 - 2 * t), radius);
     this.disc.value.set(hole.discInner, hole.discOuter, hole.discThickness, hole.temperature);
+    this.stars.unit.value = horizonRadiusMetres(hole.solarMasses) / LIGHT_YEAR;
     const time = (seconds * hole.timeScale) / lightCrossingSeconds(hole.solarMasses);
     this.look.value.set(hole.brightness, hole.dopplerStrength, time, this.count === 0 ? 0 : time - this.time);
     this.time = time;
@@ -166,7 +184,13 @@ export class BlackHolePass {
     this.count++;
   }
 
-  trace(): void { this.renderer.compute(this.traceNode); }
-  accumulate(): void { this.renderer.compute(this.accumulateNodes[this.count % 2]); }
+  /** True while the hole is only a point, so the disc's passes can rest. */
+  get isPoint(): boolean { return this.speck.value.x >= 1; }
+
+  trace(): void { if (!this.isPoint) this.renderer.compute(this.traceNode); }
+  accumulate(): void {
+    if (this.isPoint) this.count = this.count % 2; // start afresh, but keep the two histories in step
+    else this.renderer.compute(this.accumulateNodes[this.count % 2]);
+  }
   draw(): void { this.screens[this.count % 2].render(this.renderer); }
 }

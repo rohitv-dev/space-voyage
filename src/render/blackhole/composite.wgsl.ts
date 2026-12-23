@@ -1,6 +1,7 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { gas } from './gas.wgsl';
 import { lensing } from './lensing.wgsl';
+import { galaxy, skyAngle } from '../sky/sky.wgsl';
 
 /**
  * The photon ring: light bent right round the hole. Each half turn makes the image about 23 times thinner,
@@ -83,12 +84,15 @@ fn ringImage(
 
 fn unsquash(c: vec3f) -> vec3f { return c / max(1.0 - max(c.r, max(c.g, c.b)), 0.01); }`, [lensing, gas]);
 
-/** Stacks the disc's images, nearest first, and applies a filmic curve per channel so orange stays orange. */
+/**
+ * Stacks the disc's images, nearest first, and applies a filmic curve per channel so orange stays orange.
+ * speck: how much the hole is drawn as a point instead of a disc (0..1), and the disc's radius in pixels.
+ */
 export const compositeBlackHole = wgslFn(/* wgsl */ `
 fn compositeBlackHole(
-  direct: vec4f, lensed: vec4f,
+  direct: vec4f, lensed: vec4f, stars: vec4f,
   lut: texture_2d<f32>, lutSampler: sampler, noise: texture_3d<f32>, noiseSampler: sampler,
-  eye: vec3f, direction: vec3f, disc: vec4f, look: vec4f, pixelAngle: f32,
+  eye: vec3f, direction: vec3f, disc: vec4f, look: vec4f, pixelAngle: f32, speck: vec2f,
 ) -> vec3f {
   let rc = length(eye);
   let outward = eye / rc;
@@ -114,7 +118,25 @@ fn compositeBlackHole(
   // The lensed image comes from the disc passes, except where it is too thin for them.
   let lens = mix(vec4f(near.light, 1.0 - near.opacity), vec4f(unsquash(lensed.rgb), lensed.a), near.wide);
   let ring = far.light * (1.0 - far.wide);
-  let c = unsquash(direct.rgb) + direct.a * (lens.rgb + lens.a * ring);
+
+  // The glow behind everything, along the bent ray. It fades where the whole sky repeats inside a pixel.
+  var sky = stars.rgb;
+  let source = skyAngle(lut, lutSampler, 3.14159265 - view, rc);
+  if (source > -1e8) {
+    let edge = select(1.0, smoothstep(0.0, 3.0 * v.pixel, low), facing < 0.0);
+    sky += edge * glowAt(noise, noiseSampler, sin(source) * across - cos(source) * outward);
+  }
+  // Bright stars would sparkle through the disc's thin edge, so gas hides them more than it hides the glow.
+  let gap = direct.a * lens.a * (1.0 - far.opacity * (1.0 - far.wide));
+  let shape = unsquash(direct.rgb) + direct.a * (lens.rgb + lens.a * ring);
+  let hidden = (sky - stars.rgb) * gap + stars.rgb * gap * gap * gap;
+  let spread = (1.0 - facing * facing) / (pixelAngle * pixelAngle);
+  // As it nears, the point widens and dims to the disc's own brightness and colour.
+  let grown = speck.y * speck.y;
+  let core = (0.7 + 13.0 / (1.0 + 0.6 * grown)) * exp(-spread / (2.6 + 0.12 * grown));
+  let point = select(0.0, core + 0.14 * exp(-sqrt(spread) / 6.0), facing < 0.0);
+  let tint = mix(vec3f(1.0, 0.55, 0.26), vec3f(1.0, 0.24, 0.05), smoothstep(1.0, 6.0, speck.y));
+  let c = mix(shape + hidden, tint * point + sky, speck.x);
   // Curve fit by K. Narkowicz.
   return clamp(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));
-}`, [ringImage]);
+}`, [ringImage, galaxy, skyAngle]);

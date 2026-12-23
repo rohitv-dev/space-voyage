@@ -182,3 +182,13 @@ I will put each shot beside its reference, list the three weakest things, fix th
 - **Quality:** `tools/truth.mjs` compares the fast picture with a converged one during camera moves at 720p. Results: 42 to 47 dB outside the disc and 38 dB inside it.
 - **Speed at 1080p, slowest of 12 views:** 8.1 ms (disc 4.4, past frames 1.1, ring and tone mapping 2.6). The budget for disc, past frames, ring and sky together is 9.8 ms, so the sky has about 1.7 ms.
 - **Known limits:** gas entering at the screen edge is softer for a few frames. The inside view keeps slight grain.
+
+**Stage 6 built, 2026-12-23.** The sky, and one unbroken flight from a light-year out.
+
+- **Stars:** 400,000 seeded 3D stars, made in a worker and labelled as imagined. Compute places both bent images of each one through a lens map refreshed every frame, and draws only the visible ones.
+- **Glow and dust:** per pixel, along the bent ray. Far from the hole the lookup table is too coarse, so the weak-field series takes over. A test checks that the two agree.
+- **Speck:** below about 9 pixels in radius the hole fades to a point, and the disc's passes rest below 3. Artistic: the point is never fainter than a bright star.
+- **Flight fix:** inertia now smooths the throttle, not the speed. Before, a fast approach from far away flew straight through the hole.
+- **Arrival at 1080p:** a light-year in 7.9 s with Shift held. 476 frames, worst 17.1 ms, none over 20 ms.
+- **Speed at 1080p, slowest of 12 views:** 8.9 ms of the 9.8 ms allowed so far (stars 0.5, disc 4.3, past frames 1.1, ring, glow and tone mapping 3.0).
+- **Left for later:** exposure and bloom (stage 7), and faint beading along dark lanes at low angles (stage 8).

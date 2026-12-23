@@ -7,7 +7,7 @@ await server.listen();
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('pageerror', (e) => console.log('ERROR', e.message));
-await page.goto('http://localhost:5196/');
+await page.goto('http://localhost:5196/?shot=tilted');
 await page.waitForFunction(() => window.voyage || window.voyageError);
 const distance = () => page.evaluate(() => window.voyage.distance());
 console.log('start', (await distance()).toFixed(2));

@@ -12,6 +12,9 @@ export interface Shot {
 }
 
 export const shots = {
+  /** One light-year out. */
+  speck: { distance: 7.449e5, elevation: 16, yaw: 0, pitch: 0, fov: 50 },
+  'first-shape': { distance: 330, elevation: 16, yaw: 0, pitch: 0, fov: 50 },
   'edge-on': { distance: 34, elevation: 7, yaw: 0, pitch: 0, fov: 36 },
   tilted: { distance: 34, elevation: 32, yaw: 0, pitch: 0, fov: 36 },
   'lensed-stars': { distance: 18, elevation: 9, yaw: 0, pitch: 4, fov: 50 },

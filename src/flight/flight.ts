@@ -14,6 +14,8 @@ export interface FlightInput {
 export interface Flight {
   readonly position: Position;
   readonly velocity: Vec3; // horizon radii per second
+  /** Smoothed throttle. Speed is this times the distance, so braking always keeps up with the approach. */
+  readonly drive: Vec3;
   readonly right: Vec3;
   readonly up: Vec3;
   readonly forward: Vec3;
@@ -26,12 +28,12 @@ type Hole = Place & { readonly blackHole: BlackHole };
 export const CLOSEST = 1.6;
 const SPEED = 0.45; // share of the remaining distance covered per second
 const BOOST = 3;
-const RESPONSE = 0.35; // seconds to reach a new speed
+const RESPONSE = 0.35; // seconds for the throttle to follow the keys
 
 export function startFlight(view: View, hole: Hole): Flight {
   const { position, right, up, forward, fov } = view;
   const metres = scale(position, horizonRadiusMetres(hole.blackHole.solarMasses));
-  return { position: rebase(move(hole.position, metres)), velocity: [0, 0, 0], right, up, forward, fov };
+  return { position: rebase(move(hole.position, metres)), velocity: [0, 0, 0], drive: [0, 0, 0], right, up, forward, fov };
 }
 
 export function flightView(flight: Flight, hole: Hole): View {
@@ -58,15 +60,15 @@ export function stepFlight(flight: Flight, input: FlightInput, seconds: number, 
   const radius = horizonRadiusMetres(hole.blackHole.solarMasses);
   const here = scale(displacement(hole.position, flight.position), 1 / radius);
   const distance = length(here);
-  const speed = SPEED * Math.max(distance - CLOSEST, 0.15) * (input.boost ? BOOST : 1);
   const wanted = add(add(scale(right, input.move[0]), scale(up, input.move[1])), scale(forward, input.move[2]));
-  const target = scale(wanted, speed / Math.max(1, length(wanted)));
+  const target = scale(wanted, (input.boost ? BOOST : 1) / Math.max(1, length(wanted)));
   const blend = 1 - Math.exp(-seconds / RESPONSE);
-  const velocity = add(scale(flight.velocity, 1 - blend), scale(target, blend));
+  const drive = add(scale(flight.drive, 1 - blend), scale(target, blend));
+  const velocity = scale(drive, SPEED * Math.max(distance - CLOSEST, 0.15));
 
   let position = move(flight.position, scale(velocity, seconds * radius));
   const next = scale(displacement(hole.position, position), 1 / radius);
   // Slide around the limit rather than stopping dead.
   if (length(next) < CLOSEST) position = move(hole.position, scale(next, (radius * CLOSEST) / length(next)));
-  return { ...flight, position: rebase(position), velocity, right, up, forward };
+  return { ...flight, position: rebase(position), velocity, drive, right, up, forward };
 }

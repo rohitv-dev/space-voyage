@@ -6,6 +6,7 @@ import { flightInput } from './flight/input';
 import { flightView, startFlight, stepFlight } from './flight/flight';
 import { BlackHolePass } from './render/blackhole/BlackHolePass';
 import { createRenderer, UnsupportedError } from './render/device';
+import { loadStars } from './world/loadStars';
 import type { View } from './render/view';
 import { length } from './space/vec3';
 import { sagittariusA } from './world/handcrafted';
@@ -21,14 +22,14 @@ async function start(): Promise<void> {
   renderer.setPixelRatio(1);
   renderer.setSize(width, height);
 
-  const hole = new BlackHolePass(renderer, width, height, Number(query.get('scale') ?? 0.5));
+  const hole = new BlackHolePass(renderer, width, height, await loadStars(Number(query.get('stars') ?? 400000), 11), Number(query.get('scale') ?? 0.5));
   hole.maxSteps.value = Number(query.get('steps') ?? 48);
   hole.truth = query.has('truth');
 
   document.querySelector<HTMLElement>('#overlay')!.hidden = query.has('clean');
   document.querySelector<HTMLElement>('#help')!.hidden = query.has('clean');
   const overlay = new Overlay(renderer, document.querySelector('#overlay')!, gpuName);
-  const shot = (query.get('shot') ?? 'tilted') as ShotName;
+  const shot = (query.get('shot') ?? 'speck') as ShotName;
   const override = Object.fromEntries(
     ['distance', 'elevation', 'yaw', 'pitch', 'fov'].filter((k) => query.has(k)).map((k) => [k, Number(query.get(k))]),
   );
@@ -43,6 +44,7 @@ async function start(): Promise<void> {
   const pass = (name: string, run: () => void) => overlay.pass(name, () => { for (let i = 0; i < repeat; i++) run(); });
   const render = (view: View, seconds: number) => {
     hole.update(sagittariusA.blackHole, view, seconds);
+    pass('stars', () => { hole.stars.place(); hole.stars.draw(); });
     pass('disc', () => hole.trace());
     pass('past frames', () => hole.accumulate());
     pass('screen', () => hole.draw());

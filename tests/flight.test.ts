@@ -31,6 +31,17 @@ describe('flight', () => {
     }
   });
 
+  it('arrives from a light-year away without overshooting', () => {
+    let flight = startFlight(viewFromShot(shots.speck), sagittariusA);
+    let before = distance(flight);
+    for (let i = 0; i < 20 * 60 && distance(flight) > 10; i++) {
+      flight = stepFlight(flight, { ...still, move: [0, 0, 1], boost: true }, 1 / 60, sagittariusA);
+      expect(distance(flight)).toBeLessThanOrEqual(before);
+      before = distance(flight);
+    }
+    expect(before).toBeLessThan(10);
+  });
+
   it('turns right and up when asked, and keeps its axes square', () => {
     const start = startFlight(view, sagittariusA);
     expect(dot(stepFlight(start, { ...still, turn: [0.1, 0, 0] }, 1 / 60, sagittariusA).forward, start.right)).toBeGreaterThan(0);

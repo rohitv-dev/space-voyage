@@ -96,3 +96,12 @@ describe('lookup table', () => {
     }
   });
 });
+
+describe('weak bending far from the hole', () => {
+  it('matches the exact deflection where the sky switches to it', () => {
+    for (const b of [15, 20, 30, 100]) {
+      const series = 2 / b + (15 * Math.PI) / 16 / b ** 2 + 16 / 3 / b ** 3;
+      expect(Math.abs(series - deflection(b)), `b=${b}`).toBeLessThan(b < 20 ? 3e-4 : 1e-4);
+    }
+  });
+});
