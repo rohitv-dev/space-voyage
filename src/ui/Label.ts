@@ -1,17 +1,20 @@
 import type { Place } from '../world/types';
-import { distanceText, nameInside, originText, speedText } from './words';
+import type { NearestGalaxy } from '../world/whereabouts';
+import { distanceText, nameInside, nearestText, originText, speedText } from './words';
 
 const PAUSE = 125; // milliseconds between updates
 const LINGER = 6000; // milliseconds before the label fades
 
 export interface LabelState {
-  /** What is near, or being looked at. */
+  /** Where the camera is, by whereabouts(). */
   readonly place?: Place;
   /** Distance to `flyingTo` during an automatic flight, otherwise to `place`. */
   readonly metres: number;
   /** Metres per second. */
   readonly speed: number;
   readonly flyingTo?: Place;
+  /** Inside an empty region: takes the place of the distance to it. */
+  readonly nearest?: NearestGalaxy;
 }
 
 /** A quiet caption: what is there, how far, how fast, and whether it is real. */
@@ -31,7 +34,7 @@ export class Label {
   }
 
   /** Call it every frame. It touches the page only when the words change. */
-  show({ place, metres, speed, flyingTo }: LabelState): void {
+  show({ place, metres, speed, flyingTo, nearest }: LabelState): void {
     const now = performance.now();
     if (now - this.updated < PAUSE) return;
     this.updated = now;
@@ -45,7 +48,9 @@ export class Label {
       this.element.classList.toggle('quiet', quiet);
     }
 
-    const detail = subject ? [distanceText(metres), pace, originText(subject)] : [pace];
+    // In flight the line is about the goal, and has no room for more. An empty region is real, so it needs no mark.
+    const around = flyingTo ? undefined : nearest;
+    const detail = subject ? [around ? nearestText(around) : distanceText(metres), pace, around ? '' : originText(subject)] : [pace];
     this.write(0, flyingTo ? `Flying to ${nameInside(flyingTo)}` : place?.name ?? '');
     this.write(1, detail.filter(Boolean).join(' · '));
     this.write(2, flyingTo ? 'F to stop' : place?.about ?? '');

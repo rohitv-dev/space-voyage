@@ -51,7 +51,7 @@ await withGame(async (open) => {
   expect('Enter flies to one, and closes the list', await flying() && !await page.locator('#destinations.open').count());
   await hold('KeyA', 100);
 
-  const list = page.locator('#destinations.open'), box = page.locator('#destinations input'), results = page.locator('#destinations .results button');
+  const list = page.locator('#destinations.open'), box = page.locator('#destinations input'), results = page.locator('#destinations .results button:not(.jump)');
   const typed = async (text) => { await box.fill(''); await page.keyboard.type(text); };
   await page.keyboard.down('KeyW'); // still held, so it repeats, while the list opens
   await page.keyboard.press('KeyM');
@@ -98,8 +98,45 @@ await withGame(async (open) => {
   await small.keyboard.press('KeyM');
   await small.waitForTimeout(400);
   const shown = await small.locator('#destinations .results').boundingBox();
-  const row = await small.locator('#destinations .results button', { hasText: 'Sagittarius A*' }).boundingBox();
+  const row = await small.locator('#destinations .results button:not(.jump)', { hasText: 'Sagittarius A*' }).boundingBox();
   expect('at 720 px the list shows Sagittarius A* without scrolling', row.y >= shown.y && row.y + row.height <= shown.y + shown.height,
     `row ends at ${Math.round(row.y + row.height)}, list at ${Math.round(shown.y + shown.height)}`);
   await small.screenshot({ path: `${out}/list.png` });
+  await small.close();
+
+  // With no options in the address, as a player has it: jumping, and coming back after a refresh.
+  const home = await open('');
+  const ready = () => home.waitForFunction(() => window.voyage || window.voyageError, null, { timeout: 60000 });
+  const place = () => home.evaluate(() => window.voyage.place());
+  const veiled = () => home.locator('#veil.on').count();
+  const arrived = async () => {
+    await home.waitForTimeout(600); // the fade, and the start of the jump
+    await home.waitForFunction(() => !document.querySelector('#veil.on'), null, { timeout: 20000 });
+    await home.waitForTimeout(600);
+  };
+  await home.keyboard.press('KeyM');
+  await home.getByRole('button', { name: 'Jump to Saturn', exact: true }).click();
+  expect('a jump fades to black', await veiled() === 1);
+  await arrived();
+  expect('Jump arrives at Saturn', (await place()).near === 'Saturn', (await place()).near);
+  await home.screenshot({ path: `${out}/jumped-saturn.png` });
+  await home.keyboard.press('KeyM');
+  await home.keyboard.type('bootes');
+  await home.keyboard.press('Shift+Enter');
+  await arrived();
+  const there = await place();
+  expect('Shift+Enter jumps to the void', there.named === 'The Boötes Void', there.named);
+  await home.screenshot({ path: `${out}/jumped-void.png` });
+  await home.reload();
+  await ready();
+  await home.waitForTimeout(600);
+  const back = await place();
+  expect('a refresh comes back to the same place', back.named === there.named && Math.abs(back.fromEarth / there.fromEarth - 1) < 0.01,
+    `${there.fromEarth.toPrecision(4)} to ${back.fromEarth.toPrecision(4)} m from Earth`);
+  // Leaving the page saves it, so the broken data goes in as the next one starts.
+  await home.addInitScript(() => sessionStorage.setItem('space-voyage-spot', '{"version":1,'));
+  await home.reload();
+  await ready();
+  await home.waitForTimeout(600);
+  expect('broken saved data starts above Earth', (await place()).near === 'Earth', (await place()).near);
 });

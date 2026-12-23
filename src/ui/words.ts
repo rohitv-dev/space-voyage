@@ -1,5 +1,6 @@
 import { KM, LIGHT_YEAR } from '../space/units';
 import type { Place } from '../world/types';
+import type { NearestGalaxy } from '../world/whereabouts';
 
 const LIGHT_SPEED = 299792458; // metres per second
 const STILL = 500; // metres per second
@@ -17,6 +18,10 @@ function numberText(value: number): string {
 export function distanceText(metres: number): string {
   return metres < 0.1 * LIGHT_YEAR ? `${numberText(metres / KM)} km` : `${numberText(metres / LIGHT_YEAR)} light-years`;
 }
+
+/** For the label inside an empty region, where the place named is not what is nearest. */
+export const nearestText = ({ metres, imagined }: NearestGalaxy): string =>
+  `nearest galaxy ${distanceText(metres)}${imagined ? ', imagined' : ''}`;
 
 /** Empty when almost still. */
 export function speedText(metresPerSecond: number): string {

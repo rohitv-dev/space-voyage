@@ -42,6 +42,9 @@ export class Overlay {
     ].join('\n');
   }
 
+  /** The time until the next frame is not one of the game's. */
+  pause(): void { this.lastFrame = 0; }
+
   reset(): void { this.times.clear(); }
 
   report(): { passes: Record<string, number>; samples: number } {

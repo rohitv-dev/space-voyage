@@ -4,6 +4,8 @@ A relaxing space exploration game that runs in your browser. No combat, no timer
 
 You start above Earth, and nothing moves until you do. Circle the planets, drift among the stars, or leave the galaxy, in any direction and for as long as you like. There are no loading screens.
 
+A refresh brings you back to where you were. A new tab starts above Earth.
+
 Two places to try:
 
 - **Sagittarius A\*,** the black hole at the centre of the Milky Way. Fly in until you skim its glowing disc.
@@ -23,7 +25,7 @@ What is real, and what is not:
 
 | Key | Action |
 | --- | --- |
-| M | Find a destination |
+| M | Find a destination. Enter flies there, Shift+Enter or its Jump button goes at once |
 | Drag | Look around, also during an automatic flight |
 | W A S D | Fly, or take over from an automatic flight |
 | Space / C | Up / down, or take over |

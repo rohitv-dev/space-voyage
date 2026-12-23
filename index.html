@@ -8,6 +8,8 @@
     <style>
       html, body { margin: 0; height: 100%; background: #000; color: #cfc8bf; overflow: hidden; }
       canvas { display: block; cursor: crosshair; touch-action: none; }
+      #veil { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+      #veil.on { opacity: 1; pointer-events: auto; }
       #message { background: #000; position: fixed; inset: 0; display: grid; place-items: center; padding: 2rem; font: 1.1rem/1.6 system-ui, sans-serif; text-align: center; }
       #message[hidden] { display: none; }
       #help { position: fixed; bottom: 20px; left: 0; right: 0; margin: 0; text-align: center; font: 14px/1.5 system-ui, sans-serif; text-shadow: 0 0 6px #000; pointer-events: none; transition: opacity 1.5s; }
@@ -21,7 +23,7 @@
       #label .about { opacity: 0.7; }
 
       /* Shown by the class "open". The attribute "hidden" switches the list off altogether. */
-      #destinations { position: fixed; top: 24px; right: 24px; display: flex; flex-direction: column; box-sizing: border-box; width: 300px; max-width: calc(100vw - 48px); max-height: calc(100vh - 160px); padding: 8px 8px 10px; background: rgb(8 8 10 / 0.6); border: 1px solid rgb(207 200 191 / 0.15); font: 14px/1.4 system-ui, sans-serif; outline: none; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s, visibility 0s 0.3s; }
+      #destinations { position: fixed; top: 24px; right: 24px; display: flex; flex-direction: column; box-sizing: border-box; width: 344px; max-width: calc(100vw - 48px); max-height: calc(100vh - 160px); padding: 8px 8px 10px; background: rgb(8 8 10 / 0.6); border: 1px solid rgb(207 200 191 / 0.15); font: 14px/1.4 system-ui, sans-serif; outline: none; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s, visibility 0s 0.3s; }
       #destinations[hidden] { display: none; }
       #destinations.open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.3s; }
       #destinations input { box-sizing: border-box; flex: none; width: 100%; padding: 5px 8px; background: none; border: 1px solid rgb(207 200 191 / 0.2); color: inherit; font: inherit; outline: none; }
@@ -34,6 +36,10 @@
       #destinations .nothing:empty { margin: 0; }
       #destinations h2 { margin: 8px 8px 2px; font-size: 12px; font-weight: 400; opacity: 0.65; }
       #destinations button { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: baseline; width: 100%; padding: 4px 8px; background: none; border: 0; border-left: 1px solid transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+      #destinations .row { display: flex; }
+      #destinations .row button:first-child { flex: 1; min-width: 0; }
+      #destinations button.jump { display: block; flex: none; width: 44px; padding: 4px 0; border: 0; text-align: center; font-size: 12px; opacity: 0.45; }
+      #destinations button.jump:hover, #destinations button.jump:focus { opacity: 1; }
       #destinations button:hover { background: rgb(207 200 191 / 0.06); }
       #destinations button:focus { outline: 1px solid rgb(207 200 191 / 0.55); outline-offset: -1px; }
       #destinations input:focus ~ .results button.first { background: rgb(207 200 191 / 0.1); outline: 1px solid rgb(207 200 191 / 0.3); outline-offset: -1px; }
@@ -55,11 +61,12 @@
   </head>
   <body>
     <canvas></canvas>
+    <div id="veil"></div>
     <pre id="overlay" hidden></pre>
     <div id="label"></div>
     <nav id="destinations" aria-label="Destinations"></nav>
     <button id="find" type="button">Destinations <kbd>M</kbd></button>
-    <p id="help"><b>M</b> find a destination &nbsp;·&nbsp; <b>F</b> fly to what you look at, or stop (<b>Esc</b> also stops)<br>Drag to look, even on the way &nbsp;·&nbsp; W A S D to fly or take over &nbsp;·&nbsp; Space / C up and down &nbsp;·&nbsp; Q / E roll &nbsp;·&nbsp; Shift faster<br><b>G</b> quality: <span id="quality">automatic</span> &nbsp;·&nbsp; <b>P</b> performance &nbsp;·&nbsp; <b>H</b> this help<br><small>Places in the list are real, unless marked imagined. The stars and galaxies in between are imagined.</small></p>
+    <p id="help"><b>M</b> find a destination, <b>Shift+Enter</b> jumps there &nbsp;·&nbsp; <b>F</b> fly to what you look at, or stop (<b>Esc</b> also stops)<br>Drag to look, even on the way &nbsp;·&nbsp; W A S D to fly or take over &nbsp;·&nbsp; Space / C up and down &nbsp;·&nbsp; Q / E roll &nbsp;·&nbsp; Shift faster<br><b>G</b> quality: <span id="quality">automatic</span> &nbsp;·&nbsp; <b>P</b> performance &nbsp;·&nbsp; <b>H</b> this help<br><small>Places in the list are real, unless marked imagined. The stars and galaxies in between are imagined.</small></p>
     <div id="message">Preparing the voyage…</div>
     <script type="module" src="/src/main.ts"></script>
   </body>

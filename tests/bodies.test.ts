@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxAround, character, extent, phase, pointLight, STARLIGHT, visibleBodies, type Lens, type Shown } from '../src/render/bodies/visible';
+import { boxAround, character, extent, hidingDisc, phase, pointLight, STARLIGHT, visibleBodies, type Lens, type Shown } from '../src/render/bodies/visible';
 import type { Pose } from '../src/render/view';
 import { displacement, move, type Position } from '../src/space/frames';
 import { AU, LIGHT_YEAR } from '../src/space/units';
@@ -172,4 +172,17 @@ describe('the character of a world', () => {
   });
 
   it('keeps stars brighter than anything they light', () => expect(STARLIGHT).toBeGreaterThan(4));
+});
+
+describe('the disc that hides what lies behind', () => {
+  const one = (distance: number, disc: number) => ({ toward: [0, 0, -1], distance, disc }) as unknown as Shown;
+
+  it('is the largest of the balls drawn whole, without their rings or glow', () => {
+    expect(hidingDisc([one(10, 1), one(2, 1), one(1.2, 0.5)])?.radius).toBeCloseTo(Math.PI / 6);
+  });
+
+  it('is nothing while every ball is still fading in', () => {
+    expect(hidingDisc([one(2, 0.99)])).toBeUndefined();
+    expect(hidingDisc([])).toBeUndefined();
+  });
 });

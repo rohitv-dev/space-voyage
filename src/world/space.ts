@@ -39,6 +39,8 @@ export class Space {
   /** How far it moved since the last frame, in the same units. */
   starsMoved: Vec3 = [0, 0, 0];
   galaxiesMoved: Vec3 = [0, 0, 0];
+  /** Counts updates, as CellStream does. */
+  private updates = 0;
 
   constructor(make: (recipe: Recipe) => MakeCells = cellWorker) {
     const stars = cook(starRecipe), galaxies = cook(galaxyRecipe);
@@ -48,6 +50,7 @@ export class Space {
 
   /** seconds: since the last frame, or negative after a jump. */
   update(at: Position, seconds: number): void {
+    this.updates++;
     const stars = measure(at, LIGHT_YEAR), galaxies = measure(at, MEGAPARSEC);
     const jumped = seconds < 0;
     this.starsMoved = jumped ? [0, 0, 0] : sub(stars, this.starsAt);
@@ -60,10 +63,17 @@ export class Space {
 
   async full(): Promise<void> { await Promise.all([this.stars.full(), this.galaxies.full()]); }
 
-  /** Fills everything around a position, and shows it at once. */
-  async settle(at: Position): Promise<void> {
-    await Promise.all([this.stars.settle(measure(at, LIGHT_YEAR)), this.galaxies.settle(measure(at, MEGAPARSEC))]);
+  /**
+   * Fills everything around a position, and shows it at once. The camera is there from the start, so that a game that
+   * goes on while it waits sees no movement. False if something else moved on meanwhile, and then it did nothing more.
+   */
+  async settle(at: Position): Promise<boolean> {
     this.update(at, -1);
+    const mine = this.updates;
+    await this.full();
+    if (this.updates !== mine) return false;
+    this.update(at, -1);
+    return true;
   }
 }
 

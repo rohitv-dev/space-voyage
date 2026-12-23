@@ -82,8 +82,11 @@ const results = wgsl('var<private> galaxyDepth: f32;');
 export const traceGalaxy = wgslFn(/* wgsl */ `
 fn traceGalaxy(
   noise: texture_3d<f32>, s: sampler, eye: vec3f, ray: vec3f, plan: vec4f, build: vec4f, brightness: f32, jitter: f32, maxSteps: f32,
+  hidden: vec4f,
 ) -> vec4f {
   galaxyDepth = -1.0;
+  // Well inside a planet's disc, nothing of this is seen.
+  if (dot(ray, hidden.xyz) > hidden.w) { return vec4f(0.0, 0.0, 0.0, 1.0); }
   // The slab and cylinder that hold everything worth drawing.
   let top = max(build.y * 6.0, build.z * 3.6);
   let inverse = 1.0 / select(ray.y, 1e-6, abs(ray.y) < 1e-6);

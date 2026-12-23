@@ -9,6 +9,25 @@ export interface Survey {
   /** What it is known to lack, or what is drawn there by other means. */
   readonly of: 'stars' | 'galaxies';
   readonly source: string;
+  /** Known to be empty, not merely drawn by other means: the sky goes dark inside it. */
+  readonly dark?: true;
+}
+
+/** Within this share of the radius from the middle of a dark region, the camera is well inside it. */
+const WELL_INSIDE = 0.5;
+
+/**
+ * How deep a position lies inside a region known to be empty: 0 at its edge and outside, 1 well inside. It follows the
+ * logarithm of the distance, as an approach slows down evenly in that. radius: of the region, in metres.
+ */
+export function depthAt(surveys: readonly Survey[], at: Position): { depth: number; radius: number } {
+  let depth = 0, radius = 0;
+  for (const survey of surveys) {
+    if (!survey.dark) continue;
+    const inside = Math.log(survey.radius / length(displacement(survey.centre, at))) / Math.log(1 / WELL_INSIDE);
+    if (inside > depth) { depth = Math.min(1, inside); radius = survey.radius; }
+  }
+  return { depth, radius };
 }
 
 /** The same region in the units of a cell grid, ready to be sent to a worker. */

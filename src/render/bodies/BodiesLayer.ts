@@ -10,7 +10,7 @@ import { UP, type Body, type Place } from '../../world/types';
 import { cameraRay, type Camera } from '../Camera';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
 import { earth, gas, point, rock, star } from './bodies.wgsl';
-import { character, visibleBodies, type Box, type Shown } from './visible';
+import { character, hidingDisc, visibleBodies, type Box, type Disc, type Shown } from './visible';
 
 /** Seconds for a star's grains to drift through one repeat of the noise. */
 const DRIFT = 600;
@@ -73,6 +73,9 @@ export class BodiesLayer implements Layer {
     for (const mesh of [this.point, ...Object.values(this.discs)]) await this.renderer.compileAsync(mesh, this.unused);
     this.renderer.setRenderTarget(null);
   }
+
+  /** What nothing behind can be seen through, as of the last update. */
+  get hides(): Disc | undefined { return hidingDisc(this.shown); }
 
   /** Limited in the same way as the stars. */
   resize(_most: number, density: number): void { this.density = Math.min(4, density * density); }

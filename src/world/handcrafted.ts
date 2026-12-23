@@ -50,7 +50,7 @@ const shape: GalaxyShape = { seed: 3, arms: 4, pitch: 0.22, turn: 0.55, disc: 0.
 export const milkyWay: Place & { readonly galaxy: GalaxyShape } = {
   name: 'The Milky Way', aliases: ['our galaxy'], origin: 'handcrafted', position: { frame: milkyWayFrame, offset: [0, 0, 0] }, radius: GALAXY_RADIUS * LIGHT_YEAR,
   closest: 0, axis: GALACTIC_POLE, arrival: { distance: 2.4, elevation: 0.75 }, galaxy: shape,
-  about: 'Our galaxy, from outside. Its size and arms follow measurements. The details are imagined.',
+  about: 'Our galaxy. Its size and arms follow measurements. The details are imagined.',
 };
 
 /** Directions along which the galaxy's shape is described, in light-years from its centre. */
@@ -73,7 +73,7 @@ export const boötesVoid: Place = {
 
 /** Where nothing imagined may be put. */
 export const surveys: readonly Survey[] = [
-  { name: boötesVoid.name, of: 'galaxies', centre: boötesVoid.position, radius: boötesVoid.radius, source: 'Kirshner et al. 1987' },
+  { name: boötesVoid.name, of: 'galaxies', centre: boötesVoid.position, radius: boötesVoid.radius, source: 'Kirshner et al. 1987', dark: true },
   { name: 'The Local Group', of: 'galaxies', centre: milkyWay.position, radius: 1.2 * MEGAPARSEC, source: 'Its real galaxies wait for the catalogues' },
   { name: 'The nearest stars', of: 'stars', centre: sunPosition, radius: 4.2 * LIGHT_YEAR, source: 'No star lies closer than Proxima Centauri' },
   { name: 'The galactic centre', of: 'stars', centre: sagittariusA.position, radius: 40 * LIGHT_YEAR, source: 'It has stars of its own, see stars.ts' },

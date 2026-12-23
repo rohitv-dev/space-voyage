@@ -27,6 +27,43 @@ export function turnTowards(a: Vec3, b: Vec3, share: number, side: Vec3 = Math.a
   return add(scale(a, Math.cos(angle * share)), scale(normalize(across), Math.sin(angle * share)));
 }
 
+/** How high above its equator an automatic flight ends, on the side given by the height it comes from. */
+const settled = (goal: Place, elevation: number) => (goal.empty ? elevation : (elevation < 0 ? -1 : 1) * goal.arrival.elevation);
+/** How much of a lit disc to face after a jump, as the cosine of the angle between the camera and the sun: two thirds. */
+const LIT = 1 / 3;
+
+/**
+ * Where an automatic flight to the goal ends, at rest and facing it, for a jump there. The same distance and height
+ * above its equator as stepFlyTo stops at. from: where the camera was, which decides the side. A world lit by a sun is
+ * reached from its day side instead.
+ */
+export function arrivalAt(goal: Place, from: Flight): Flight {
+  const axis = goal.axis ?? UP, offset = displacement(goal.position, from.position);
+  const outward = length(offset) > 0 ? normalize(offset) : sidesOf(axis)[0];
+  const flatten = (v: Vec3) => sub(v, scale(axis, dot(v, axis)));
+  const level = flatten(outward);
+  let flat = length(level) > 1e-6 ? normalize(level) : sidesOf(axis)[0];
+  let elevation = settled(goal, Math.asin(Math.max(-1, Math.min(1, dot(outward, axis)))));
+  const sun = goal.body?.sun;
+  if (sun) {
+    const light = normalize(displacement(goal.position, sun)), height = dot(light, axis);
+    elevation = (height < 0 ? -1 : 1) * goal.arrival.elevation;
+    const noon = flatten(light), across = length(noon);
+    if (across > 1e-6) {
+      const towards = scale(noon, 1 / across);
+      // Round from noon, on the side the camera came from.
+      const cosine = Math.max(-1, Math.min(1, (LIT - Math.sin(elevation) * height) / (Math.cos(elevation) * across)));
+      const aside = cross(axis, towards), side = dot(flat, aside) < 0 ? -1 : 1;
+      flat = add(scale(towards, cosine), scale(aside, side * Math.sqrt(1 - cosine * cosine)));
+    }
+  }
+  const away = add(scale(flat, Math.cos(elevation)), scale(axis, Math.sin(elevation)));
+  const forward = scale(away, -1), upright = sub(axis, scale(forward, dot(axis, forward)));
+  const up = normalize(length(upright) > 1e-6 ? upright : sidesOf(forward)[0]);
+  const position = rebase(move(goal.position, scale(away, goal.arrival.distance * goal.radius)));
+  return { position, velocity: [0, 0, 0], drive: [0, 0, 0], forward, up, right: cross(forward, up), fov: from.fov, turning: 0 };
+}
+
 /** An automatic flight under way. */
 export interface Trip {
   readonly goal: Place;
@@ -87,7 +124,7 @@ export function stepFlyTo(flight: Flight, seconds: number, trip: Trip): { flight
   const ending = goal.empty ? 0 : Math.min(1, limit / alone || 1);
   const height = dot(outward, axis);
   const elevation = Math.asin(Math.max(-1, Math.min(1, height)));
-  const wantedElevation = goal.empty ? elevation : (elevation < 0 ? -1 : 1) * goal.arrival.elevation;
+  const wantedElevation = settled(goal, elevation);
   const raised = elevation + (wantedElevation - elevation) * (1 - Math.exp(-0.45 * ending * seconds));
   const level = sub(outward, scale(axis, height));
   const flat = length(level) > 1e-6 ? normalize(level) : sidesOf(axis)[0];

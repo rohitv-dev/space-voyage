@@ -173,6 +173,23 @@ export function visibleBodies(places: readonly Place[], pose: Pose, lens: Lens, 
   return shown.sort((a, b) => b.distance * b.place.radius - a.distance * a.place.radius);
 }
 
+/** A solid disc on screen: the direction of its middle and its apparent radius in radians. */
+export interface Disc { readonly toward: Vec3; readonly radius: number }
+
+/**
+ * The largest disc that hides all behind it, if any: only balls drawn whole count, never rings, air or glow.
+ * Heavy effects behind it need not be traced.
+ */
+export function hidingDisc(shown: readonly Shown[]): Disc | undefined {
+  let largest: Disc | undefined;
+  for (const { toward, distance, disc } of shown) {
+    if (disc < 1 || distance <= 1) continue;
+    const radius = Math.asin(1 / distance);
+    if (!largest || radius > largest.radius) largest = { toward, radius };
+  }
+  return largest;
+}
+
 /** The one number that sets bodies of a kind apart. gas: contrast of its bands. rock: 1 for polar caps. */
 export function character({ body, radius }: Place): number {
   if (body?.kind === 'gas') return Math.min(1, Math.max(0.16, (radius / 7e7) ** 2)); // the largest are the stormiest

@@ -19,6 +19,7 @@ export class Scene {
   readonly hole: BlackHoleLayer;
   readonly galaxy: GalaxyLayer;
   private readonly web: WebLayer;
+  private readonly bodies: BodiesLayer;
   readonly finish: Finish;
   private readonly camera = new Camera();
   private readonly layers: readonly Layer[];
@@ -29,7 +30,8 @@ export class Scene {
     this.hole = new BlackHoleLayer(renderer, this.camera, this.lens, stars, sagittariusA);
     this.galaxy = new GalaxyLayer(renderer, this.camera, this.lens.noise);
     this.web = new WebLayer(renderer, this.camera, space);
-    this.layers = [this.web, this.galaxy, new StarLayer(renderer, this.camera, space), this.hole, new BodiesLayer(renderer, this.camera, this.lens.noise)];
+    this.bodies = new BodiesLayer(renderer, this.camera, this.lens.noise);
+    this.layers = [this.web, this.galaxy, new StarLayer(renderer, this.camera, space), this.hole, this.bodies];
     this.finish = new Finish(renderer);
   }
 
@@ -57,6 +59,7 @@ export class Scene {
     this.camera.update(moment.pose, this.cut);
     const presence = this.layers.map((layer) => layer.update(moment));
     this.web.hide(this.galaxy.standIn); // the volume takes the place of the small picture
+    this.galaxy.hide(this.bodies.hides); // no need to trace what a planet hides
     const first = Math.max(0, presence.lastIndexOf('cover')); // whatever lies behind it stays hidden
     // A galaxy that is not drawn must not come back with old frames.
     if (first > this.layers.indexOf(this.galaxy)) this.galaxy.reset();

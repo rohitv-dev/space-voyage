@@ -61,6 +61,8 @@ export class CellStream {
   private readonly corner: Vec3[];
   private readonly strength: number[];
   private under = 0;
+  /** Counts updates, so that a settle still waiting can tell that it was overtaken. */
+  private updates = 0;
 
   constructor(readonly sizes: readonly number[], readonly capacity: number, private readonly make: MakeCells) {
     this.count = sizes.length * PER_LEVEL;
@@ -75,6 +77,7 @@ export class CellStream {
 
   /** at: the camera in frame units. speed: units per second. seconds: since the last frame, or negative after a jump. */
   update(at: Vec3, speed: number, seconds: number): void {
+    this.updates++;
     this.sizes.forEach((size, level) => {
       const goal = Math.min(1, Math.max(0, 2 - (2 * speed) / size / TOO_FAST));
       const before = this.strength[level];
@@ -102,11 +105,15 @@ export class CellStream {
     while (this.slots.some(({ state }) => state === 'wanted' || state === 'making')) await new Promise((next) => setTimeout(next, 2));
   }
 
-  /** Fills everything around a position, and shows it at once. For starting up and for jumps. */
+  /**
+   * Fills everything around a position, and shows it at once. For starting up and for jumps. Once anything else has
+   * updated the stream meanwhile, it does nothing more: that position is old.
+   */
   async settle(at: Vec3): Promise<void> {
     this.update(at, 0, -1);
+    const mine = this.updates;
     await this.full();
-    this.update(at, 0, -1);
+    if (this.updates === mine) this.update(at, 0, -1);
   }
 
   /** The number of an object among all of them, as the shaders count, or -1 unless its cell is in its slot and full. */

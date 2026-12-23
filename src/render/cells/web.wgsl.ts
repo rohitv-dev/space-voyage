@@ -1,5 +1,6 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { sprite } from './streak.wgsl';
+import { VOID_SKY } from './voidSky';
 
 /** What placing and shading a galaxy must agree on. Sizes are in pixels. */
 const shared = wgsl(/* wgsl */ `
@@ -16,6 +17,7 @@ fn galaxyShows(radius: f32) -> f32 { return smoothstep(1.5, 5.0, radius); }
 /**
  * Places one imagined galaxy. one.w: brightness. two: radius, height and turn of its axis, its own number.
  * clearness: how much of their light gets through to the camera. perSecond: frames per second, as moved is per frame.
+ * voidDepth: how far the sky has gone dark, 0..1. voidRadius: of the void, in megaparsecs.
  * Leaves for the shade function, in spriteExtra: x, the share of the length that is streak, in thousandths, plus the own
  * number as a fraction; y, the radius in pixels, negative if the axis points away; zw, the axis as seen on screen.
  * And in spriteLight: x, brightness of the small picture; y, the angle from the disc's own zero to its long side on
@@ -25,6 +27,7 @@ export const placeGalaxy = wgslFn(/* wgsl */ `
 fn placeCellGalaxy(
   way: vec3f, moved: vec3f, one: vec4f, two: vec4f, size: f32, shows: f32, density: f32,
   right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, screen: vec2f, clearness: f32, perSecond: f32,
+  voidDepth: f32, voidRadius: f32,
 ) -> vec4f {
   let nothing = vec4f(0.0);
   let d = length(way);
@@ -58,8 +61,11 @@ fn placeCellGalaxy(
   let width = max(POINT, 0.3 * radius);
   // Its light spreads along the streak, so speed never brightens the picture. As for stars, much is given back.
   let spread = pow(width / sqrt(width * width + 0.6 * long * long), 0.45);
-  let light = mix(point, surface, galaxyShows(radius)) * presence * spread * (1.0 - near);
-  let volume = presence * spread * near;
+  // Inside a known void only a faint trace of its walls is left (voidSky.ts). Sizes stay as they are.
+  let wall = ${VOID_SKY.trace.toFixed(4)} * (1.0 - smoothstep(${VOID_SKY.behind[0].toFixed(4)} * voidRadius, ${VOID_SKY.behind[1].toFixed(4)} * voidRadius, d));
+  let hush = mix(1.0, wall, voidDepth);
+  let light = mix(point, surface, galaxyShows(radius)) * presence * spread * (1.0 - near) * hush;
+  let volume = presence * spread * near * hush;
   if (light + volume < 0.0015) { return nothing; }
 
   // The axis as seen from here: across, up, and towards the camera. Same axis as galaxyAxis in world/imagined.ts.

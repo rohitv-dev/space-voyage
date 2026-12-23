@@ -3,7 +3,7 @@ import { boötesVoid } from '../world/handcrafted';
 import type { Place } from '../world/types';
 import { groupPlaces, metresTo } from './groups';
 import { plain, searchPlaces } from './search';
-import { distanceText, originMark } from './words';
+import { distanceText, nameInside, originMark } from './words';
 
 const VOID_NOTE = 'One unbroken flight, about 90 seconds from Earth';
 const NOTHING = 'Nothing found by that name. Only the places in this list can be searched so far.';
@@ -21,13 +21,15 @@ export class Destinations {
   /** Always on the page, so that screen readers hear it change. */
   private readonly nothing = make('p', 'nothing');
   private readonly results = make('div', 'results');
+  /** The button that flies, of every row, and the one that jumps. */
   private buttons: HTMLElement[] = [];
+  private jumps: HTMLElement[] = [];
   private places: readonly Place[] = [];
   private at!: Position;
   /** Keys pressed while the list had them. */
   private readonly pressed = new Set<string>();
 
-  constructor(private readonly element: HTMLElement, private readonly onChoose: (place: Place) => void) {
+  constructor(private readonly element: HTMLElement, private readonly onChoose: (place: Place) => void, private readonly onJump: (place: Place) => void) {
     const { input } = this;
     input.type = 'text';
     input.placeholder = 'Type a name';
@@ -78,14 +80,15 @@ export class Destinations {
     // Removing a result that has the keyboard would close the list.
     if (this.results.contains(document.activeElement)) this.input.focus();
     this.buttons = [];
+    this.jumps = [];
     const query = this.input.value;
     const content = plain(query)
-      ? searchPlaces(query, this.places).map((place) => this.button(place))
+      ? searchPlaces(query, this.places).map((place) => this.row(place))
       : groupPlaces(this.places).map((group) => {
         const section = make('section', '');
         section.role = 'group';
         section.ariaLabel = group.title;
-        section.append(make('h2', '', group.title), ...group.places.map((place) => this.button(place)));
+        section.append(make('h2', '', group.title), ...group.places.map((place) => this.row(place)));
         return section;
       });
     // Marks what Enter will choose.
@@ -95,7 +98,7 @@ export class Destinations {
     this.results.scrollTop = 0;
   }
 
-  private button(place: Place): HTMLElement {
+  private row(place: Place): HTMLElement {
     const mark = originMark(place), distance = distanceText(metresTo(place, this.at));
     const button = make('button', '');
     button.append(make('span', 'name', place.name), make('span', 'distance', distance));
@@ -108,11 +111,17 @@ export class Destinations {
       button.ariaLabel += `. ${VOID_NOTE}`;
     }
     button.addEventListener('click', () => { this.close(); this.onChoose(place); });
+    const jump = make('button', 'jump', 'Jump');
+    jump.ariaLabel = `Jump to ${nameInside(place)}`;
+    jump.addEventListener('click', () => { this.close(); this.onJump(place); });
     this.buttons.push(button);
-    return button;
+    this.jumps.push(jump);
+    const row = make('div', 'row');
+    row.append(button, jump);
+    return row;
   }
 
-  /** Enter on a result needs no code here: the browser turns it into a click. */
+  /** Enter on a result needs no code here: the browser turns it into a click. With Shift it jumps. */
   private keyDown(event: KeyboardEvent): void {
     event.stopPropagation();
     // A key still held from flying, such as W or Space, must not type or choose anything.
@@ -128,19 +137,27 @@ export class Destinations {
       this.moveBy(step);
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const typing = document.activeElement === this.input;
+    const active = document.activeElement as HTMLElement, typing = active === this.input;
+    const row = Math.max(this.buttons.indexOf(active), this.jumps.indexOf(active));
     if (event.key === 'Escape') this.close();
     else if (event.key === 'Enter' && typing) {
       event.preventDefault();
-      if (plain(this.input.value)) this.buttons[0]?.click();
+      if (plain(this.input.value)) (event.shiftKey ? this.jumps : this.buttons)[0]?.click();
+    } else if (event.key === 'Enter' && event.shiftKey && row >= 0) {
+      event.preventDefault();
+      this.jumps[row].click();
+    } else if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && row >= 0) {
+      event.preventDefault();
+      (event.key === 'ArrowLeft' ? this.buttons : this.jumps)[row].focus();
     } else if (!typing && (event.key === 'Backspace' || (event.key.length === 1 && event.key !== ' '))) {
       this.input.focus(); // the character then lands there
     }
   }
 
-  /** Up and down go round the box and the results. */
+  /** Up and down go round the box and the results, staying with the same kind of button. */
   private moveBy(step: number): void {
-    const ring = [this.input, ...this.buttons], now = ring.indexOf(document.activeElement as HTMLElement);
+    const active = document.activeElement as HTMLElement;
+    const ring = [this.input, ...(this.jumps.includes(active) ? this.jumps : this.buttons)], now = ring.indexOf(active);
     const next = now < 0 ? 0 : (now + step + ring.length) % ring.length;
     ring[next].focus();
   }

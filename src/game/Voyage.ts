@@ -1,10 +1,10 @@
 import type { Moment, Visited } from '../render/Layer';
 import { flightView, startFlight, stepFlight, turnView, type Axes, type Flight, type FlightInput } from '../flight/flight';
-import { angleBetween, planTrip, SETTLED, stepFlyTo, swingView, takeOver, type Trip } from '../flight/flyTo';
+import { angleBetween, arrivalAt, planTrip, SETTLED, stepFlyTo, swingView, takeOver, type Trip } from '../flight/flyTo';
 import type { View } from '../render/view';
-import { displacement, removeFrame, type Frame, type Position } from '../space/frames';
+import { displacement, move, rebase, removeFrame, type Frame, type Position } from '../space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
-import { dot, length, normalize, type Vec3 } from '../space/vec3';
+import { cross, dot, length, normalize, type Vec3 } from '../space/vec3';
 import { PER_LEVEL, STRIDE, type Found } from '../world/cells';
 import { smooth, VOLUME_FROM } from '../world/galaxyShape';
 import { galaxyPlace, starPlace } from '../world/imagined';
@@ -12,6 +12,7 @@ import { handcrafted, milkyWay, milkyWayFrame, universe } from '../world/handcra
 import { nearest, room } from '../world/nearest';
 import type { Space } from '../world/space';
 import type { Place } from '../world/types';
+import type { Spot } from './spot';
 
 /** Megaparsecs per second at most, so that the emptiest places stay under control. */
 const LIMIT = 60;
@@ -169,12 +170,72 @@ export class Voyage {
     // A view of the player's own turns to the new goal gently, not at the old flight's rate of turning.
     if (this.looked) this.flight = { ...this.flight, turning: 0 };
     this.looked = undefined;
+    goal = this.recall(goal);
+    this.trip = planTrip(this.flight, goal, this.near, milkyWay);
+    this.ship = this.flight;
+  }
+
+  /** A place about to be gone to: makes it again if it was forgotten, and keeps it if it was leaving. */
+  private recall(goal: Place): Place {
     const before = this.forgotten.get(goal);
     if (before) goal = this.visit(before.found, before.kind);
     const visit = this.visits.find((one) => one.place === goal);
     if (visit) visit.evicted = false;
-    this.trip = planTrip(this.flight, goal, this.near, milkyWay);
-    this.ship = this.flight;
+    return goal;
+  }
+
+  /** Puts the camera where an automatic flight to the goal would end, at rest. The cells there are not made yet: see settle. */
+  jumpTo(goal: Place): void {
+    this.trip = this.ship = this.looked = undefined;
+    goal = this.recall(goal);
+    this.arriveAt(goal);
+    this.flight = arrivalAt(goal, this.flight);
+  }
+
+  /** After a jump, only the goal is still visited, and shows exactly at once. */
+  private arriveAt(goal: Place): void {
+    for (let i = this.visits.length - 1; i >= 0; i--) {
+      if (this.visits[i].place !== goal) this.remove(i);
+      else this.visits[i].progress = 1;
+    }
+  }
+
+  /** After a move: fills the cells around the camera, and sets the pace to suit what is there. */
+  async settle(): Promise<void> {
+    if (await this.space.settle(this.flight.position)) this.room = this.measureRoom();
+  }
+
+  /** Where the player is, to come back to. */
+  get spot(): Spot {
+    const near = this.near, visit = this.visits.find((one) => one.place === near);
+    const { position, forward, up, fov } = this.flight;
+    const spot: Spot = { near: near.name, offset: displacement(near.position, position), forward, up, fov };
+    if (!visit) return spot;
+    const { kind, found: { cell: { level, x, y, z }, index, values } } = visit;
+    return { ...spot, imagined: { kind, cell: [level, x, y, z], index, values: [...values] } };
+  }
+
+  /** Comes back to a saved spot, at rest. False if it makes no sense here, and then nothing has changed. */
+  restore({ near, offset, forward, up, fov, imagined }: Spot): boolean {
+    let place = this.real.find((one) => one.name === near);
+    if (imagined) {
+      const { kind, cell: [level, x, y, z], index, values } = imagined;
+      const stream = kind === 'star' ? this.space.stars : this.space.galaxies;
+      if (level >= stream.sizes.length || index >= stream.capacity) return false;
+      place = this.visit({ cell: { level, x, y, z }, index, values: Float32Array.from(values), offset: [0, 0, 0], distance: 0 }, kind);
+    }
+    const position = place && rebase(move(place.position, offset));
+    // A little inside the limit is rounding: the camera is held exactly on it.
+    const outside = (one: Place) => length(displacement(one.position, position!)) >= one.radius * one.closest * 0.999999;
+    if (!position || place!.name !== near || !this.places.every(outside)) {
+      for (let i = this.visits.length - 1; i >= 0; i--) this.remove(i);
+      return false;
+    }
+    this.arriveAt(place!);
+    const right = normalize(cross(forward, up));
+    this.trip = this.ship = this.looked = undefined;
+    this.flight = { position, velocity: [0, 0, 0], drive: [0, 0, 0], forward, right, up: cross(right, forward), fov, turning: 0 };
+    return true;
   }
 
   /** Ends an automatic flight, wherever it is. The view stays as it is. */

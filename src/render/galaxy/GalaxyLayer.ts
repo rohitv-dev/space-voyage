@@ -2,7 +2,7 @@ import {
   CustomBlending, MeshBasicNodeMaterial, OneFactor, QuadMesh, SrcAlphaFactor, Vector2, Vector3, Vector4, ZeroFactor,
   type Data3DTexture, type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
-import { Fn, globalId, sampler, screenCoordinate, texture, texture3D, textureLoad, textureStore, uniform, uvec2, vec2 } from 'three/tsl';
+import { dot as dotNode, Fn, globalId, If, sampler, screenCoordinate, texture, texture3D, textureLoad, textureStore, uniform, uvec2, vec2 } from 'three/tsl';
 import { cross, dot, type Vec3 } from '../../space/vec3';
 import { sidesOf, TO_CENTRE } from '../../world/directions';
 import { milkyWay } from '../../world/handcrafted';
@@ -14,9 +14,16 @@ import type { Layer, Moment, Presence, RunPass, StandIn } from '../Layer';
 import { haltonOffset, rayJitter } from '../jitter';
 import { storageTexture } from '../textures';
 import { from } from '../view';
+import type { Disc } from '../bodies/visible';
 import { galaxyMotion, showGalaxy, traceGalaxy } from './galaxy.wgsl';
 import { VolumeChoice } from './VolumeChoice';
 
+
+/**
+ * How far inside a disc that hides the galaxy, in drawn pixels, tracing and accumulating stop. Ground uncovered at its
+ * edge then already has a settled picture. Tracing reaches further, to feed every pixel that still accumulates.
+ */
+const KEPT_WITHIN = 60, TRACED_WITHIN = 72;
 
 /** Directions along which a galaxy's shape is described. */
 function axesOf(place: Place): [Vec3, Vec3, Vec3] {
@@ -38,6 +45,10 @@ export class GalaxyLayer implements Layer {
   private readonly offset = uniform(new Vector2());
   private readonly frame = uniform(0);
   private readonly traced = uniform(new Vector2(1, 1));
+  /** Rays nearer to xyz than the cosine w are hidden: by the first they are not traced, by the second their past is kept. */
+  private readonly untraced = uniform(new Vector4(0, 0, 0, 2));
+  private readonly unchanged = uniform(new Vector4(0, 0, 0, 2));
+  private axes?: readonly [Vec3, Vec3, Vec3];
   private readonly small = [storageTexture(), storageTexture()];
   private readonly large = [storageTexture(), storageTexture()];
   private readonly traceNode;
@@ -58,19 +69,25 @@ export class GalaxyLayer implements Layer {
       const ray = (cameraRay({ screen, ...this.aim, scale }) as unknown as Node<'vec3'>).toVar();
       textureStore(direct, uvec2(globalId.xy), (traceGalaxy({
         noise, s: sampler(noise), eye: this.eye.now, ray, plan: this.plan, build: this.build, brightness: this.brightness,
-        jitter: rayJitter({ pixel, frame: this.frame }), maxSteps: this.steps,
+        jitter: rayJitter({ pixel, frame: this.frame }), maxSteps: this.steps, hidden: this.untraced,
       }) as unknown as Node<'vec4'>).toVar());
       textureStore(motion, uvec2(globalId.xy), galaxyMotion({ eye: this.eye.now, ray, screen, oldEye: this.eye.before, ...this.oldAim, scale }));
     })().computeKernel([8, 8]);
 
     this.accumulateNodes = [0, 1].map((target) => Fn(() => {
       const screen = vec2(globalId.xy).add(0.5).div(size).toVar();
-      const turned = (screenOf({ ray: cameraRay({ screen, ...this.aim, scale }), ...this.oldAim, scale }) as unknown as Node<'vec2'>).sub(screen).toVar();
+      const ray = (cameraRay({ screen, ...this.aim, scale }) as unknown as Node<'vec3'>).toVar();
+      const turned = (screenOf({ ray, ...this.oldAim, scale }) as unknown as Node<'vec2'>).sub(screen).toVar();
       const old = texture(this.large[1 - target]);
-      textureStore(this.large[target], uvec2(globalId.xy), accumulateLayer({
-        layer: texture(direct), motion: texture(motion), history: old, historySampler: sampler(old),
-        pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: 0, turned, traced: this.traced, trust: 2.5,
-      }));
+      // Hidden pixels were not traced, so their past is copied, never overwritten with black.
+      If(dotNode(ray, this.unchanged.xyz).greaterThan(this.unchanged.w), () => {
+        textureStore(this.large[target], uvec2(globalId.xy), textureLoad(this.large[1 - target], uvec2(globalId.xy)));
+      }).Else(() => {
+        textureStore(this.large[target], uvec2(globalId.xy), accumulateLayer({
+          layer: texture(direct), motion: texture(motion), history: old, historySampler: sampler(old),
+          pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: 0, turned, traced: this.traced, trust: 2.5,
+        }));
+      });
     })().computeKernel([8, 8]));
 
     this.screens = [0, 1].map((target) => {
@@ -107,6 +124,16 @@ export class GalaxyLayer implements Layer {
 
   reset(): void { this.count = 0; this.choice.reset(); }
 
+  /** Leaves out what a solid disc hides, seen along the last update's axes. */
+  hide(disc: Disc | undefined): void {
+    const [x, y, z] = disc && this.axes ? this.axes.map((axis) => dot(disc.toward, axis)) : [0, 0, 0];
+    for (const [value, within] of [[this.untraced.value, TRACED_WITHIN], [this.unchanged.value, KEPT_WITHIN]] as const) {
+      // A pixel's angle is largest in the middle of the picture, so towards the edges the margin is only wider.
+      const radius = disc ? disc.radius - within * this.camera.pixelAngle.value : 0;
+      value.set(x, y, z, radius > 0 ? Math.cos(radius) : 2);
+    }
+  }
+
   update({ pose, places, visited, step }: Moment): Presence {
     const { scale, pixelAngle } = this.camera;
     const chosen = this.choice.choose(places, visited, pose, [scale.value.x, scale.value.y], pixelAngle.value, step);
@@ -119,7 +146,7 @@ export class GalaxyLayer implements Layer {
     this.presence.value = presence;
 
     // Everything is turned to the galaxy's own axes here, so the shader never needs to.
-    const axes = axesOf(best), local = (v: Vec3): Vec3 => [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])];
+    const axes = (this.axes = axesOf(best)), local = (v: Vec3): Vec3 => [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])];
     this.eye.update(local(from(best, pose.position)), cut);
     for (const key of ['right', 'up', 'forward'] as const) {
       this.oldAim[key].value.copy(this.aim[key].value);
