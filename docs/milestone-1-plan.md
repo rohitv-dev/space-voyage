@@ -165,3 +165,9 @@ I will put each shot beside its reference, list the three weakest things, fix th
 - The card lowers its clock under light load, which can more than double the timings shown in the overlay. Use `tools/sweep.mjs` for real figures. Automatic quality scaling must react to missed frames, not to raw GPU time.
 - The inside-disc view is plain fog so far. Stage 4 must solve it.
 - The overlay's worst frame time reads 67 to 100 ms in short captures. Startup is the likely cause, but this is not confirmed. Check it in stage 7.
+
+**Stage 4 built, 2026-12-23, awaiting approval of the look.** Slowest view at half resolution: 4.6 ms of 6.5 ms (inside the disc, 9 views tested). At full resolution the inside view takes 12 ms, so frame reuse in stage 5 is essential.
+
+- Gas is thinned around the camera, so flying through the disc shows streams instead of fog. This is artistic, not physical.
+- Fixed captures use full resolution. Fine dither and a dotted photon ring remain until stage 5.
+- The skimming shot arches up where reference 4 dips. NASA's camera is moving close to light speed, and ours hovers.

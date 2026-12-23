@@ -15,7 +15,7 @@ export const sagittariusA = {
     solarMasses: 4.3e6,
     discInner: 3,
     discOuter: 12.3,
-    discThickness: 0.06,
+    discThickness: 0.045,
     temperature: 0.3,
     brightness: 1,
     dopplerStrength: 2,

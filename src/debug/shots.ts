@@ -11,11 +11,11 @@ export interface Shot {
 }
 
 export const shots = {
-  'edge-on': { distance: 40, elevation: 6, yaw: 0, pitch: 0, fov: 45 },
-  tilted: { distance: 40, elevation: 32, yaw: 0, pitch: 0, fov: 45 },
+  'edge-on': { distance: 34, elevation: 7, yaw: 0, pitch: 0, fov: 36 },
+  tilted: { distance: 34, elevation: 32, yaw: 0, pitch: 0, fov: 36 },
   'lensed-stars': { distance: 18, elevation: 9, yaw: 0, pitch: 4, fov: 50 },
-  skimming: { distance: 2.6, elevation: 14, yaw: 0, pitch: 25, fov: 68 },
-  'inside-disc': { distance: 7, elevation: 1.2, yaw: 55, pitch: 0, fov: 68 },
+  skimming: { distance: 2.8, elevation: 28, yaw: 0, pitch: 33, fov: 68 },
+  'inside-disc': { distance: 7, elevation: 2.3, yaw: 32, pitch: 0, fov: 68 },
 } satisfies Record<string, Shot>;
 
 export type ShotName = keyof typeof shots;

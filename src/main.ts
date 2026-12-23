@@ -1,5 +1,5 @@
-import { AgXToneMapping, MeshBasicNodeMaterial, QuadMesh } from 'three/webgpu';
-import { texture } from 'three/tsl';
+import { MeshBasicNodeMaterial, QuadMesh, type Node } from 'three/webgpu';
+import { texture, wgslFn } from 'three/tsl';
 import { buildTable } from './physics/table';
 import { Overlay } from './debug/overlay';
 import { shots, viewFromShot, type ShotName } from './debug/shots';
@@ -9,6 +9,10 @@ import { sagittariusA } from './world/handcrafted';
 
 declare global { interface Window { voyage?: unknown; voyageError?: string } }
 
+/** Filmic curve applied to each channel alone, so orange stays orange. Curve fit by K. Narkowicz. */
+const filmic = wgslFn(/* wgsl */ `
+fn filmic(c: vec3f) -> vec3f { return clamp(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), vec3f(0.0), vec3f(1.0)); }`);
+
 const message = document.querySelector<HTMLElement>('#message')!;
 
 async function start(): Promise<void> {
@@ -17,15 +21,15 @@ async function start(): Promise<void> {
   const width = Number(query.get('width') ?? innerWidth), height = Number(query.get('height') ?? innerHeight);
   renderer.setPixelRatio(1);
   renderer.setSize(width, height);
-  renderer.toneMapping = AgXToneMapping;
 
   const scale = Number(query.get('scale') ?? 0.5);
   const hole = new BlackHolePass(renderer, Math.round(width * scale), Math.round(height * scale), query.has('flat'));
   hole.maxSteps.value = Number(query.get('steps') ?? 48);
   const material = new MeshBasicNodeMaterial();
-  material.colorNode = texture(hole.output).rgb;
+  material.colorNode = filmic({ c: texture(hole.output).rgb }) as unknown as Node<'vec3'>;
   const screen = new QuadMesh(material);
 
+  document.querySelector<HTMLElement>('#overlay')!.hidden = query.has('clean');
   const overlay = new Overlay(renderer, document.querySelector('#overlay')!, gpuName);
   const shot = (query.get('shot') ?? 'tilted') as ShotName;
   const override = Object.fromEntries(

@@ -35,26 +35,46 @@ fn radiusAt(lut: texture_2d<f32>, s: sampler, path: LightPath, angle: f32) -> f3
 }`);
 
 const gas = wgsl(/* wgsl */ `
+// Deep red, orange, then peach as heat rises.
 fn discColour(heat: f32) -> vec3f {
   let h = max(heat, 0.0);
-  return vec3f(1.0, 0.36, 0.1) * pow(vec3f(h), vec3f(1.6, 2.6, 3.8));
+  return vec3f(1.0, 0.185, 0.045) * pow(vec3f(h), vec3f(1.8, 2.7, 4.6));
 }
 
-// Gas pattern that shears with the orbit. Two copies, half a cycle apart, fade in and out so it never winds up.
-fn gasDetail(noise: texture_3d<f32>, s: sampler, p: vec3f, r: f32, height: f32, time: f32) -> f32 {
+// Long filaments that shear with the orbit, 0..1. Two copies half a cycle apart fade in and out,
+// so the pattern never winds up into rings.
+// Half-thickness relative to its maximum: thin near the hole, fuller further out, tapering at the rim.
+fn discProfile(r: f32, disc: vec4f) -> f32 {
+  let x = (r - disc.x) / (disc.y - disc.x);
+  return mix(0.55, 1.0, smoothstep(0.0, 0.45, x)) * mix(1.0, 0.3, smoothstep(0.45, 1.0, x));
+}
+
+// closeness: 0 far away, 1 beside the camera, where extra fine strands appear.
+fn gasDetail(noise: texture_3d<f32>, s: sampler, p: vec3f, r: f32, height: f32, time: f32, closeness: f32) -> f32 {
   let rate = sqrt(0.5 / (r * r * r));
   let turn = atan2(p.z, p.x) / 6.2831853;
-  let cycle = 260.0;
+  let ring = log(r);
+  let cycle = 90.0;
   var sum = 0.0;
+  var power = 0.0;
   for (var i = 0; i < 2; i++) {
     let phase = fract(time / cycle + 0.5 * f32(i));
-    let a = turn + rate * (phase - 0.5) * cycle / 6.2831853;
-    let q = vec3f(a * 2.0, log(r) * 1.7 + 0.37 * f32(i), height * 0.18);
-    let broad = textureSampleLevel(noise, s, q, 0.0).x;
-    let fine = textureSampleLevel(noise, s, q * vec3f(3.0, 5.0, 2.0) + broad * 0.15, 0.0).y;
-    sum += (0.6 * broad + 0.4 * fine) * (1.0 - abs(2.0 * phase - 1.0));
+    let weight = 1.0 - abs(2.0 * phase - 1.0);
+    // The +0.5 gives every copy some shear from the start, so filaments always trail.
+    let a = turn + rate * (phase + 0.5) * cycle / 6.2831853 + 0.31 * f32(i);
+    let warp = textureSampleLevel(noise, s, vec3f(a, ring * 0.9, height * 0.07 + 0.5 * f32(i)), 0.0).z - 0.5;
+    let across = ring + warp * 0.22;
+    let broad = textureSampleLevel(noise, s, vec3f(a * 2.0, across * 2.6, height * 0.16), 0.0).x;
+    let fine = textureSampleLevel(noise, s, vec3f(a * 3.0, across * 9.0, height * 0.4 + 0.3), 0.0).y;
+    var strand = 0.55 * broad + 0.45 * fine - 0.5;
+    if (closeness > 0.01) {
+      let tiny = textureSampleLevel(noise, s, vec3f(a * 7.0, across * 34.0, height * 1.5), 0.0).w;
+      strand += closeness * 0.6 * (tiny - 0.5);
+    }
+    sum += weight * strand;
+    power += weight * weight;
   }
-  return sum;
+  return clamp(0.5 + 1.35 * sum / sqrt(power), 0.0, 1.0);
 }`);
 
 /**
@@ -109,6 +129,7 @@ fn traceBlackHole(
   var light = vec3f(0.0);
   var clear = 1.0;
   var steps = 0.0;
+  var travelled = 0.0; // through gas so far
   for (var i = 0; i < 2; i++) {
     let span = vec2f(max(spans[i].x, 0.0), spans[i].y);
     if (span.y <= span.x) { continue; }
@@ -127,35 +148,36 @@ fn traceBlackHole(
         return vec4f(vec3f(0.15 + 0.5 * checker) * mix(vec3f(1.0, 0.5, 0.2), vec3f(0.3, 0.6, 1.0), step(1.5, f32(n))), 0.0);
       }
       var theta = from1;
-      // Grazing rays cross a lot of gas. Stretch their steps so they always reach the far side.
-      let nearPoint = (cos(from1) * er + sin(from1) * et) / max(radiusAt(lut, lutSampler, path, start + way * from1), 1e-6);
-      let farPoint = (cos(to1) * er + sin(to1) * et) / max(radiusAt(lut, lutSampler, path, start + way * to1), 1e-6);
-      let shortest = distance(nearPoint, farPoint) / (0.6 * maxSteps);
       var first = true;
       while (theta < to1 && steps < 1.5 * maxSteps && clear > 0.01) {
         let u = radiusAt(lut, lutSampler, path, start + way * theta);
         let r = 1.0 / max(u, 1e-6);
-        let thick = disc.z * r;
-        // Equal steps of real length, about a third of the local thickness.
+        let profile = discProfile(r, disc);
+        let thick = disc.z * r * profile;
+        // Steps follow the local thickness, then grow with depth so grazing rays reach the far side.
         let pace = b * u * u * sqrt(max(1.0 - u, 0.02));
-        let dl = max(0.45 * thick, shortest);
+        let dl = max(0.45 * thick, 0.05 * travelled);
         if (first) { theta += jitter * dl * pace; first = false; }
         let dir = cos(theta) * er + sin(theta) * et;
-        let height = dir.y / disc.z;
-        let edge = smoothstep(disc.x, disc.x * 1.25, r) * (1.0 - smoothstep(disc.y * 0.45, disc.y, r));
+        let height = dir.y / (disc.z * profile);
+        let edge = smoothstep(disc.x, disc.x * 1.25, r) * (1.0 - smoothstep(disc.y * 0.4, disc.y, r));
         let slab = exp(-height * height) * edge;
         if (slab > 0.004) {
-          let detail = gasDetail(noise, noiseSampler, dir * r, r, height, look.z);
-          let density = slab * smoothstep(0.28, 0.75, detail) * 2.2 / thick;
+          let closeness = 1.0 - smoothstep(0.3, 3.5, distance(dir * r, eye));
+          let detail = gasDetail(noise, noiseSampler, dir * r, r, height, look.z, closeness);
+          let strand = smoothstep(0.27, 0.8, detail);
+          // Gas thins out around the camera, so flying through the disc shows streams rather than fog.
+          let density = slab * (0.5 + 2.6 * strand) * mix(1.0, 0.1, closeness) / thick;
           let rate = sqrt(0.5 / (r * r * r));
           let shift = sqrt(1.0 - 1.5 / r) / (lapse * (1.0 - rate * axialImpact));
-          let heat = (0.55 + disc.w) * pow(disc.x / r, 0.6) * (0.55 + 0.9 * detail);
-          let glow = discColour(heat * mix(1.0, shift, 0.5)) * pow(shift, look.y) * look.x * 3.0;
+          let heat = (0.62 + disc.w) * pow(disc.x * 1.6 / r, 1.05) * (0.14 + 1.16 * strand);
+          let glow = discColour(heat * mix(1.0, shift, 0.6)) * pow(shift, look.y) * look.x * 2.2;
           let fade = exp(-density * dl);
           light += clear * (1.0 - fade) * glow;
           clear *= fade;
         }
         theta += dl * pace;
+        travelled += dl;
         steps += 1.0;
       }
     }
