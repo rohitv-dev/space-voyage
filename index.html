@@ -8,6 +8,7 @@
     <style>
       html, body { margin: 0; height: 100%; background: #000; color: #cfc8bf; overflow: hidden; }
       canvas { display: block; cursor: crosshair; touch-action: none; }
+      #notice { position: fixed; top: 12px; left: 0; right: 0; margin: 0; text-align: center; font: 13px/1.5 system-ui, sans-serif; text-shadow: 0 0 6px #000; opacity: 0.75; pointer-events: none; }
       #veil { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
       #veil.on { opacity: 1; pointer-events: auto; }
       #message { background: #000; position: fixed; inset: 0; display: grid; place-items: center; padding: 2rem; font: 1.1rem/1.6 system-ui, sans-serif; text-align: center; }
@@ -67,6 +68,7 @@
     <nav id="destinations" aria-label="Destinations"></nav>
     <button id="find" type="button">Destinations <kbd>M</kbd></button>
     <p id="help"><b>M</b> find a destination, <b>Shift+Enter</b> jumps there &nbsp;·&nbsp; <b>F</b> fly to what you look at, or stop (<b>Esc</b> also stops)<br>Drag to look, even on the way &nbsp;·&nbsp; W A S D to fly or take over &nbsp;·&nbsp; Space / C up and down &nbsp;·&nbsp; Q / E roll &nbsp;·&nbsp; Shift faster<br><b>G</b> quality: <span id="quality">automatic</span> &nbsp;·&nbsp; <b>P</b> performance &nbsp;·&nbsp; <b>H</b> this help<br><small>Places in the list are real, unless marked imagined. The stars and galaxies in between are imagined.</small></p>
+    <p id="notice" role="status" hidden>New stars and galaxies could not be made. Refreshing the page may help.</p>
     <div id="message">Preparing the voyage…</div>
     <script type="module" src="/src/main.ts"></script>
   </body>

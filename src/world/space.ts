@@ -5,6 +5,7 @@ import { CellStream, type Cell, type MakeCells } from './cells';
 import { cook, type Recipe } from './cells.worker';
 import { crowdNearSun, milkyWay, milkyWayAxes, surveys, universe } from './handcrafted';
 import { gapsFor } from './surveys';
+import { askable, type Thread } from './worker';
 
 /** Change this, and every imagined thing changes. */
 export const WORLD_SEED = 20261223;
@@ -15,18 +16,12 @@ export const starRecipe: Recipe = {
 };
 export const galaxyRecipe: Recipe = { kind: 'galaxies', settings: [WORLD_SEED, gapsFor(surveys, 'galaxies', { frame: universe, offset: [0, 0, 0] })] };
 
+const cellsThread = (): Thread => new Worker(new URL('./cells.worker.ts', import.meta.url), { type: 'module' });
+
 /** Makes cells in a worker, so the game never stalls. */
-export function cellWorker(recipe: Recipe): MakeCells {
-  const worker = new Worker(new URL('./cells.worker.ts', import.meta.url), { type: 'module' });
-  const waiting = new Map<number, (made: Float32Array) => void>();
-  let ticket = 0;
-  worker.onmessage = ({ data }) => { waiting.get(data.ticket)?.(data.made); waiting.delete(data.ticket); };
-  worker.onerror = (event) => { throw new Error(`Could not fill space: ${event.message}`); };
-  worker.postMessage({ recipe });
-  return (cells: readonly Cell[]) => new Promise((resolve) => {
-    waiting.set(++ticket, resolve);
-    worker.postMessage({ cells, ticket });
-  });
+export function cellWorker(recipe: Recipe, spawn = cellsThread): MakeCells {
+  const worker = askable<Float32Array>(spawn, { recipe });
+  return (cells: readonly Cell[]) => worker.ask({ cells });
 }
 
 /** The imagined stars and galaxies around the camera, wherever it goes. */
@@ -63,14 +58,18 @@ export class Space {
 
   async full(): Promise<void> { await Promise.all([this.stars.full(), this.galaxies.full()]); }
 
+  /** New stars or galaxies cannot be made. */
+  get stuck(): boolean { return this.stars.stuck || this.galaxies.stuck; }
+
   /**
    * Fills everything around a position, and shows it at once. The camera is there from the start, so that a game that
    * goes on while it waits sees no movement. False if something else moved on meanwhile, and then it did nothing more.
    */
   async settle(at: Position): Promise<boolean> {
+    this.stars.retry(); this.galaxies.retry();
     this.update(at, -1);
     const mine = this.updates;
-    await this.full();
+    try { await this.full(); } catch (error) { if (this.updates === mine) throw error; }
     if (this.updates !== mine) return false;
     this.update(at, -1);
     return true;

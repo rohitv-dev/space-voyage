@@ -25,15 +25,33 @@ export interface Options {
   readonly quality: FixedQuality;
 }
 
-export function readOptions(address: string): Options {
+/** Every name that the game reads from the address. Nothing else can be asked for below. */
+const NAMES = [
+  'shot', 'distance', 'elevation', 'round', 'yaw', 'pitch', 'fov', 'stars', 'clean', 'repeat', 'frames', 'move', 'truth', 'time',
+  'width', 'height', 'scale', 'steps', 'ground',
+] as const;
+type Name = (typeof NAMES)[number];
+
+/** Whether the address holds an option of the game's. Others, such as those that links add, do not count. */
+export function asksForAnything(address: string): boolean {
   const query = new URLSearchParams(address);
-  const number = (name: string) => (query.has(name) ? Number(query.get(name)) : undefined);
-  const pick = <T extends object>(from: T, name: string, usual: keyof T & string): T[keyof T] => {
+  return NAMES.some((name) => query.has(name));
+}
+
+function reader(address: string) {
+  const query = new URLSearchParams(address);
+  return { has: (name: Name) => query.has(name), get: (name: Name) => query.get(name) };
+}
+
+export function readOptions(address: string): Options {
+  const query = reader(address);
+  const number = (name: Name) => (query.has(name) ? Number(query.get(name)) : undefined);
+  const pick = <T extends object>(from: T, name: Name, usual: keyof T & string): T[keyof T] => {
     const key = query.get(name) ?? usual;
     if (!Object.hasOwn(from, key)) throw new Error(`Unknown ${name} "${key}". Known: ${Object.keys(from).join(', ')}`);
     return from[key as keyof T];
   };
-  const adjusted = Object.fromEntries(['distance', 'elevation', 'round', 'yaw', 'pitch', 'fov'].filter((k) => query.has(k)).map((k) => [k, number(k)]));
+  const adjusted = Object.fromEntries((['distance', 'elevation', 'round', 'yaw', 'pitch', 'fov'] as const).filter((k) => query.has(k)).map((k) => [k, number(k)]));
   const shot = pick<Record<ShotName, Shot>>(shots, 'shot', 'earth');
   return {
     opening: viewFromShot({ ...shot, ...adjusted }), beside: placeOf(shot),
@@ -45,8 +63,8 @@ export function readOptions(address: string): Options {
     truth: query.has('truth'),
     time: number('time'),
     quality: {
-      fixed: ['clean', 'repeat', 'frames', 'scale', 'steps'].some((name) => query.has(name)),
-      width: number('width'), height: number('height'), scale: number('scale'), steps: number('steps'),
+      fixed: (['clean', 'repeat', 'frames', 'scale', 'steps', 'ground'] as const).some((name) => query.has(name)),
+      width: number('width'), height: number('height'), scale: number('scale'), steps: number('steps'), ground: number('ground'),
     },
   };
 }

@@ -83,7 +83,7 @@ describe('the depth inside a known void', () => {
         expect(time).toBeLessThan(95);
       }
     }
-  }, 60000);
+  });
 
   it('knows the nearest galaxy, quickly enough to ask twice a second', async () => {
     const space = new Space((recipe) => { const source = cook(recipe); return (cells) => Promise.resolve(fillCells(source, cells)); });
@@ -101,5 +101,5 @@ describe('the depth inside a known void', () => {
     const home = nearestGalaxy(space, places, move(milkyWay.position, [1e5 * LIGHT_YEAR, 0, 0]));
     expect(home.imagined).toBe(false);
     expect(nearestText(home)).toBe('nearest galaxy 100,000 light-years');
-  }, 60000);
+  });
 });

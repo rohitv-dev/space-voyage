@@ -40,6 +40,9 @@ export const shots = {
   earth: { place: earth, distance: 4.14, elevation: 12, round: 62, yaw: -9, pitch: 3, fov: 50 },
   moon: { place: moon, distance: 4, elevation: 8, round: 60, yaw: 0, pitch: 0, fov: 50 },
   mercury: { place: planet('Mercury'), distance: 1.5, elevation: 8, round: 80, yaw: 0, pitch: 0, fov: 50 },
+  /** Low over the ground, looking ahead across it: with the disc, the views that ask the most of the card. */
+  'moon-low': { place: moon, distance: 1.12, elevation: 8, round: 75, yaw: 0, pitch: 38, fov: 50 },
+  'mercury-low': { place: planet('Mercury'), distance: 1.12, elevation: 8, round: 75, yaw: 0, pitch: 38, fov: 50 },
   mars: { place: planet('Mars'), distance: 2, elevation: 8, round: 60, yaw: 0, pitch: 0, fov: 50 },
   saturn: { place: planet('Saturn'), distance: 6, elevation: 14, round: 50, yaw: 0, pitch: 0, fov: 50 },
   sun: { place: sun, distance: 700, elevation: 10, yaw: 12, pitch: 0, fov: 50 },

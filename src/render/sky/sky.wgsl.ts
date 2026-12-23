@@ -137,8 +137,11 @@ fn placeStar(
 
   // Stars are points, given a slight width so that the lens draws them into short arcs.
   let sharp = 0.62 + 0.55 * smoothstep(0.8, 8.0, light);
-  let along = min(sqrt(sharp * sharp + pow(0.62 * tangential - 0.2, 2.0)), 16.0);
-  let across = sqrt(sharp * sharp + pow(0.42 * radial, 2.0));
+  // Squared by hand: pow() of a negative number is undefined.
+  let stretch = 0.62 * tangential - 0.2;
+  let squeeze = 0.42 * radial;
+  let along = min(sqrt(sharp * sharp + stretch * stretch), 16.0);
+  let across = sqrt(sharp * sharp + squeeze * squeeze);
 
   // Mostly warm white and peach, with a few bright blue ones.
   let heat = fract(seed * 0.7548777);

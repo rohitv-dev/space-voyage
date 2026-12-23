@@ -12,6 +12,7 @@ import { WebLayer } from './cells/WebLayer';
 import type { Layer, Moment, RunPass } from './Layer';
 import { GalaxyLayer } from './galaxy/GalaxyLayer';
 import { Finish } from './post/Finish';
+import type { Detail } from './quality';
 
 /** Everything that is drawn: a list of layers, furthest first, then the finish that turns their light into a picture. */
 export class Scene {
@@ -44,9 +45,9 @@ export class Scene {
   }
 
   /** Forgets past frames, after a jump. */
-  reset(): void { this.cut = true; this.hole.pass.reset(); this.galaxy.reset(); }
+  reset(): void { this.cut = true; this.hole.pass.reset(); this.galaxy.reset(); this.bodies.reset(); }
 
-  setDetail(share: number, steps: number): void { for (const layer of this.layers) layer.setDetail?.(share, steps); }
+  setDetail(detail: Detail): void { for (const layer of this.layers) layer.setDetail?.(detail); }
 
   /** Builds every shader now, so nothing stalls later. */
   async prepare(): Promise<void> {

@@ -1,13 +1,14 @@
 import { checkTable } from './debug/checkTable';
-import { readOptions } from './debug/options';
+import { asksForAnything, readOptions } from './debug/options';
 import { Overlay } from './debug/overlay';
-import { shots, viewFromShot } from './debug/shots';
+import { shots, viewFromShot, type Shot } from './debug/shots';
 import { startFlight } from './flight/flight';
 import { flightInput } from './flight/input';
 import { Jump } from './game/Jump';
 import { spotStore } from './game/spot';
 import { Voyage } from './game/Voyage';
-import { createRenderer, UnsupportedError } from './render/device';
+import { PlayerError } from './PlayerError';
+import { createRenderer } from './render/device';
 import type { Moment } from './render/Layer';
 import { QualitySettings } from './render/QualitySettings';
 import { Scene } from './render/Scene';
@@ -16,9 +17,10 @@ import { Destinations } from './ui/Destinations';
 import { metresTo } from './ui/groups';
 import { fadeHelp } from './ui/help';
 import { Label } from './ui/Label';
+import { Message } from './ui/Message';
 import { displacement } from './space/frames';
 import { length } from './space/vec3';
-import { earth, sagittariusA } from './world/handcrafted';
+import { earth, moon, sagittariusA } from './world/handcrafted';
 import { nearestGalaxy, whereabouts, type NearestGalaxy } from './world/whereabouts';
 import type { Place } from './world/types';
 import { loadStars } from './world/loadStars';
@@ -28,27 +30,36 @@ import { Space } from './world/space';
 declare global { interface Window { voyage?: unknown; voyageError?: string } }
 
 const element = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
-const message = element('#message');
+const message = new Message(element('#message'));
 
 const FADE = 250; // milliseconds, as in the veil's style
 const REDRAWN = 16; // frames drawn behind the veil after a jump
 const SAVE_EVERY = 2000; // milliseconds
+const SECOND_TEST = 500; // milliseconds that timing the second view may add to the start
 const STILL = { move: [0, 0, 0], turn: [0, 0, 0], boost: false } as const;
 const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
 
 async function start(): Promise<void> {
   const options = readOptions(location.search);
-  const { renderer, gpuName } = await createRenderer(element<HTMLCanvasElement>('canvas'));
+  const { renderer, gpuName } = await createRenderer(element<HTMLCanvasElement>('canvas'), () => {
+    window.voyageError = message.lost();
+    // Nothing chosen from here may move the place that is saved for the refresh.
+    element('#destinations').hidden = element('#find').hidden = true;
+  });
   const space = new Space(), voyage = new Voyage(space, options.opening, options.beside);
-  // Only a bare address comes back to where the player was, and saves it: every tool asks for something.
-  const store = location.search ? undefined : spotStore(() => sessionStorage);
+  // An address with options of the game's, as every tool has, neither comes back to where the player was nor saves it.
+  const store = asksForAnything(location.search) ? undefined : spotStore(() => sessionStorage);
   const saved = store?.load(), restored = !!saved && voyage.restore(saved);
   if (saved && !restored) store!.forget();
-  const [stars] = await Promise.all([loadStars(options.stars, 11), restored ? voyage.settle() : space.settle(voyage.flight.position)]);
+  const [stars] = await Promise.all([loadStars(options.stars, 11), restored ? voyage.settle() : space.settle(voyage.flight.position)])
+    .catch((error: unknown) => {
+      console.error(error);
+      throw new PlayerError('The stars could not be made. Refresh to try again.');
+    });
   const scene = new Scene(renderer, space, stars);
   scene.hole.pass.truth = options.truth;
   const overlay = new Overlay(renderer, element('#overlay'), gpuName);
-  for (const id of ['#help', '#label', '#destinations', '#find']) element(id).hidden = options.clean;
+  for (const id of ['#help', '#label', '#destinations', '#find']) element(id).hidden = options.clean || message.stopped;
   const label = new Label(element('#label'));
   const destinations = new Destinations(element('#destinations'), (place) => voyage.flyTo(place), (place) => void jump.to(place));
   element('#find').addEventListener('click', () => { if (!jump.busy) destinations.open(voyage.places, voyage.flight.position); });
@@ -68,16 +79,20 @@ async function start(): Promise<void> {
   const quality = new QualitySettings(renderer, scene, options.quality);
   await scene.prepare();
   if (!options.quality.fixed) {
-    // Time the hardest view, inside the black hole's disc, then start for real.
-    const pose = startFlight(viewFromShot(shots['inside-disc']), sagittariusA);
-    quality.measured(await timeFrames(renderer, (i) => render({ ...voyage.moment(i / 60, -1, true), pose })));
+    // Time the hardest views, inside the black hole's disc and low over the Moon, let the slower count, then start for real.
+    const time = (shot: Shot, beside: Place, limit?: number) => {
+      const pose = startFlight(viewFromShot(shot), beside);
+      return timeFrames(renderer, (i) => render({ ...voyage.moment(i / 60, -1, true), pose }), limit);
+    };
+    const disc = await time(shots['inside-disc'], sagittariusA);
+    quality.measured(Math.max(disc, await time(shots['moon-low'], moon, SECOND_TEST)));
     scene.reset();
     overlay.reset();
   }
   if (restored) await redraw();
   const showQuality = () => { element('#quality').textContent = quality.label; };
   showQuality();
-  message.hidden = true;
+  message.ready();
   fadeHelp(element('#help'));
 
   const readInput = flightInput(renderer.domElement);
@@ -99,7 +114,7 @@ async function start(): Promise<void> {
     report: (error) => console.warn(error),
   });
   addEventListener('keydown', (event) => {
-    if (jump.busy || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (message.stopped || jump.busy || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'KeyF') {
       const goal = voyage.trip ? undefined : voyage.lookedAt();
       if (goal) voyage.flyTo(goal); else voyage.stop();
@@ -118,6 +133,7 @@ async function start(): Promise<void> {
     resizing = window.setTimeout(() => { quality.fit(); showQuality(); }, 150);
   });
 
+  const notice = element('#notice');
   let last = 0;
   // What the label names, and inside an empty region the nearest galaxy, looked up twice a second.
   let named: Place | undefined, around: NearestGalaxy | undefined, lookedAround = 0;
@@ -131,6 +147,7 @@ async function start(): Promise<void> {
     const input = readInput(seconds);
     voyage.step(jump.busy ? STILL : input, seconds);
     render(voyage.moment(options.time ?? now / 1000, seconds));
+    notice.hidden = options.clean || !space.stuck;
     const flyingTo = voyage.trip?.goal, place = name();
     if (!place.empty) around = undefined;
     else if (!around || now - lookedAround >= 500) {
@@ -157,7 +174,7 @@ async function start(): Promise<void> {
     filling = true;
     void space.full().then(() => { filling = false; render(voyage.moment(time + at, 1 / 60, true)); });
   };
-  renderer.setAnimationLoop(frames ? script : play);
+  if (!message.stopped) void renderer.setAnimationLoop(frames ? script : play);
   if (store) {
     const save = () => store.save(voyage.spot);
     setInterval(save, SAVE_EVERY);
@@ -181,7 +198,6 @@ async function start(): Promise<void> {
 
 start().catch((error: unknown) => {
   console.error(error);
-  window.voyageError = String(error);
-  message.hidden = false;
-  message.textContent = error instanceof UnsupportedError ? error.message : 'Something went wrong while starting. Details are in the browser console.';
+  if (!message.stopped) window.voyageError = String(error);
+  message.failed(error);
 });

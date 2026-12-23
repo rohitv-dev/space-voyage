@@ -20,9 +20,9 @@ describe('quality', () => {
   });
 
   it('lowers resolution before steps', () => {
-    expect(detail(tiers.high, 1)).toEqual({ share: 0.5, steps: 48 });
-    expect(detail(tiers.high, 0.5)).toEqual({ share: 0.34, steps: 48 });
-    expect(detail(tiers.high, 0)).toEqual({ share: 0.34, steps: 32 });
+    expect(detail(tiers.high, 1)).toMatchObject({ share: 0.5, steps: 48 });
+    expect(detail(tiers.high, 0.5)).toMatchObject({ share: 0.34, steps: 48 });
+    expect(detail(tiers.high, 0)).toMatchObject({ share: 0.34, steps: 32 });
   });
 
   it('keeps full detail on a fast card, even with a rare slow frame', () => {

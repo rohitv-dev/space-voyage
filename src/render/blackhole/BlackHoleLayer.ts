@@ -6,6 +6,7 @@ import type { Stars } from '../../world/stars';
 import type { BlackHole, Place } from '../../world/types';
 import { Eye, type Camera } from '../Camera';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
+import type { Detail } from '../quality';
 import { StarField } from '../sky/StarField';
 import { from } from '../view';
 import { BlackHolePass } from './BlackHolePass';
@@ -42,7 +43,7 @@ export class BlackHoleLayer implements Layer {
     this.renderer.setRenderTarget(null);
   }
 
-  setDetail(share: number, steps: number): void { this.pass.setDetail(share, steps); }
+  setDetail({ share, steps }: Detail): void { this.pass.setDetail(share, steps); }
 
   update({ pose, seconds }: Moment): Presence {
     const position = from(this.place, pose.position), distance = length(position);

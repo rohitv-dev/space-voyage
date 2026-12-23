@@ -23,6 +23,7 @@ export interface FixedQuality {
   readonly height?: number;
   readonly scale?: number; // disc resolution, as a share of the full size
   readonly steps?: number;
+  readonly ground?: number; // detail of rocky worlds, 0..1, as the high tier has it at that level
 }
 
 /** Decides how large and how detailed to draw, from the window, the player's choice and the card's speed. */
@@ -84,7 +85,9 @@ export class QualitySettings {
   }
 
   private applyDetail(): void {
-    const { share, steps } = detail(this.tier, this.level);
-    this.scene.setDetail(this.override.scale ?? share, this.override.steps ?? steps);
+    const wanted = detail(this.tier, this.level);
+    const { scale: share = wanted.share, steps = wanted.steps, ground } = this.override;
+    const { bumps, pairs } = ground === undefined ? wanted : detail(tiers.high, ground);
+    this.scene.setDetail({ share, steps, bumps, pairs });
   }
 }

@@ -31,12 +31,13 @@ fn sampleHistory(history: texture_2d<f32>, s: sampler, uv: vec2f, size: vec2f) -
  * offset: this frame's sample shift, in small pixels. traced: size of the small image, which may fill only a corner of its texture.
  * turned: how far a very distant point at this pixel moved, from the camera turning alone.
  * trust: 1 for quick gas. Higher keeps more of the past, for things that never change by themselves.
+ * uncovered: how much of this frame to take where something that hid this spot has moved off, 0 to 1.
  * frame: frames since the last reset. truth: 1 to average everything, for reference renders of a still view.
  */
 export const accumulateLayer = wgslFn(/* wgsl */ `
 fn accumulateLayer(
   layer: texture_2d<f32>, motion: texture_2d<f32>, history: texture_2d<f32>, historySampler: sampler,
-  pixel: vec2f, offset: vec2f, frame: f32, truth: f32, turned: vec2f, traced: vec2f, trust: f32,
+  pixel: vec2f, offset: vec2f, frame: f32, truth: f32, turned: vec2f, traced: vec2f, trust: f32, uncovered: f32,
 ) -> vec4f {
   let small = vec2i(traced);
   let size = vec2f(textureDimensions(history));
@@ -89,6 +90,7 @@ fn accumulateLayer(
     fresh = 1.0 / (1.0 + min(ages.x, ages.y));
     patience *= mix(4.0, 1.0, smoothstep(0.0, 0.4, length(shift * size)));
   }
+  fresh = max(fresh, uncovered);
   let old = clamp(past, mean - spread, mean + spread);
   let blend = max(max(1.0 / (frame + 1.0), fresh), mix((0.02 + 0.10 * nearest) / patience, 0.16, speed));
   return mix(old, mix(current, soft / softWeights, max(speed, smoothstep(0.03, 0.12, fresh))), blend);

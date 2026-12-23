@@ -1,4 +1,5 @@
 import type { RenderTarget } from 'three/webgpu';
+import type { Detail } from './quality';
 import type { Found } from '../world/cells';
 import type { Place } from '../world/types';
 import type { Space } from '../world/space';
@@ -50,6 +51,6 @@ export interface Layer {
   update(moment: Moment): Presence;
   /** Adds its light to the target, on top of the layers before it. */
   draw(target: RenderTarget, pass: RunPass): void;
-  /** Changes how hard heavy effects work, as shares and steps. Safe during flight. */
-  setDetail?(share: number, steps: number): void;
+  /** Changes how hard heavy effects work. Safe during flight. */
+  setDetail?(detail: Detail): void;
 }

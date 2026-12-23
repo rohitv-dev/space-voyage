@@ -139,4 +139,16 @@ await withGame(async (open) => {
   await ready();
   await home.waitForTimeout(600);
   expect('broken saved data starts above Earth', (await place()).near === 'Earth', (await place()).near);
+  await home.close();
+
+  // A parameter that is not the game's, as links add, still saves.
+  const linked = await open('utm_source=x');
+  await linked.waitForTimeout(2600);
+  expect('an unknown parameter still saves', await linked.evaluate(() => !!sessionStorage.getItem('space-voyage-spot')));
+  await linked.close();
+
+  // Without the cell worker's file the game cannot start, and says so.
+  const blocked = await open('', { failing: true, before: (page) => page.route(/cells\.worker\.ts\?.*worker_file/, (route) => route.abort()) });
+  const said = await blocked.locator('#message').innerText();
+  expect('a failed worker is explained', said === 'The stars could not be made. Refresh to try again.', said);
 });

@@ -132,7 +132,7 @@ describe('bodies too small to resolve', () => {
 
   it('look the same on a denser screen', () => {
     const dense: Lens = { ...lens, size: [3840, 2160], density: 4 };
-    const pose = facing(earth, 1500);
+    const pose = facing(earth, 1500, normalize(displacement(earth.position, sun.position))); // its day side
     expect(only(earth, pose, dense)!.light[0]).toBeCloseTo(only(earth, pose)!.light[0], 9);
   });
 

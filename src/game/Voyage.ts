@@ -21,6 +21,8 @@ const LIMIT = 60;
  * camera is heading at, much for those passing at the side. So the player can stop at any, and the rest streak past.
  */
 const AHEAD = 2.5, ASIDE = 30;
+/** No galaxy this far away, in megaparsecs, can leave less room than this. A hair under, against rounding. */
+const leastRoom = (distance: number) => distance * Math.min(AHEAD, ASIDE) * (1 - 1e-6);
 /** Cosines of the angles from the way of flight at which a galaxy counts as aside, and as ahead. */
 const CONE = [0.985, 0.9985] as const;
 /** Seconds for the pace to follow, when it falls and when it rises. */
@@ -105,7 +107,8 @@ export class Voyage {
       const ahead = smooth(...CONE, (x * a + y * b + z * c) / distance);
       return Math.max(distance, data[start + 4]) * Math.exp(Math.log(ASIDE) + Math.log(AHEAD / ASIDE) * ahead);
     };
-    const galaxy = this.space.galaxies.find(this.space.galaxiesAt, true, score);
+    // Only a galaxy that leaves less room than the real places do matters. A hair over, so that rounding loses none.
+    const galaxy = this.space.galaxies.find(this.space.galaxiesAt, true, score, leastRoom, (around / MEGAPARSEC) * (1 + 1e-6));
     return this.slowed(galaxy ? Math.min(around, score(...galaxy.offset, galaxy.distance, galaxy.values, 0) * MEGAPARSEC) : around);
   }
 
@@ -202,7 +205,8 @@ export class Voyage {
 
   /** After a move: fills the cells around the camera, and sets the pace to suit what is there. */
   async settle(): Promise<void> {
-    if (await this.space.settle(this.flight.position)) this.room = this.measureRoom();
+    let here = true; // still where it was asked for
+    try { here = await this.space.settle(this.flight.position); } finally { if (here) this.room = this.measureRoom(); }
   }
 
   /** Where the player is, to come back to. */

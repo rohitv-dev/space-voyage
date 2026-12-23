@@ -8,7 +8,7 @@ import { depthAt, type Survey } from '../../world/surveys';
  */
 export const VOID_SKY = {
   /** Share of their light that the walls of the void keep. */
-  trace: 0.08,
+  trace: 0.25,
   /** Distances, in radii of the void, between which what lies behind the walls fades to nothing. */
   behind: [1.2, 2],
   /** Seconds that going fully dark takes at least, however fast the camera moves. */

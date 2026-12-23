@@ -53,13 +53,16 @@ export interface NearestGalaxy {
   readonly imagined: boolean;
 }
 
+/** A hair under the distance itself, against rounding. */
+const leastDistance = (distance: number) => distance * (1 - 1e-6);
+
 /** The galaxy nearest to the camera, real or drawn from the cells around it. */
 export function nearestGalaxy(space: Space, places: readonly Place[], at: Position): NearestGalaxy {
   let metres = Infinity;
   for (const place of places) {
     if (place.galaxy && place.origin !== 'imagined') metres = Math.min(metres, length(displacement(place.position, at)));
   }
-  const found = space.galaxies.find(space.galaxiesAt, false, (_x, _y, _z, distance) => distance);
+  const found = space.galaxies.find(space.galaxiesAt, false, (_x, _y, _z, distance) => distance, leastDistance);
   const drawn = found ? found.distance * MEGAPARSEC : Infinity;
   return drawn < metres ? { metres: drawn, imagined: true } : { metres, imagined: false };
 }

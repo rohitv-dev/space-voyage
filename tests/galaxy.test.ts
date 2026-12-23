@@ -73,7 +73,7 @@ describe('the picture of a large sprite', () => {
           small.colour.forEach((c, i) => expect(Math.abs(c - volume.colour[i]), `${what}: colour`).toBeLessThan(0.2));
         }
       }
-    }, 60000);
+    });
   }
 });
 

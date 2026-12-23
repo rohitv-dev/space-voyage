@@ -2,7 +2,7 @@ import {
   CustomBlending, MeshBasicNodeMaterial, OneFactor, QuadMesh, SrcAlphaFactor, Vector2, Vector3, Vector4, ZeroFactor,
   type Data3DTexture, type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
-import { dot as dotNode, Fn, globalId, If, sampler, screenCoordinate, texture, texture3D, textureLoad, textureStore, uniform, uvec2, vec2 } from 'three/tsl';
+import { Fn, globalId, If, sampler, screenCoordinate, select, texture, texture3D, textureLoad, textureStore, uniform, uvec2, vec2, vec4 } from 'three/tsl';
 import { cross, dot, type Vec3 } from '../../space/vec3';
 import { sidesOf, TO_CENTRE } from '../../world/directions';
 import { milkyWay } from '../../world/handcrafted';
@@ -15,6 +15,8 @@ import { haltonOffset, rayJitter } from '../jitter';
 import { storageTexture } from '../textures';
 import { from } from '../view';
 import type { Disc } from '../bodies/visible';
+import type { Detail } from '../quality';
+import { coneFreshnessNode } from './cone';
 import { galaxyMotion, showGalaxy, traceGalaxy } from './galaxy.wgsl';
 import { VolumeChoice } from './VolumeChoice';
 
@@ -45,9 +47,11 @@ export class GalaxyLayer implements Layer {
   private readonly offset = uniform(new Vector2());
   private readonly frame = uniform(0);
   private readonly traced = uniform(new Vector2(1, 1));
-  /** Rays nearer to xyz than the cosine w are hidden: by the first they are not traced, by the second their past is kept. */
+  /** Rays nearer to xyz than the cosine w are not traced. */
   private readonly untraced = uniform(new Vector4(0, 0, 0, 2));
-  private readonly unchanged = uniform(new Vector4(0, 0, 0, 2));
+  /** The cones whose past is kept, now and a frame ago: axis, and radius in radians (cone.ts). */
+  private readonly kept = uniform(new Vector4());
+  private readonly keptBefore = uniform(new Vector4());
   private axes?: readonly [Vec3, Vec3, Vec3];
   private readonly small = [storageTexture(), storageTexture()];
   private readonly large = [storageTexture(), storageTexture()];
@@ -79,13 +83,15 @@ export class GalaxyLayer implements Layer {
       const ray = (cameraRay({ screen, ...this.aim, scale }) as unknown as Node<'vec3'>).toVar();
       const turned = (screenOf({ ray, ...this.oldAim, scale }) as unknown as Node<'vec2'>).sub(screen).toVar();
       const old = texture(this.large[1 - target]);
-      // Hidden pixels were not traced, so their past is copied, never overwritten with black.
-      If(dotNode(ray, this.unchanged.xyz).greaterThan(this.unchanged.w), () => {
-        textureStore(this.large[target], uvec2(globalId.xy), textureLoad(this.large[1 - target], uvec2(globalId.xy)));
+      const uncovered = (coneFreshnessNode({ ray, now: this.kept, before: this.keptBefore }) as unknown as Node<'float'>).toVar();
+      // Hidden pixels were not traced, so their past is copied. After a reset it is another place's, so it is emptied.
+      If(uncovered.lessThan(0), () => {
+        const past = textureLoad(this.large[1 - target], uvec2(globalId.xy));
+        textureStore(this.large[target], uvec2(globalId.xy), select(this.frame.lessThan(0.5), vec4(0, 0, 0, 1), past));
       }).Else(() => {
         textureStore(this.large[target], uvec2(globalId.xy), accumulateLayer({
           layer: texture(direct), motion: texture(motion), history: old, historySampler: sampler(old),
-          pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: 0, turned, traced: this.traced, trust: 2.5,
+          pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: 0, turned, traced: this.traced, trust: 2.5, uncovered,
         }));
       });
     })().computeKernel([8, 8]));
@@ -112,11 +118,11 @@ export class GalaxyLayer implements Layer {
     const { x: width, y: height } = this.camera.size.value;
     for (const image of this.large) image.setSize(width, height, 1);
     for (const image of this.small) image.setSize(Math.ceil(width * most), Math.ceil(height * most), 1);
-    this.setDetail(most, this.steps.value);
+    this.setDetail({ share: most, steps: this.steps.value });
     this.count = 0;
   }
 
-  setDetail(share: number, steps: number): void {
+  setDetail({ share, steps }: Pick<Detail, 'share' | 'steps'>): void {
     const { x, y } = this.camera.size.value, room = this.small[0].image as { width: number; height: number };
     this.traced.value.set(Math.min(room.width, Math.round(x * share)), Math.min(room.height, Math.round(y * share)));
     this.steps.value = steps * 1.1; // this number is meant for the disc of the black hole
@@ -127,11 +133,12 @@ export class GalaxyLayer implements Layer {
   /** Leaves out what a solid disc hides, seen along the last update's axes. */
   hide(disc: Disc | undefined): void {
     const [x, y, z] = disc && this.axes ? this.axes.map((axis) => dot(disc.toward, axis)) : [0, 0, 0];
-    for (const [value, within] of [[this.untraced.value, TRACED_WITHIN], [this.unchanged.value, KEPT_WITHIN]] as const) {
-      // A pixel's angle is largest in the middle of the picture, so towards the edges the margin is only wider.
-      const radius = disc ? disc.radius - within * this.camera.pixelAngle.value : 0;
-      value.set(x, y, z, radius > 0 ? Math.cos(radius) : 2);
-    }
+    // A pixel's angle is largest in the middle of the picture, so towards the edges the margin is only wider.
+    const radius = (within: number) => (disc && this.axes ? Math.max(0, disc.radius - within * this.camera.pixelAngle.value) : 0);
+    const traced = radius(TRACED_WITHIN);
+    this.untraced.value.set(x, y, z, traced > 0 ? Math.cos(traced) : 2);
+    this.keptBefore.value.copy(this.kept.value);
+    this.kept.value.set(x, y, z, radius(KEPT_WITHIN));
   }
 
   update({ pose, places, visited, step }: Moment): Presence {

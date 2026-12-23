@@ -60,7 +60,7 @@ describe('where a jump arrives', () => {
   });
 });
 
-describe('jumping', { timeout: 60000 }, () => {
+describe('jumping', () => {
   it('stops the flight and all speed, and suits the pace to the new place', async () => {
     const voyage = await begin();
     voyage.flyTo(named('Jupiter'));
@@ -137,7 +137,7 @@ describe('the sequence of a jump', () => {
   });
 });
 
-describe('a load that was overtaken', { timeout: 60000 }, () => {
+describe('a load that was overtaken', () => {
   /** A space whose cells are made only when the test says so. */
   const late = () => {
     const waiting: (() => void)[] = [];
@@ -210,7 +210,7 @@ describe('a load that was overtaken', { timeout: 60000 }, () => {
   });
 });
 
-describe('the saved spot', { timeout: 60000 }, () => {
+describe('the saved spot', () => {
   const back = async (voyage: Voyage) => {
     const spot = readSpot(writeSpot(voyage.spot))!;
     const next = await begin();

@@ -6,7 +6,8 @@ import { createServer } from 'vite';
 
 /**
  * Starts the game's server and a browser, runs the tool, then closes both. The tool gets open(query, size), which
- * returns a page once the game is ready. Any error, in the tool or in the game, makes the command fail.
+ * returns a page once the game is ready. Any error, in the tool or in the game, makes the command fail. size may also
+ * say failing: true, when the game is meant not to start, and before: what to do with the page before it loads.
  */
 export async function withGame(tool) {
   // Moves to the next port when one is taken, so tools can run side by side.
@@ -14,13 +15,17 @@ export async function withGame(tool) {
   const server = await createServer({ server: { port: 5180, strictPort: false, hmr: false, watch: null }, logLevel: 'error' });
   await server.listen();
   const browser = await chromium.launch({ channel: 'chrome' });
-  const open = async (query = '', { width = 1920, height = 1080 } = {}) => {
+  const open = async (query = '', { width = 1920, height = 1080, failing = false, before } = {}) => {
     const page = await browser.newPage({ viewport: { width, height } });
     const report = (text) => { fail(`${query || 'game'}: ${text.slice(0, 1500)}`); };
-    page.on('console', (m) => { if (m.type() === 'error') report(m.text()); });
-    page.on('pageerror', (e) => report(e.message));
+    if (!failing) {
+      page.on('console', (m) => { if (m.type() === 'error') report(m.text()); });
+      page.on('pageerror', (e) => report(e.message));
+    }
+    await before?.(page);
     await page.goto(`${server.resolvedUrls.local[0]}?${query}`);
     await page.waitForFunction(() => window.voyage || window.voyageError, null, { timeout: 30000 });
+    if (failing) return page;
     const { error, gpu } = await page.evaluate(() => ({ error: window.voyageError, gpu: window.voyage?.gpuName }));
     if (error) throw new Error(error);
     if (/swiftshader|llvmpipe|basic render|software/i.test(gpu)) throw new Error(`Software renderer: ${gpu}`);

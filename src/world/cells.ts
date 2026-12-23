@@ -1,4 +1,5 @@
 import type { Vec3 } from '../space/vec3';
+import { TRIES } from './worker';
 
 /** Numbers per object: place in its cell (0..1, three numbers), brightness, then four that depend on the kind. */
 export const STRIDE = 8;
@@ -60,14 +61,23 @@ export class CellStream {
   private readonly slots: Slot[] = [];
   private readonly corner: Vec3[];
   private readonly strength: number[];
+  /** Room for find: the slots to search, and the lowest score each could hold. */
+  private readonly order: Int32Array;
+  private readonly bounds: Float64Array;
   private under = 0;
   /** Counts updates, so that a settle still waiting can tell that it was overtaken. */
   private updates = 0;
+  /** Requests that failed one after another. At TRIES no more are made, until a settle tries afresh. */
+  private failures = 0;
+  /** Set when it gave up, until cells arrive again. */
+  stuck = false;
 
   constructor(readonly sizes: readonly number[], readonly capacity: number, private readonly make: MakeCells) {
     this.count = sizes.length * PER_LEVEL;
     this.data = new Float32Array(this.count * capacity * STRIDE);
     this.cells = new Float32Array(this.count * CELL_STRIDE);
+    this.order = new Int32Array(this.count);
+    this.bounds = new Float64Array(this.count);
     for (let level = 0; level < sizes.length; level++) for (let i = 0; i < PER_LEVEL; i++) {
       this.slots.push({ level, x: NaN, y: NaN, z: NaN, state: 'empty', age: 0 });
     }
@@ -100,19 +110,26 @@ export class CellStream {
     this.request();
   }
 
-  /** Waits until every cell asked for is there. */
+  /** Waits until every cell asked for is there. Rejects once it has given up. */
   async full(): Promise<void> {
-    while (this.slots.some(({ state }) => state === 'wanted' || state === 'making')) await new Promise((next) => setTimeout(next, 2));
+    while (this.slots.some(({ state }) => state === 'wanted' || state === 'making')) {
+      if (this.failures >= TRIES) throw new Error('Cells could not be made');
+      await new Promise((next) => setTimeout(next, 2));
+    }
   }
+
+  /** Asks again after giving up. */
+  retry(): void { this.failures = 0; }
 
   /**
    * Fills everything around a position, and shows it at once. For starting up and for jumps. Once anything else has
    * updated the stream meanwhile, it does nothing more: that position is old.
    */
   async settle(at: Vec3): Promise<void> {
+    this.retry();
     this.update(at, 0, -1);
     const mine = this.updates;
-    await this.full();
+    try { await this.full(); } catch (error) { if (this.updates === mine) throw error; }
     if (this.updates === mine) this.update(at, 0, -1);
   }
 
@@ -120,6 +137,33 @@ export class CellStream {
   objectAt({ level, x, y, z }: Cell, index: number): number {
     const at = slotOf(level, x, y, z), slot = this.slots[at];
     return slot.state === 'full' && slot.x === x && slot.y === y && slot.z === z ? at * this.capacity + index : -1;
+  }
+
+  /**
+   * Lists the slots that find has to search in order, and returns how many. With atLeast, the lowest bound comes first;
+   * without, they stay in their own order.
+   */
+  private line(at: Vec3, near: boolean, atLeast?: (distance: number) => number): number {
+    const { order, bounds } = this;
+    let count = 0;
+    for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i];
+      if (slot.state !== 'full' || !this.cells[i * CELL_STRIDE + 4]) continue;
+      const size = this.sizes[slot.level];
+      if (near && Math.max(Math.abs(slot.x - Math.floor(at[0] / size)), Math.abs(slot.y - Math.floor(at[1] / size)), Math.abs(slot.z - Math.floor(at[2] / size))) > 1) continue;
+      let bound = -Infinity;
+      if (atLeast) {
+        const x = slot.x * size - at[0], y = slot.y * size - at[1], z = slot.z * size - at[2];
+        const dx = Math.max(x, -(x + size), 0), dy = Math.max(y, -(y + size), 0), dz = Math.max(z, -(z + size), 0);
+        bound = atLeast(Math.sqrt(dx * dx + dy * dy + dz * dz));
+      }
+      // Sorted in as they come: there are few, and nothing new is made.
+      let k = count++;
+      for (; k > 0 && bounds[k - 1] > bound; k--) { bounds[k] = bounds[k - 1]; order[k] = order[k - 1]; }
+      bounds[k] = bound;
+      order[k] = i;
+    }
+    return count;
   }
 
   /** Points the slots of a level at the cells now around the camera. */
@@ -136,48 +180,62 @@ export class CellStream {
   }
 
   private request(): void {
-    while (this.under < REQUESTS) {
+    while (this.under < REQUESTS && this.failures < TRIES) {
       // Large cells first: their objects are the ones seen from far away.
       const picked: number[] = [];
       for (let i = this.slots.length - 1; i >= 0 && picked.length < BATCH; i--) if (this.slots[i].state === 'wanted') picked.push(i);
       if (!picked.length) return;
       const cells = picked.map((i) => { const { level, x, y, z } = this.slots[i]; this.slots[i].state = 'making'; return { level, x, y, z }; });
       this.under++;
+      // The camera may have moved on meanwhile.
+      const still = (n: number) => {
+        const slot = this.slots[picked[n]], cell = cells[n];
+        return slot.state === 'making' && slot.x === cell.x && slot.y === cell.y && slot.z === cell.z ? slot : undefined;
+      };
       void this.make(cells).then((made) => {
+        this.failures = 0;
+        this.stuck = false;
         const each = this.capacity * STRIDE;
-        cells.forEach((cell, n) => {
-          const slot = this.slots[picked[n]];
-          // The camera may have moved on meanwhile.
-          if (slot.state !== 'making' || slot.x !== cell.x || slot.y !== cell.y || slot.z !== cell.z) return;
+        cells.forEach((_, n) => {
+          const slot = still(n);
+          if (!slot) return;
           this.data.set(made.subarray(n * each, (n + 1) * each), picked[n] * each);
           slot.state = 'full';
           this.changed.push(picked[n]);
         });
+      }, () => {
+        cells.forEach((_, n) => { const slot = still(n); if (slot) slot.state = 'wanted'; });
+        if (++this.failures >= TRIES) this.stuck = true;
       }).finally(() => { this.under--; this.request(); });
     }
   }
 
   /**
-   * The object with the lowest score, among those that show. score gets the way from the camera, its length and the
-   * object's numbers, and returns Infinity to pass one over. near: look only in the camera's own cells and those beside them.
+   * The object with the lowest score, among those that show and score under beat. score gets the way from the camera,
+   * its length and the object's numbers, and returns Infinity to pass one over. near: look only in the camera's own
+   * cells and those beside them. atLeast: the lowest score that any object this far away or further can have. With it,
+   * cells that cannot win are left unread. Of equal scores, the object in the earliest slot wins either way.
    */
-  find(at: Vec3, near: boolean, score: (x: number, y: number, z: number, distance: number, data: Float32Array, start: number) => number): Found | undefined {
-    let best = Infinity, found = -1, slotFound = -1;
-    this.slots.forEach((slot, i) => {
-      if (slot.state !== 'full' || !this.cells[i * CELL_STRIDE + 4]) return;
-      const size = this.sizes[slot.level];
-      if (near && Math.max(Math.abs(slot.x - Math.floor(at[0] / size)), Math.abs(slot.y - Math.floor(at[1] / size)), Math.abs(slot.z - Math.floor(at[2] / size))) > 1) return;
+  find(
+    at: Vec3, near: boolean, score: (x: number, y: number, z: number, distance: number, data: Float32Array, start: number) => number,
+    atLeast?: (distance: number) => number, beat = Infinity,
+  ): Found | undefined {
+    let best = beat, found = -1;
+    const cells = this.line(at, near, atLeast);
+    for (let k = 0; k < cells; k++) {
+      if (this.bounds[k] > best) break; // and so are all those after it
+      const i = this.order[k], slot = this.slots[i], size = this.sizes[slot.level];
       const cx = slot.x * size - at[0], cy = slot.y * size - at[1], cz = slot.z * size - at[2];
       for (let n = 0; n < this.capacity; n++) {
         const start = (i * this.capacity + n) * STRIDE;
         if (!this.data[start + 3]) break; // objects come first, then empty room
         const x = cx + this.data[start] * size, y = cy + this.data[start + 1] * size, z = cz + this.data[start + 2] * size;
         const value = score(x, y, z, Math.sqrt(x * x + y * y + z * z), this.data, start);
-        if (value < best) { best = value; found = start; slotFound = i; }
+        if (value < best || (value === best && start < found)) { best = value; found = start; }
       }
-    });
+    }
     if (found < 0) return undefined;
-    const { level, x, y, z } = this.slots[slotFound], size = this.sizes[level], d = this.data;
+    const { level, x, y, z } = this.slots[Math.floor(found / STRIDE / this.capacity)], size = this.sizes[level], d = this.data;
     const offset: Vec3 = [(x + d[found]) * size - at[0], (y + d[found + 1]) * size - at[1], (z + d[found + 2]) * size - at[2]];
     return {
       offset, distance: Math.hypot(...offset), values: d.slice(found, found + STRIDE),

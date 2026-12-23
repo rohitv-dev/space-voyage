@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { fail, withGame } from './browser.mjs';
 
-const [query = '', distances = '2,4,8,13,18,25', elevations = '1,6,20', shots = 'tilted,lensed-stars,skimming,inside-disc,side-on,earth,earth&distance=1.15,moon&distance=1.03,saturn&distance=2,sun&distance=4,milky-way-inside,milky-way,milky-way&distance=1,milky-way&distance=0.4,void'] = process.argv.slice(2);
+const [query = '', distances = '2,4,8,13,18,25', elevations = '1,6,20', shots = 'tilted,lensed-stars,skimming,inside-disc,side-on,earth,earth&distance=1.15,moon&distance=1.03,moon-low,moon-low&ground=0,moon-low&ground=0.5,mercury-low,mercury-low&ground=0,mercury-low&ground=0.5,saturn&distance=2,sun&distance=4,milky-way-inside,milky-way,milky-way&distance=1,milky-way&distance=0.4,void'] = process.argv.slice(2);
 const BUDGET = 12; // ms
 // Each pass is repeated within a frame: a lightly loaded card lowers its clock and gives timings that are far too high.
 const REPEAT = 4;

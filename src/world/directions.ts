@@ -22,7 +22,9 @@ const chart = (rightAscension: number, declination: number): Vec3 => {
   return [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)];
 };
 const CHART_POLE = chart(192.85948, 27.12825);
-const CHART_CENTRE = chart(266.40499, -28.93617);
+// Squared up to the pole, which the published figures miss by a hair, so that directions keep their length and angles.
+const NEARLY_CENTRE = chart(266.40499, -28.93617);
+const CHART_CENTRE = normalize(add(NEARLY_CENTRE, scale(CHART_POLE, -dot(NEARLY_CENTRE, CHART_POLE))));
 const CHART_ORBITAL = cross(CHART_POLE, CHART_CENTRE);
 
 /** A direction in the game from right ascension and declination, in degrees. */

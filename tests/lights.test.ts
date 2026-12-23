@@ -299,7 +299,7 @@ describe('each imagined star is drawn once', () => {
     expect(voyage.places).not.toContain(starA);
     await run(voyage, 90 * 60, { ...still, move: [0, 0, -1], boost: true }, () => undefined, () => !voyage.visited.length);
     expect(milkyWayFrame.children.length).toBe(frames);
-  }, 60000);
+  });
 
   it('joins the pace of free flight without a jolt', async () => {
     const space = newSpace(), [target] = await starsOf(space, 6, 1);

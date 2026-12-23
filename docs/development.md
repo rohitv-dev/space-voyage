@@ -18,13 +18,17 @@
 
 **Layers.** `Scene` draws a list of layers, furthest first, then `Finish` turns their light into a picture. Every layer has the interface in `Layer.ts`, and says each frame whether it rests, shows, or covers all the layers before it. Close to the black hole, or to a planet or star that fills the screen, that layer covers everything before it, so those are not drawn. All layers share one `Camera`, which holds only directions. Each keeps its own `Eye`: the camera's position from the layer's own origin, in its own unit.
 
-**Cells.** `CellStream` keeps cubes of cells filled around the camera, on several levels. Each level has cells twice as large, holding brighter objects. A `CellSource` decides what is in a cell, from its coordinates and the world seed alone. A worker runs it. `CellSprites` draws the result: `StarLayer` for stars, and `WebLayer` for galaxies, placed by the cosmic web of `world/web.ts`.
+**Cells.** `CellStream` keeps cubes of cells filled around the camera, on several levels. Each level has cells twice as large, holding brighter objects. A `CellSource` decides what is in a cell, from its coordinates and the world seed alone. A worker runs it. `CellSprites` draws the result: `StarLayer` for stars, and `WebLayer` for galaxies, placed by the cosmic web of `world/web.ts`. `CellStream.find` can leave cells unread that are too far away to win: give it the lowest score a distance allows. The pace of flight does this every frame.
+
+**When things fail.** `world/worker.ts` replaces a worker that fails or does not answer. `CellStream` asks again, and gives up after three failures in a row: start-up then says so, and during play a quiet notice does, until a jump tries afresh. A lost graphics card stops the game with a message (`render/deviceLoss.ts`, `ui/Message.ts`). A `PlayerError` carries words meant for the player.
 
 **From small picture to volume.** A galaxy far away is one flat sprite. As the largest visited one grows on screen, `GalaxyLayer` fades in as a volume, and `WebLayer` dims that one sprite by as much. `VolumeChoice` picks the largest galaxy in view, holds it until another is clearly larger, and fades one volume out before another in. As a sprite grows from 8 to 40 pixels it turns into a fitted picture of its volume (`galaxyVolume` in `web.wgsl.ts`); after changing how volumes look, fit that again. Planets, moons and nearby stars are perfect balls worked out per pixel, in `render/bodies`.
 
 **Craters.** `rockLight` places them in eight ranges of sizes, up to two to a cell, so that their number grows as size shrinks without a step between ranges. All that names a crater, and the ground that decides whether it is there, is taken at its own middle, never at the pixel's, or it would be cut in pieces. Noise bends its rim, and the ground between has the slope of a height towards the sun; `CRATER_ROUGH` at 0 saves those reads. `tests/craterModel.ts` copies this arithmetic, to test it and to see it without the card: change both together.
 
-**Hidden galaxy.** `GalaxyLayer` does not trace what the largest solid disc hides (`hidingDisc` in `render/bodies/visible.ts`). It stops only well inside the edge, and keeps the past of the pixels it leaves, so that uncovered ground already has a settled picture.
+**Quality near planets.** `detail` in `render/quality.ts` also says what rocky ground may cost: `bumps`, the slopes between craters, and `pairs`, how early the second crater of a cell shows. `BodiesLayer` eases to a new setting, so that nothing appears or vanishes at once. The start-up test times the black hole's disc and the low view `moon-low`, and takes the slower. `?ground=0.5` sets the ground's detail in the tools.
+
+**Hidden galaxy.** `GalaxyLayer` does not trace what the largest solid disc hides (`hidingDisc` in `render/bodies/visible.ts`). It stops only well inside the edge, and keeps the past of the pixels it leaves, so that uncovered ground already has a settled picture. What comes out of that area takes this frame in place of its old past (`render/galaxy/cone.ts`).
 
 **One light each.** A visited star or galaxy would be drawn twice: exactly, and by its sprite. `CellStream.objectAt` gives its number, and `CellSprites.hide` multiplies that sprite by 1 minus the share that the exact one has taken over. The sprite's position is worked out in 32 bits, off by about 1e-7 of its cell's size, so the hand-over must happen from well outside that error. A visited star's point has its sprite's light and tint: `starGlow` in `world/imagined.ts` and `placeCellStar` must stay the same.
 
@@ -47,7 +51,7 @@
 | `node tools/shots.mjs folder` | Saves the review shots. `sh tools/compare.sh folder` puts them beside the references |
 | `node tools/truth.mjs "shot=tilted&move=orbit"` | Compares the fast picture with a perfect one |
 
-The tools need Chrome. Sheets and comparisons also need ImageMagick, and timings need `nvidia-smi`. Pictures go to `captures/`, which Git ignores. Add options such as `?shot=tilted&distance=20` to the page address to open a view directly; `src/debug/options.ts` lists them all.
+The tools need Chrome. Sheets and comparisons also need ImageMagick, and timings need `nvidia-smi`. Pictures go to `captures/`, which Git ignores. Add options such as `?shot=tilted&distance=20` to the page address to open a view directly; `src/debug/options.ts` lists them all. A new option must be added to its list of names: only those turn off saving the player's place.
 
 **Before and after a refactor,** capture the same shots and compare them. Scripted shots repeat almost exactly: a few pixels differ, because overlapping stars are added in a varying order.
 

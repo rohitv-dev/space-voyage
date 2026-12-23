@@ -9,9 +9,12 @@ import { seededRandom } from '../../world/random';
 import { UP, type Body, type Place } from '../../world/types';
 import { cameraRay, type Camera } from '../Camera';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
+import { ease, type Detail } from '../quality';
 import { earth, gas, point, rock, star } from './bodies.wgsl';
 import { character, hidingDisc, visibleBodies, type Box, type Disc, type Shown } from './visible';
 
+/** Seconds for the detail of rocky ground to go from all to none, so that nothing appears or vanishes at once. */
+const EASING = 1.5;
 /** Seconds for a star's grains to drift through one repeat of the noise. */
 const DRIFT = 600;
 
@@ -36,6 +39,10 @@ export class BodiesLayer implements Layer {
   private readonly rings = uniform(new Vector2());
   private readonly spot = uniform(new Vector2());
   private readonly softness = uniform(1);
+  /** Bumps and pairs, as in Detail: what is drawn now, and what it is easing towards. */
+  private readonly ground = uniform(new Vector2(1, 1));
+  private readonly goal = new Vector2(1, 1);
+  private cut = true;
 
   private readonly discs: Record<Body['kind'], Mesh>;
   private readonly point: Mesh;
@@ -62,7 +69,7 @@ export class BodiesLayer implements Layer {
     };
     const disc = (look: typeof earth) => mesh(look({
       noise, s: sampler(noise), ray: cameraRay({ screen: screenCoordinate.xy.div(size), ...aim, scale }), forward: aim.forward,
-      toward, sun, colour, seed, ball, pixelAngle, rings,
+      toward, sun, colour, seed, ball, pixelAngle, rings, groundDetail: this.ground,
     }));
     this.discs = { star: disc(star), earth: disc(earth), rock: disc(rock), gas: disc(gas) };
     this.point = mesh(point({ pixel: screenCoordinate.xy, spot: this.spot, light: colour, softness: this.softness }));
@@ -80,7 +87,15 @@ export class BodiesLayer implements Layer {
   /** Limited in the same way as the stars. */
   resize(_most: number, density: number): void { this.density = Math.min(4, density * density); }
 
-  update({ pose, places, visited, seconds }: Moment): Presence {
+  setDetail({ bumps, pairs }: Detail): void { this.goal.set(bumps, pairs); }
+
+  /** Takes the wanted detail at once in the next frame, when the view is new anyway. */
+  reset(): void { this.cut = true; }
+
+  update({ pose, places, visited, seconds, step }: Moment): Presence {
+    const most = this.cut || step < 0 ? 1 : step / EASING, { value } = this.ground;
+    value.set(ease(value.x, this.goal.x, most), ease(value.y, this.goal.y, most));
+    this.cut = false;
     const { scale, size } = this.camera;
     this.drift = (seconds / DRIFT) % 1;
     const lens = { scale: [scale.value.x, scale.value.y], size: [size.value.x, size.value.y], density: this.density } as const;

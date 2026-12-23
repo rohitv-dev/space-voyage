@@ -77,7 +77,7 @@ export class BlackHolePass {
       const old = texture(history[1 - target]);
       textureStore(history[target], uvec2(globalId.xy), accumulateLayer({
         layer: texture(direct), motion: texture(motion), history: old, historySampler: sampler(old),
-        pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: this.truthFlag, turned, traced: this.traced, trust: 1,
+        pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: this.truthFlag, turned, traced: this.traced, trust: 1, uncovered: 0,
       }));
     })().computeKernel([8, 8]));
 
