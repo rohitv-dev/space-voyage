@@ -4,7 +4,6 @@ import { lensing } from './lensing.wgsl';
 
 /** Results other than the return value, read back with the small functions below. */
 const results = wgsl(/* wgsl */ `
-var<private> lensedLayer: vec4f;
 var<private> layerMotion: vec4f;
 `);
 
@@ -69,18 +68,20 @@ fn previousScreen(
 
 /**
  * Follows one camera ray through the gas. Returns the disc's direct image: light (rgb) and how much shows
- * through (a). The disc's second, lensed image and the motion of both are kept as extra results.
- * Higher images form the photon ring, which is drawn separately at full resolution.
+ * through (a). Its motion is kept as an extra result. The further, bent images are drawn in composite.wgsl.ts.
  */
 export const traceBlackHole = wgslFn(/* wgsl */ `
 fn traceBlackHole(
-  lut: texture_2d<f32>, lutSampler: sampler, noise: texture_3d<f32>, noiseSampler: sampler,
-  eye: vec3f, direction: vec3f, disc: vec4f, look: vec4f, jitter: f32, maxSteps: f32, screen: vec2f,
+  lut: texture_2d<f32>, lutSampler: sampler, noise: texture_3d<f32>, soft: texture_3d<f32>, noiseSampler: sampler,
+  eye: vec3f, direction: vec3f, disc: vec4f, look: vec4f, jitter: f32, maxSteps: f32, pixelAngle: f32, screen: vec2f,
   oldEye: vec3f, oldRight: vec3f, oldUp: vec3f, oldForward: vec3f, scale: vec2f,
 ) -> vec4f {
   let ray = aimRay(lut, lutSampler, eye, direction);
   let rc = length(eye);
   let lapse = sqrt(1.0 - 1.0 / rc);
+  let view = atan2(length(cross(ray.outward, direction)), dot(ray.outward, direction));
+  let next = view + select(1.0, -1.0, view > 1.5707963) * pixelAngle;
+  let neighbour = castRay(lut, lutSampler, 1.0 / rc, ray.outward, ray.across, cos(next), sin(next));
   let path = ray.path;
 
   // Where the path crosses the disc's inner and outer radius.
@@ -107,17 +108,18 @@ fn traceBlackHole(
   // Sideways part of the path along the orbit axis, for the Doppler shift.
   let axialImpact = -ray.impact * cross(ray.outward, ray.across).y;
 
-  var layers = array<vec4f, 2>(vec4f(0.0, 0.0, 0.0, 1.0), vec4f(0.0, 0.0, 0.0, 1.0));
-  var depths = array<vec2f, 2>(vec2f(0.0), vec2f(0.0)); // sum of theta * opacity, and of opacity
+  var light = vec3f(0.0);
+  var clear = 1.0;
+  var depth = vec2f(0.0); // sum of theta * opacity, and of opacity
   var steps = 0.0;
   var travelled = 0.0; // through gas so far
-  // Window 0 is gas around the camera itself, 1 the first crossing, 2 the second. The first two share a layer.
-  for (var window = 0; window < 3; window++) {
-    let n = max(window - 1, 0);
-    if (n == 1 && layers[0].a < 0.03) { break; }
+  // Window 0 is gas around the camera itself, 1 the first crossing of the disc.
+  for (var window = 0; window < 2; window++) {
     let crossing = ahead + f32(window - 1) * 3.14159265;
-    var light = layers[n].rgb;
-    var clear = layers[n].a;
+    // How much of the disc's radius one pixel spans here: compare where this ray and the next one cross the disc.
+    let here = clamp(rayRadius(lut, lutSampler, ray, crossing), 1.0 / disc.y, 1.0 / disc.x);
+    let beside = clamp(rayRadius(lut, lutSampler, neighbour, crossing), 1.0 / disc.y, 1.0 / disc.x);
+    let squeeze = select(0.0, abs(log(here / beside)), window > 0);
     for (var i = 0; i < 2; i++) {
       let start = max(max(crossing - half, spans[i].x), 0.0);
       var theta = start;
@@ -139,11 +141,11 @@ fn traceBlackHole(
         let height = dir.y / (disc.z * profile);
         if (exp(-height * height) * discEdge(r, disc) > 0.004) {
           let closeness = 1.0 - smoothstep(0.3, 3.5, distance(dir * r, eye));
-          let g = gasAt(noise, noiseSampler, dir * r, r, height, closeness, disc, look, axialImpact, lapse);
+          let g = gasAt(noise, soft, noiseSampler, dir * r, r, height, closeness, squeeze, disc, look, axialImpact, lapse);
           let fade = exp(-g.density * stretch / thick);
           let opacity = clear * (1.0 - fade);
           light += opacity * g.glow;
-          depths[n] += vec2f(theta, 1.0) * opacity;
+          depth += vec2f(theta, 1.0) * opacity;
           clear *= fade;
         }
         theta += dl * pace;
@@ -151,25 +153,17 @@ fn traceBlackHole(
         steps += 1.0;
       }
     }
-    layers[n] = vec4f(light, clear);
   }
 
   // Motion in screen units. A huge value marks "no history".
   let before = Camera(oldEye, oldRight, oldUp, oldForward, scale);
-  let view = atan2(length(cross(ray.outward, direction)), dot(ray.outward, direction));
   var motion = vec4f(9.0);
-  if (depths[0].y > 1e-3) {
-    let p = previousScreen(lut, lutSampler, ray, view, depths[0].x / depths[0].y, look.w, before);
-    if (p.z > 0.0) { motion = vec4f(p.xy - screen, motion.zw); }
+  if (depth.y > 1e-3) {
+    let p = previousScreen(lut, lutSampler, ray, view, depth.x / depth.y, look.w, before);
+    if (p.z > 0.0) { motion = vec4f(p.xy - screen, 0.0, 0.0); }
   }
-  if (depths[1].y > 1e-3) {
-    let p = previousScreen(lut, lutSampler, ray, view, depths[1].x / depths[1].y, look.w, before);
-    if (p.z > 0.0) { motion = vec4f(motion.xy, p.xy - screen); }
-  }
-  lensedLayer = layers[1];
   layerMotion = motion;
-  return layers[0];
+  return vec4f(light, clear);
 }`, [lensing, gas, reproject, results]);
 
-export const readLensedLayer = wgslFn('fn readLensedLayer() -> vec4f { return lensedLayer; }', [results]);
 export const readMotion = wgslFn('fn readMotion() -> vec4f { return layerMotion; }', [results]);

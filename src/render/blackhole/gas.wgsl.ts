@@ -23,8 +23,24 @@ fn discProfile(r: f32, disc: vec4f) -> f32 {
   return mix(0.55, 1.0, smoothstep(0.0, 0.45, x)) * mix(1.0, 0.3, smoothstep(0.45, 1.0, x));
 }
 
+// Noise at p. cover: how many cells of y one pixel spans, where squeezed strands need the softened copy.
+fn strands(noise: texture_3d<f32>, soft: texture_3d<f32>, s: sampler, p: vec3f, cover: f32) -> vec4f {
+  let blur = smoothstep(0.7, 7.0, cover);
+  if (blur <= 0.0) { return textureSampleLevel(noise, s, p, 0.0); }
+  // Past the reach of the softened copy, only the average is left.
+  let average = smoothstep(9.0, 40.0, cover);
+  if (average >= 1.0) { return vec4f(0.5); }
+  let smoothed = mix(textureSampleLevel(soft, s, p, 0.0), vec4f(0.5), average);
+  if (blur >= 1.0) { return smoothed; }
+  return mix(textureSampleLevel(noise, s, p, 0.0), smoothed, blur);
+}
+
+// squeeze: how much log(r) one pixel spans.
 // closeness: 0 far away, 1 beside the camera, where extra fine strands appear.
-fn gasDetail(noise: texture_3d<f32>, s: sampler, p: vec3f, r: f32, height: f32, time: f32, closeness: f32) -> f32 {
+fn gasDetail(
+  noise: texture_3d<f32>, soft: texture_3d<f32>, s: sampler,
+  p: vec3f, r: f32, height: f32, time: f32, closeness: f32, squeeze: f32,
+) -> f32 {
   let rate = sqrt(0.5 / (r * r * r));
   let turn = atan2(p.z, p.x) / 6.2831853;
   let ring = log(r);
@@ -38,8 +54,8 @@ fn gasDetail(noise: texture_3d<f32>, s: sampler, p: vec3f, r: f32, height: f32, 
     let a = turn + rate * (phase + 0.5) * cycle / 6.2831853 + 0.31 * f32(i);
     let warp = textureSampleLevel(noise, s, vec3f(a, ring * 0.9, height * 0.07 + 0.5 * f32(i)), 0.0).z - 0.5;
     let across = ring + warp * 0.22;
-    let broad = textureSampleLevel(noise, s, vec3f(a * 2.0, across * 2.6, height * 0.16), 0.0).x;
-    let fine = textureSampleLevel(noise, s, vec3f(a * 3.0, across * 9.0, height * 0.4 + 0.3), 0.0).y;
+    let broad = strands(noise, soft, s, vec3f(a * 2.0, across * 2.6, height * 0.16), squeeze * 2.6 * 64.0).x;
+    let fine = strands(noise, soft, s, vec3f(a * 3.0, across * 9.0, height * 0.4 + 0.3), squeeze * 9.0 * 64.0).y;
     var strand = 0.55 * broad + 0.45 * fine - 0.5;
     if (closeness > 0.01) {
       let tiny = textureSampleLevel(noise, s, vec3f(a * 7.0, across * 34.0, height * 1.5), 0.0).w;
@@ -59,10 +75,10 @@ fn discEdge(r: f32, disc: vec4f) -> f32 {
 
 // Light and density of the gas at one point. axialImpact and lapse give the Doppler shift.
 fn gasAt(
-  noise: texture_3d<f32>, s: sampler, p: vec3f, r: f32, height: f32, closeness: f32,
+  noise: texture_3d<f32>, soft: texture_3d<f32>, s: sampler, p: vec3f, r: f32, height: f32, closeness: f32, squeeze: f32,
   disc: vec4f, look: vec4f, axialImpact: f32, lapse: f32,
 ) -> Gas {
-  let detail = gasDetail(noise, s, p, r, height, look.z, closeness);
+  let detail = gasDetail(noise, soft, s, p, r, height, look.z, closeness, squeeze);
   let strand = smoothstep(0.27, 0.8, detail);
   let rate = sqrt(0.5 / (r * r * r));
   let shift = sqrt(1.0 - 1.5 / r) / (lapse * (1.0 - rate * axialImpact));

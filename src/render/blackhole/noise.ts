@@ -33,6 +33,10 @@ export function createNoise(seed = 1): Data3DTexture {
     for (const v of sum) { low = Math.min(low, v); high = Math.max(high, v); }
     for (let i = 0; i < sum.length; i++) data[i * 4 + channel] = (255 * (sum[i] - low)) / (high - low);
   }
+  return repeating(data);
+}
+
+function repeating(data: Uint8Array<ArrayBuffer>): Data3DTexture {
   const texture = new Data3DTexture(data, SIZE, SIZE, SIZE);
   texture.format = RGBAFormat;
   texture.type = UnsignedByteType;
@@ -40,4 +44,26 @@ export function createNoise(seed = 1): Data3DTexture {
   texture.minFilter = texture.magFilter = LinearFilter;
   texture.needsUpdate = true;
   return texture;
+}
+
+/** Reach of the softened copy, in cells to each side. */
+const SOFT = 5;
+
+/**
+ * The same noise, softened along y only. Bent or distant views squeeze many strands of gas into one pixel, and
+ * y is the direction they are squeezed in. Fading to this copy there prevents grain and shimmer.
+ */
+export function softenNoise(noise: Data3DTexture): Data3DTexture {
+  const from = noise.image.data as Uint8Array, to = new Uint8Array(from.length);
+  const row = SIZE * 4, wrap = (y: number) => (y + SIZE) % SIZE;
+  for (let z = 0; z < SIZE; z++) for (let x = 0; x < row; x++) {
+    const at = (y: number) => from[(z * SIZE + wrap(y)) * row + x];
+    let sum = 0;
+    for (let y = -SOFT; y <= SOFT; y++) sum += at(y);
+    for (let y = 0; y < SIZE; y++) {
+      to[(z * SIZE + y) * row + x] = sum / (2 * SOFT + 1);
+      sum += at(y + SOFT + 1) - at(y - SOFT);
+    }
+  }
+  return repeating(to);
 }

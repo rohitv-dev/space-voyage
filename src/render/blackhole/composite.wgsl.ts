@@ -4,10 +4,10 @@ import { lensing } from './lensing.wgsl';
 import { galaxy, skyAngle } from '../sky/sky.wgsl';
 
 /**
- * The photon ring: light bent right round the hole. Each half turn makes the image about 23 times thinner,
- * down to a small part of a pixel. So its exact edges are solved for, and only the stretch between them is
- * sampled. All such light passes just outside the critical ray; gaps below are measured from there.
- * The gas is treated as a thin sheet.
+ * The disc's further images: the lensed one, whose light passed behind the hole, and the photon ring, whose light
+ * went right round it. Each half turn makes the image about 23 times thinner, down to a small part of a pixel.
+ * So their exact edges are solved for, and only the stretch between them is sampled. Being exact at full
+ * resolution, they need no past frames. Gaps are measured from the critical ray. The gas is a thin sheet here.
  */
 const ringImage = wgsl(/* wgsl */ `
 const CRITICAL = 2.59807621;
@@ -16,7 +16,7 @@ struct RingView {
   outward: vec3f, across: vec3f, distance: f32, lapse: f32, facing: f32,
   low: f32, high: f32, pixel: f32,  // gaps this pixel covers, and the size of one pixel
 }
-struct RingImage { light: vec3f, opacity: f32, wide: f32 }  // wide: 0 when under 4 pixels across, 1 over 8
+struct RingImage { light: vec3f, opacity: f32 }
 
 fn ringRay(lut: texture_2d<f32>, s: sampler, v: RingView, gap: f32) -> Ray {
   let b = CRITICAL + gap;
@@ -45,35 +45,37 @@ fn ringEdge(lut: texture_2d<f32>, s: sampler, v: RingView, theta: f32, u: f32, w
 
 // The image formed where the ray crosses the disc plane at theta. No gap beyond widest can reach it.
 fn ringImage(
-  lut: texture_2d<f32>, s: sampler, noise: texture_3d<f32>, noiseSampler: sampler,
+  lut: texture_2d<f32>, s: sampler, noise: texture_3d<f32>, soft: texture_3d<f32>, noiseSampler: sampler,
   v: RingView, theta: f32, widest: f32, disc: vec4f, look: vec4f,
 ) -> RingImage {
-  const SAMPLES = 14;
-  var image = RingImage(vec3f(0.0), 0.0, 1.0);
+  var image = RingImage(vec3f(0.0), 0.0);
   if (v.low > widest || v.high < -3.0 * v.pixel) { return image; }
-  // Most pixels are clear of the image, or deep inside a wide one. A few probes spare them the search.
   let rim = 1.0 / disc.y;
   let hole = 1.0 / disc.x;
-  let below = ringRadius(lut, s, v, theta, v.low - 3.0 * v.pixel);
-  let above = ringRadius(lut, s, v, theta, v.high + 3.0 * v.pixel);
-  if (below < rim || above > hole) { return image; }
-  if (below < hole && ringRadius(lut, s, v, theta, v.low + 5.0 * v.pixel) > rim) { return image; }
-  if (above > rim && ringRadius(lut, s, v, theta, v.high - 5.0 * v.pixel) < hole) { return image; }
-  let inner = ringEdge(lut, s, v, theta, 1.0 / disc.x, log(widest));
-  let outer = ringEdge(lut, s, v, theta, 1.0 / disc.y, log(widest));
-  image.wide = smoothstep(4.0, 8.0, (exp(outer) - exp(inner)) / v.pixel);
-  let first = max(inner, log(max(v.low, 1e-5)));
-  let last = min(outer, log(max(v.high, 1e-5)));
-  if (last <= first || image.wide >= 1.0) { return image; }
-  for (var i = 0; i < SAMPLES; i++) {
-    let gap = exp(mix(first, last, (f32(i) + 0.5) / f32(SAMPLES)));
+  if (ringRadius(lut, s, v, theta, v.low - 3.0 * v.pixel) < rim) { return image; }
+  if (ringRadius(lut, s, v, theta, v.high + 3.0 * v.pixel) > hole) { return image; }
+  let below = ringRadius(lut, s, v, theta, v.low);
+  let above = ringRadius(lut, s, v, theta, v.high);
+  // A pixel in the middle of a wide image is lit all over. Only near an edge must the edges be found.
+  let inside = below < hole && above > rim;
+  var first = log(max(v.low, 1e-5));
+  var last = log(max(v.high, 1e-5));
+  if (!inside) {
+    first = max(first, ringEdge(lut, s, v, theta, hole, log(widest)));
+    last = min(last, ringEdge(lut, s, v, theta, rim, log(widest)));
+  }
+  let samples = select(14, 7, inside);
+  let squeeze = log(clamp(below, rim, hole) / clamp(above, rim, hole)) / 2.4;
+  if (last <= first) { return image; }
+  for (var i = 0; i < samples; i++) {
+    let gap = exp(mix(first, last, (f32(i) + 0.5) / f32(samples)));
     let ray = ringRay(lut, s, v, gap);
     let r = 1.0 / max(rayRadius(lut, s, ray, theta), 1e-6);
     if (r <= disc.x || r >= disc.y) { continue; }
     let axialImpact = -ray.impact * cross(v.outward, v.across).y;
-    let g = gasAt(noise, noiseSampler, rayDirection(ray, theta) * r, r, 0.0, 0.0, disc, look, axialImpact, v.lapse);
+    let g = gasAt(noise, soft, noiseSampler, rayDirection(ray, theta) * r, r, 0.0, 0.0, squeeze, disc, look, axialImpact, v.lapse);
     let nearness = 1.0 - abs(2.0 * (gap - v.low) / (v.high - v.low) - 1.0);
-    let share = 2.0 * nearness * gap * (last - first) / (f32(SAMPLES) * (v.high - v.low));
+    let share = 2.0 * nearness * gap * (last - first) / (f32(samples) * (v.high - v.low));
     let opacity = share * (1.0 - exp(-3.0 * g.density));
     image.light += opacity * g.glow;
     image.opacity += opacity;
@@ -91,8 +93,8 @@ fn unsquash(c: vec3f) -> vec3f { return c / max(1.0 - max(c.r, max(c.g, c.b)), 0
  */
 export const compositeBlackHole = wgslFn(/* wgsl */ `
 fn compositeBlackHole(
-  direct: vec4f, lensed: vec4f, stars: vec4f,
-  lut: texture_2d<f32>, lutSampler: sampler, noise: texture_3d<f32>, noiseSampler: sampler,
+  direct: vec4f, stars: vec4f,
+  lut: texture_2d<f32>, lutSampler: sampler, noise: texture_3d<f32>, soft: texture_3d<f32>, noiseSampler: sampler,
   eye: vec3f, direction: vec3f, disc: vec4f, look: vec4f, pixelAngle: f32, speck: vec2f,
 ) -> vec4f {
   let rc = length(eye);
@@ -113,12 +115,10 @@ fn compositeBlackHole(
   // Angles of the second and third crossings of the disc plane.
   let node = atan2(-outward.y, across.y);
   let second = node + (floor(-node / 3.14159265) + 2.0) * 3.14159265;
-  let near = ringImage(lut, lutSampler, noise, noiseSampler, v, second, 100.0 * exp(-second), disc, look);
-  let far = ringImage(lut, lutSampler, noise, noiseSampler, v, second + 3.14159265, 1.73 * exp(-second), disc, look);
+  let near = ringImage(lut, lutSampler, noise, soft, noiseSampler, v, second, disc.y, disc, look);
+  let far = ringImage(lut, lutSampler, noise, soft, noiseSampler, v, second + 3.14159265, 1.73 * exp(-second), disc, look);
 
-  // The lensed image comes from the disc passes, except where it is too thin for them.
-  let lens = mix(vec4f(near.light, 1.0 - near.opacity), vec4f(unsquash(lensed.rgb), lensed.a), near.wide);
-  let ring = far.light * (1.0 - far.wide);
+  let lens = vec4f(near.light, 1.0 - near.opacity);
 
   // The glow behind everything, along the bent ray. It fades where the whole sky repeats inside a pixel.
   var sky = stars.rgb;
@@ -128,8 +128,8 @@ fn compositeBlackHole(
     sky += edge * glowAt(noise, noiseSampler, sin(source) * across - cos(source) * outward);
   }
   // Bright stars would sparkle through the disc's thin edge, so gas hides them more than it hides the glow.
-  let gap = direct.a * lens.a * (1.0 - far.opacity * (1.0 - far.wide));
-  let shape = unsquash(direct.rgb) + direct.a * (lens.rgb + lens.a * ring);
+  let gap = direct.a * lens.a * (1.0 - far.opacity);
+  let shape = unsquash(direct.rgb) + direct.a * (lens.rgb + lens.a * far.light);
   let hidden = (sky - stars.rgb) * gap + stars.rgb * gap * gap * gap;
   // From sinView, since rounding can make 1 - facing^2 negative at the very centre.
   let spread = sinView * sinView / (pixelAngle * pixelAngle);

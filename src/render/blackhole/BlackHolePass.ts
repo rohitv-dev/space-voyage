@@ -14,8 +14,8 @@ import type { View } from '../view';
 import { accumulateLayer } from './accumulate.wgsl';
 import { compositeBlackHole } from './composite.wgsl';
 import { createLightTable } from './lightTable';
-import { createNoise } from './noise';
-import { readLensedLayer, readMotion, traceBlackHole } from './trace.wgsl';
+import { createNoise, softenNoise } from './noise';
+import { readMotion, traceBlackHole } from './trace.wgsl';
 
 /** screen is 0..1 from the top left. scale is the tangent of half the field of view, across and up. */
 const cameraRay = wgslFn(/* wgsl */ `
@@ -59,9 +59,9 @@ const OFFSETS = 32;
 /**
  * Draws one black hole and the sky behind it. Passes:
  *   sky         stars, with their light bent around the hole
- *   trace       small, shifted samples of the disc's direct and lensed images, with their motion
- *   accumulate  rebuilds both images at full resolution from past frames
- *   screen      adds the photon ring and the sky, as light that Finish turns into a picture
+ *   trace       small, shifted samples of the disc as seen directly, with its motion
+ *   accumulate  rebuilds it at full resolution from past frames
+ *   screen      adds the disc's bent images, the photon ring and the sky, as light that Finish turns into a picture
  */
 export class BlackHolePass {
   readonly table: StorageTexture;
@@ -90,8 +90,8 @@ export class BlackHolePass {
   private readonly full = uniform(new Vector2(1, 1));
   /** Size of the traced image. It can shrink at any moment, since its textures keep room for the largest. */
   private readonly traced = uniform(new Vector2(1, 1));
-  private readonly small = [storage(1, 1), storage(1, 1), storage(1, 1)];
-  private readonly large = [storage(1, 1), storage(1, 1), storage(1, 1), storage(1, 1)];
+  private readonly small = [storage(1, 1), storage(1, 1)];
+  private readonly large = [storage(1, 1), storage(1, 1)];
   private readonly traceNode;
   private readonly accumulateNodes;
   private readonly screens: QuadMesh[];
@@ -100,10 +100,10 @@ export class BlackHolePass {
 
   constructor(private readonly renderer: WebGPURenderer, stars: Stars) {
     this.table = createLightTable(renderer);
-    const [direct, lensed, motion] = this.small;
+    const [direct, motion] = this.small;
     const lut = texture(this.table), noise = texture3D(this.noise);
     const shared = {
-      lut, lutSampler: sampler(lut), noise, noiseSampler: sampler(noise), eye: this.eye, disc: this.disc, look: this.look,
+      lut, lutSampler: sampler(lut), noise, soft: texture3D(softenNoise(this.noise)), noiseSampler: sampler(noise), eye: this.eye, disc: this.disc, look: this.look,
     };
     const camera = { right: this.right, up: this.up, forward: this.forward, scale: this.scale };
 
@@ -113,29 +113,26 @@ export class BlackHolePass {
       const pixel = vec2(globalId.xy);
       const screen = pixel.add(0.5).add(this.offset).div(this.traced).toVar();
       const layer = (traceBlackHole({
-        ...shared, direction: cameraRay({ screen, ...camera }), screen, maxSteps: this.maxSteps,
+        ...shared, direction: cameraRay({ screen, ...camera }), screen, maxSteps: this.maxSteps, pixelAngle: this.pixelAngle,
         jitter: stepJitter({ pixel, frame: this.frame }),
         oldEye: this.oldEye, oldRight: this.oldRight, oldUp: this.oldUp, oldForward: this.oldForward, scale: this.scale,
       }) as unknown as Node<'vec4'>).toVar();
       textureStore(direct, uvec2(globalId.xy), layer);
-      textureStore(lensed, uvec2(globalId.xy), readLensedLayer());
       textureStore(motion, uvec2(globalId.xy), readMotion());
     })().computeKernel([8, 8]);
 
-    // Two sets of history: each frame reads one and writes the other.
-    const history = [this.large.slice(0, 2), this.large.slice(2)];
+    // Each frame reads one history and writes the other.
+    const history = this.large;
     this.accumulateNodes = [0, 1].map((target) => Fn(() => {
       const screen = vec2(globalId.xy).add(0.5).div(this.full).toVar();
       const turned = (screenOf({
         ray: cameraRay({ screen, ...camera }), right: this.oldRight, up: this.oldUp, forward: this.oldForward, scale: this.scale,
       }) as unknown as Node<'vec2'>).sub(screen).toVar();
-      [direct, lensed].forEach((layer, pick) => {
-        const old = texture(history[1 - target][pick]);
-        textureStore(history[target][pick], uvec2(globalId.xy), accumulateLayer({
-          layer: texture(layer), motion: texture(motion), history: old, historySampler: sampler(old),
-          pixel: vec2(globalId.xy), offset: this.offset, pick, frame: this.frame, truth: this.truthFlag, turned, traced: this.traced,
-        }));
-      });
+      const old = texture(history[1 - target]);
+      textureStore(history[target], uvec2(globalId.xy), accumulateLayer({
+        layer: texture(direct), motion: texture(motion), history: old, historySampler: sampler(old),
+        pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: this.truthFlag, turned, traced: this.traced,
+      }));
     })().computeKernel([8, 8]));
 
     this.screens = [0, 1].map((target) => {
@@ -143,7 +140,7 @@ export class BlackHolePass {
       const at = screenCoordinate.xy;
       const direction = cameraRay({ screen: at.div(this.full), ...camera });
       material.outputNode = compositeBlackHole({
-        direct: textureLoad(history[target][0], at.toIVec2()), lensed: textureLoad(history[target][1], at.toIVec2()),
+        direct: textureLoad(history[target], at.toIVec2()),
         stars: textureLoad(this.stars.image, at.toIVec2()), ...shared, direction, pixelAngle: this.pixelAngle, speck: this.speck,
       }) as unknown as Node<'vec4'>;
       return new QuadMesh(material);
