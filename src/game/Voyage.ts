@@ -4,8 +4,9 @@ import { planTrip, stepFlyTo, takeOver, type Trip } from '../flight/flyTo';
 import type { View } from '../render/view';
 import { displacement, removeFrame, type Frame, type Position } from '../space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
-import { dot, length } from '../space/vec3';
+import { dot, length, normalize } from '../space/vec3';
 import type { Found } from '../world/cells';
+import { smooth } from '../world/galaxyShape';
 import { galaxyPlace, starPlace } from '../world/imagined';
 import { handcrafted, milkyWay, milkyWayFrame, universe } from '../world/handcrafted';
 import { nearest, room } from '../world/nearest';
@@ -14,30 +15,53 @@ import type { Place } from '../world/types';
 
 /** Megaparsecs per second at most, so that the emptiest places stay under control. */
 const LIMIT = 60;
-/** Free flight slows for imagined galaxies too, but only when this near, in units of the distance to them. */
-const GALAXY_ROOM = 4;
+/**
+ * Imagined galaxies slow free flight too, by leaving room for it, in units of their distance: little for one that the
+ * camera is heading at, much for those passing at the side. So the player can stop at any, and the rest streak past.
+ */
+const AHEAD = 2.5, ASIDE = 30;
+/** Cosines of the angles from the way of flight at which a galaxy counts as aside, and as ahead. */
+const CONE = [0.985, 0.9985] as const;
+/** Seconds for the pace to follow, when it falls and when it rises. */
+const PACE_FALLS = 0.12, PACE_RISES = 0.8;
 
 /** The game apart from its drawing: where the camera is, where it is going, and what is there. */
 export class Voyage {
   flight: Flight;
   /** The automatic flight under way, if any. */
   trip?: Trip;
+  /** Metres of room that set the pace of free flight. */
+  private room: number;
   /** The imagined place being visited, with frames of its own. */
   private visiting?: { place: Place; frame: Frame };
   private readonly real = handcrafted.places();
 
   constructor(readonly space: Space, opening: View, beside: Place) {
     this.flight = startFlight(opening, beside);
+    this.room = this.measureRoom();
   }
 
   get places(): readonly Place[] { return this.visiting ? [...this.real, this.visiting.place] : this.real; }
   get near(): Place { return nearest(this.places, this.flight.position); }
 
   /** Metres of room around the camera, which set the pace of free flight. */
-  get room(): number {
-    const around = Math.min(room(this.near, this.flight.position), LIMIT * MEGAPARSEC);
-    const galaxy = this.space.galaxies.find(this.space.galaxiesAt, true, (_x, _y, _z, distance, data, start) => Math.max(distance, data[start + 4]));
-    return galaxy ? Math.min(around, Math.max(galaxy.distance, galaxy.values[4]) * MEGAPARSEC * GALAXY_ROOM) : around;
+  private measureRoom(): number {
+    const { position, velocity, drive, forward } = this.flight;
+    const around = Math.min(room(this.near, position), LIMIT * MEGAPARSEC);
+    const [a, b, c] = length(drive) > 0.05 ? normalize(velocity) : forward;
+    const score = (x: number, y: number, z: number, distance: number, data: Float32Array, start: number) => {
+      const ahead = smooth(...CONE, (x * a + y * b + z * c) / distance);
+      return Math.max(distance, data[start + 4]) * Math.exp(Math.log(ASIDE) + Math.log(AHEAD / ASIDE) * ahead);
+    };
+    const galaxy = this.space.galaxies.find(this.space.galaxiesAt, true, score);
+    return galaxy ? Math.min(around, score(...galaxy.offset, galaxy.distance, galaxy.values, 0) * MEGAPARSEC) : around;
+  }
+
+  /** The room, following with a short delay, so that passing galaxies cause no jerks. Real places count at once. */
+  private updateRoom(seconds: number): void {
+    const now = this.measureRoom(), change = Math.log(now / this.room);
+    const eased = this.room * Math.exp(change * (1 - Math.exp(-seconds / (change < 0 ? PACE_FALLS : PACE_RISES))));
+    this.room = Math.min(eased, room(this.near, this.flight.position));
   }
 
   /** Moves on by one frame. Any steering takes back control from an automatic flight. */
@@ -48,7 +72,10 @@ export class Voyage {
       const { flight, arrived } = stepFlyTo(this.flight, seconds, this.trip);
       this.flight = flight;
       if (arrived) this.stop();
-    } else this.flight = stepFlight(this.flight, input, seconds, this.near, this.room);
+    } else {
+      this.updateRoom(seconds);
+      this.flight = stepFlight(this.flight, input, seconds, this.near, this.room);
+    }
     this.space.update(this.flight.position, seconds);
     this.forget();
   }
@@ -59,6 +86,7 @@ export class Voyage {
   /** Ends an automatic flight, wherever it is. */
   stop(): void {
     this.trip = undefined;
+    this.room = this.measureRoom();
     this.flight = takeOver(this.flight, this.room);
   }
 

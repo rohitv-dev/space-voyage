@@ -60,19 +60,19 @@ fn matterAt(noise: texture_3d<f32>, s: sampler, p: vec3f, apart: f32, top: f32, 
   let old = mix(warm, vec3f(0.80, 0.74, 0.78), smoothstep(0.15, 0.6, r)) * disc * (0.5 + 0.4 * mid.x);
   let spread = exp(-r / (build.x * 2.6) - height * 1.5) * rim;
   let patchy = smoothstep(0.25, 0.85, 0.55 * mid.y + 0.45 * fine.x);
-  let fresh = blue * spread * (arm + 0.10) * patchy * young * 0.8;
+  let fresh = blue * spread * (arm + 0.10) * patchy * young * 1.15;
   // Clusters of new stars, bright knots along the arms.
   let knots = pow(smoothstep(0.50, 0.95, 0.62 * finer.y + 0.38 * fine.w + 0.12 * (mid.z - 0.5)), 2.0) * (arm + 0.05) * young * spread;
 
   // Close by, the glow turns into separate stars, which are drawn as such.
   let merged = apart * apart / (apart * apart + 0.004);
   var m: Matter;
-  m.light = merged * ((old + fresh + vec3f(0.60, 0.74, 1.0) * knots * 8.0) / (2.0 * build.y) + mix(warm, cream, 0.6) * bulge * 1.5 / build.z);
+  m.light = merged * ((old + fresh + vec3f(0.60, 0.74, 1.0) * knots * 15.0) / (2.0 * build.y) + mix(warm, cream, 0.6) * bulge * 1.5 / build.z);
   // Thin, torn sheets where the noise crosses its middle, over broader clouds.
   let ragged = fine.z - 0.5 + 0.75 * (finer.x - 0.5);
-  let torn = 1.0 - smoothstep(0.0, 0.15, abs(ragged));
-  let cloud = smoothstep(0.46, 0.66, 0.35 * mid.z + 0.33 * fine.z + 0.32 * finer.z);
-  m.dust = (0.03 + 3.0 * lane * cloud + 2.2 * cloud * cloud + 1.3 * torn * (0.2 + cloud)) * exp(-r / (build.x * 1.9) - height * 1.7) * smoothstep(0.01, 0.08, r) * rim / build.y;
+  let torn = 1.0 - smoothstep(0.0, 0.11, abs(ragged));
+  let cloud = smoothstep(0.48, 0.62, 0.30 * mid.z + 0.35 * fine.z + 0.35 * finer.z);
+  m.dust = (0.03 + 3.6 * lane * cloud + 2.7 * cloud * cloud + 1.3 * torn * (0.2 + cloud)) * exp(-r / (build.x * 1.9) - height * 1.7) * smoothstep(0.01, 0.08, r) * rim / build.y;
   return m;
 }`);
 
@@ -98,13 +98,13 @@ fn traceGalaxy(
   if (end <= start) { return vec4f(0.0, 0.0, 0.0, 1.0); }
 
   var light = vec3f(0.0);
-  var clear = 1.0;
+  var clear = vec3f(1.0);
   var depth = vec2f(0.0);
   var t = start;
   var steps = 0.0;
   // Steps are short near the middle plane, and grow with distance, so that a view from inside also reaches far.
   let grow = 5.0 / maxSteps;
-  while (t < end && steps < maxSteps * 1.6 && clear > 0.02) {
+  while (t < end && steps < maxSteps * 1.6 && clear.g > 0.02) {
     let y = eye.y + ray.y * t;
     let core = length(eye + ray * t);
     let thin = (0.45 * build.y + 0.4 * abs(y)) / max(abs(ray.y), 0.12);
@@ -113,20 +113,19 @@ fn traceGalaxy(
     let at = t + dt * jitter;
     let p = eye + ray * at;
     let m = matterAt(noise, s, p, at, top, plan, build);
-    let fade = exp(-m.dust * dt);
+    let fade = exp(-m.dust * dt * vec3f(0.78, 1.0, 1.28)); // dust dims blue light most, so what shows through turns brown
     // Light made inside the step is dimmed by the dust in front of it there.
-    let seen = select((1.0 - fade) / max(m.dust, 1e-6), dt, m.dust * dt < 1e-3);
+    let seen = select((1.0 - fade) / max(m.dust * vec3f(0.78, 1.0, 1.28), vec3f(1e-6)), vec3f(dt), m.dust * dt < 1e-3);
     let gain = clear * m.light * seen;
     light += gain;
-    let weight = gain.r + gain.g + gain.b + 0.02 * clear * (1.0 - fade);
+    let weight = gain.r + gain.g + gain.b + 0.02 * clear.g * (1.0 - fade.g);
     depth += vec2f(at, 1.0) * weight;
-    // Dust reddens what it dims a little.
     clear *= fade;
     t += dt;
     steps += 1.0;
   }
   if (depth.y > 1e-7) { galaxyDepth = depth.x / depth.y; }
-  return vec4f(light * brightness, clear);
+  return vec4f(light * brightness, clear.g);
 }`, [galaxyMatter, results]);
 
 /** How far the picture at this ray moved since the last frame, in screens. A huge value marks "no history". */

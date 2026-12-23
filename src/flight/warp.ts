@@ -5,9 +5,12 @@ import { LIGHT_YEAR } from '../space/units';
  * distance ahead shrinks by one. So a trip between planets and one between galaxies both take a watchable time.
  */
 
-/** Growth per second at each distance from the start, in metres: the empty gap between planets and stars passes fastest. */
+/** Growth per second at each distance from the start, in metres: the empty gaps between planets, stars and galaxies pass fastest,
+ * and the places where things move past the camera slowest. */
 const PACE: readonly (readonly [distance: number, rate: number])[] = [
-  [3e7, 0.55], [1e9, 1.15], [3e10, 2.9], [3e15, 2.9], [5 * LIGHT_YEAR, 0.46], [3000 * LIGHT_YEAR, 0.42], [1e6 * LIGHT_YEAR, 0.36], [2e8 * LIGHT_YEAR, 0.33],
+  [3e7, 0.9], [1e9, 3], [3e10, 6], [2e15, 6], // out of the solar system
+  [5 * LIGHT_YEAR, 0.7], [60 * LIGHT_YEAR, 0.4], [4000 * LIGHT_YEAR, 0.36], [2e4 * LIGHT_YEAR, 0.4], [7e5 * LIGHT_YEAR, 0.4], // stars, then the galaxy seen whole
+  [3e6 * LIGHT_YEAR, 0.7], [1.2e7 * LIGHT_YEAR, 0.6], [6e7 * LIGHT_YEAR, 0.17], [7e8 * LIGHT_YEAR, 0.24], // the gap around it, then galaxies
 ];
 
 export function leavingRate(gone: number): number {

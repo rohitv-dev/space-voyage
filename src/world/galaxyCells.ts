@@ -46,7 +46,7 @@ export function galaxyCells(seed: number, gaps: readonly Gap[]): CellSource {
           // A member that strayed into the next cell would show and fade with the wrong one.
           if (place.some((p) => p < 0 || p >= 1) || inGap(gaps, (x + place[0]) * size, (y + place[1]) * size, (z + place[2]) * size)) continue;
           const small = own > 0.85 ? 0.6 : 1;
-          const radius = 0.006 * (1 + level * 0.55) * share ** 0.4 * small;
+          const radius = 0.012 * (1 + level * 0.25) * share ** 0.4 * small;
           into.set([...place, size * size * share * small * small, radius, tilt, turn, own], kept++ * STRIDE);
         }
       }

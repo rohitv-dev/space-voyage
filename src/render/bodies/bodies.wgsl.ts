@@ -197,7 +197,9 @@ fn earthLight${INPUTS} {
 
   // More air lies in front of the surface near the edge.
   let haze = 1.0 - exp(-0.10 / (m.facing + 0.10));
-  light = light * (1.0 - haze) + airColour(lit) * 0.27 * haze + vec3f(0.0004, 0.0007, 0.0014);
+  light = light * (1.0 - haze) + airColour(lit) * 0.27 * haze;
+  // At night, starlight shows the ground just enough, and the air glows faintly by itself.
+  light += surface * vec3f(0.007, 0.011, 0.018) + vec3f(0.004, 0.011, 0.016) * haze;
   return vec4f(mix(beyond, light, m.cover), m.cover) * ball.z;
 }`, [air]);
 

@@ -34,9 +34,9 @@ fn placeCellGalaxy(
   if (presence <= 0.0 || ahead <= 0.02 * d) { return nothing; }
 
   // As a point: light compressed as for stars, all of it kept however small the galaxy looks.
-  let bright = 0.26 * clearness * pow(one.w / (d * d), 0.70);
+  let bright = 0.34 * clearness * pow(one.w / (d * d), 0.70);
   // The brightest look a few pixels wide from afar, so that the sky is more than dots. Close by, only the true size counts.
-  let halo = 13.0 * sqrt(density) * smoothstep(0.12, 1.9, bright);
+  let halo = 17.0 * sqrt(density) * smoothstep(0.10, 1.9, bright);
   let radius = length(vec2f(two.x / max(ahead, 0.3 * d) * 0.5 * screen.y / scale.y, halo));
   // So close that it would fill the view, a flat sprite cannot stand for a galaxy any more.
   presence *= 1.0 - smoothstep(0.35, 0.7, radius / screen.y);
@@ -50,10 +50,10 @@ fn placeCellGalaxy(
 
   let point = min(bright, 5.0) * density * 0.5 / (POINT * POINT);
   // With a shape: how bright its surface is. That does not change with distance, and dwarfs are dim.
-  let surface = clamp(pow(one.w / (two.x * two.x) / 3e7, 0.4), 0.25, 1.4);
+  let surface = clamp(pow(one.w / (two.x * two.x) / 1.2e7, 0.4), 0.25, 1.4);
   let width = max(POINT, 0.3 * radius);
-  // Its light spreads along the streak, so speed never brightens the picture.
-  let spread = pow(width / sqrt(width * width + 0.6 * long * long), 0.8);
+  // Its light spreads along the streak, so speed never brightens the picture. As for stars, much is given back.
+  let spread = pow(width / sqrt(width * width + 0.6 * long * long), 0.45);
   let light = mix(point, surface, galaxyShows(radius)) * presence * spread;
   if (light < 0.0015) { return nothing; }
 

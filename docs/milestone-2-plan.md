@@ -1,6 +1,6 @@
 # Milestone 2 plan: Earth to the Boötes Void
 
-Status: **approved 2026-12-23**, with references 06 to 10 in [notes.md](../references/notes.md).
+Status: **approved 2026-12-23**, with references 06 to 10 in [notes.md](../references/notes.md). Built the same day; the look still awaits approval.
 
 ## What you will get
 
@@ -50,7 +50,7 @@ The nested frames of Milestone 1 stay as they are. New in this milestone:
 - **Sizes of cells:** stars near the Sun, stars of the whole disc, nearby galaxies, and far galaxies. Each size fades into the next, so nothing pops.
 - **The web:** galaxies gather along threads and knots, following reference 10. Far fewer lie in between.
 - **Known voids stay empty:** a list of surveyed regions sits beside the generator, which asks it before placing anything. The Boötes Void is the first entry, and a test checks that no imagined galaxy lands inside. Its few dozen real galaxies wait for the catalogues, and the label says so.
-- **To settle first:** the void's size. Sources disagree, partly because they assume different rates of expansion. I will use the 1987 survey by Kirshner and others, and record the conversion.
+- **To settle first:** the void's size. Sources disagree, partly because they assume different rates of expansion. I used the 1987 survey by Kirshner and others: 221 megaparsecs away and 44 in radius, after converting to an expansion rate of 70. `world/handcrafted.ts` shows the sum.
 
 ## 4. Drawing it
 

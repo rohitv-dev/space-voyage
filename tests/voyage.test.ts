@@ -3,6 +3,7 @@ import { shots, viewFromShot } from '../src/debug/shots';
 import type { FlightInput } from '../src/flight/flight';
 import { Voyage } from '../src/game/Voyage';
 import { displacement } from '../src/space/frames';
+import { MEGAPARSEC } from '../src/space/units';
 import { length } from '../src/space/vec3';
 import { fillCells } from '../src/world/cells';
 import { cook } from '../src/world/cells.worker';
@@ -56,6 +57,21 @@ describe('a voyage', () => {
       expect(frame.children.length).toBe(known);
     }, 20000);
   }
+
+  it('speeds up in the open between galaxies, without jerks', async () => {
+    const voyage = await begin({ ...shots['milky-way'], distance: 300, yaw: 170 }, milkyWay);
+    let fastest = 0, jerk = 0, last = 0;
+    for (let i = 0; i < 7 * 60; i++) {
+      voyage.step({ ...ahead, boost: true }, step);
+      await Promise.resolve(); // lets new cells arrive
+      const speed = length(voyage.flight.velocity) / MEGAPARSEC;
+      if (i > 60) jerk = Math.max(jerk, speed / last);
+      fastest = Math.max(fastest, speed);
+      last = speed;
+    }
+    expect(fastest).toBeGreaterThan(8);
+    expect(jerk).toBeLessThan(1.1);
+  }, 20000);
 
   it('gives the controls back at once, without a jolt', async () => {
     const voyage = await begin(shots.earth, earth);

@@ -1,4 +1,5 @@
-// Flies the real game and checks every frame for pops: changes much bigger than those just before and after.
+// Flies the real game, each route twice: once only to time every frame, and once to check every frame for pops: changes
+// much bigger than those just before and after. Reading frames back causes delays of its own, so one flight cannot do both.
 // Saves contact sheets to captures/journey.
 // Usage: node tools/journey.mjs [names] [width] [height]   Names are those of the flights below, joined by commas.
 import { writeFileSync } from 'node:fs';
@@ -6,6 +7,21 @@ import { fail, folder, sheet, withGame } from './browser.mjs';
 
 const [chosen, width = 1920, height = 1080] = process.argv.slice(2).map((x, i) => (i ? Number(x) : x));
 const out = folder('journey');
+
+/** Frames to pass over while the watching itself gets going. */
+const WARM_UP = 10;
+
+/** Runs in the page: logs how long each frame takes, and nothing else. */
+function time() {
+  window.log = [];
+  let last = performance.now();
+  const tick = (now) => {
+    window.log.push({ ms: now - last, where: window.voyage.place() });
+    last = now;
+    if (!window.landed) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
 
 /** Runs in the page: logs how much each frame differs from the last, and keeps a picture now and then. */
 function watch(every) {
@@ -30,13 +46,23 @@ function watch(every) {
     last = now;
     if (now - window.pictured > window.every && window.pictures.length < 24) {
       window.pictured = now;
-      const full = new OffscreenCanvas(640, 360);
-      full.getContext('2d').drawImage(canvas, 0, 0, 640, 360);
-      window.pictures.push(full.convertToBlob().then(async (b) => btoa(Array.from(new Uint8Array(await b.arrayBuffer()), (x) => String.fromCharCode(x)).join(''))));
+      window.pictures.push(createImageBitmap(canvas, { resizeWidth: 640, resizeHeight: 360 })); // saved after landing, since saving takes time
     }
     if (!window.landed) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+}
+
+/** Runs in the page: turns the kept pictures into files. */
+async function savePictures() {
+  const saved = [];
+  for (const picture of await Promise.all(window.pictures ?? [])) {
+    const canvas = new OffscreenCanvas(640, 360);
+    canvas.getContext('2d').drawImage(picture, 0, 0);
+    const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+    saved.push(btoa(Array.from(bytes, (x) => String.fromCharCode(x)).join('')));
+  }
+  return saved;
 }
 
 const press = (page, keys, seconds) => (async () => {
@@ -45,10 +71,19 @@ const press = (page, keys, seconds) => (async () => {
   for (const key of keys) await page.keyboard.up(key);
 })();
 const landed = (page, seconds) => page.waitForFunction(() => !window.voyage.flyingThere(), null, { timeout: seconds * 1000 });
-/** Turns the camera slowly, as a player would. */
+/** Turns the camera slowly, as a player would: a real mouse reports a move at least once per frame, unlike one driven from here. */
 const drag = async (page, dx, dy, steps) => {
   await page.mouse.move(960, 540); await page.mouse.down();
-  for (let i = 1; i <= steps; i++) { await page.mouse.move(960 + (dx * i) / steps, 540 + (dy * i) / steps); await page.waitForTimeout(16); }
+  await page.evaluate(([x, y, count]) => new Promise((done) => {
+    const canvas = document.querySelector('canvas');
+    let i = 0;
+    const step = () => {
+      const ease = Math.sin((Math.PI * (i + 0.5)) / count) ** 2 * 2; // starts and stops gently
+      canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, movementX: (x / count) * ease, movementY: (y / count) * ease }));
+      ++i < count ? requestAnimationFrame(step) : done();
+    };
+    requestAnimationFrame(step);
+  }), [dx, dy, steps]);
   await page.mouse.up();
 };
 
@@ -94,14 +129,19 @@ const names = (chosen || Object.keys(flights).join(',')).split(',');
 await withGame(async (open) => {
   for (const name of names) {
     const { query, fly, least = 0, most = Infinity } = flights[name];
-    const page = await open(query, { width, height });
-    await page.waitForTimeout(1000);
-    await page.evaluate(watch, name === 'void' ? 4000 : 1000);
-    await fly(page);
-    await page.evaluate(() => { window.landed = true; });
-    const log = await page.evaluate(() => window.log);
-    const pictures = await page.evaluate(() => Promise.all(window.pictures));
-    await page.close();
+    /** Flies once, with a watcher in the page. Returns its log and pictures. */
+    const run = async (watcher, setting) => {
+      const page = await open(query, { width, height });
+      await page.waitForTimeout(1000);
+      await page.evaluate(watcher, setting);
+      await fly(page);
+      await page.evaluate(() => { window.landed = true; });
+      const result = [await page.evaluate(() => window.log), await page.evaluate(savePictures)];
+      await page.close();
+      return result;
+    };
+    const [timed] = await run(time);
+    const [log, pictures] = await run(watch, name === 'void' ? 4000 : 1000);
 
     let pops = 0;
     for (let i = 4; i < log.length - 3; i++) {
@@ -110,12 +150,12 @@ await withGame(async (open) => {
       const usual = near[3] * Math.max(1, log[i].ms / 16.7);
       if (log[i].change > 2.5 * usual + 1) { pops++; console.log(`  pop at frame ${i}, ${log[i].where.fromEarth.toExponential(1)} m from Earth: change ${log[i].change.toFixed(2)}, usual ${usual.toFixed(2)}`); }
     }
-    const seconds = log.reduce((sum, frame) => sum + frame.ms, 0) / 1000;
+    const seconds = timed.reduce((sum, frame) => sum + frame.ms, 0) / 1000;
     if (seconds < least || seconds > most) fail(`${name} took ${seconds.toFixed(1)} s`);
-    log.forEach((frame, i) => { if (i > 2 && frame.ms > 25) console.log(`  slow frame ${i} of ${log.length}: ${frame.ms.toFixed(1)} ms, ${frame.where.fromEarth.toExponential(1)} m from Earth`); });
-    const times = log.slice(3).map((frame) => frame.ms), slow = times.filter((ms) => ms > 25).length;
-    console.log(`${name}: ${seconds.toFixed(1)} s, ${log.length} frames, ${pops} pops, worst ${Math.max(...times).toFixed(1)} ms, ${slow} over 25 ms`);
-    if (log.length < 200) fail(`${name} flight was not recorded`);
+    timed.forEach((frame, i) => { if (i > WARM_UP && frame.ms > 25) console.log(`  slow frame ${i} of ${timed.length}: ${frame.ms.toFixed(1)} ms, ${frame.where.fromEarth.toExponential(1)} m from Earth`); });
+    const times = timed.slice(WARM_UP + 1).map((frame) => frame.ms), slow = times.filter((ms) => ms > 25).length;
+    console.log(`${name}: ${seconds.toFixed(1)} s, ${timed.length} frames, ${pops} pops, worst ${Math.max(...times).toFixed(1)} ms, ${slow} over 25 ms`);
+    if (log.length < 200 || timed.length < 200) fail(`${name} flight was not recorded`);
     if (pops || slow) fail(`${name} flight is not smooth`);
     const files = pictures.map((picture, i) => {
       const file = `${out}/${name}-${String(i).padStart(2, '0')}.png`;

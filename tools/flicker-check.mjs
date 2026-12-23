@@ -3,7 +3,7 @@
 import { writeFileSync } from 'node:fs';
 import { fail, folder, withGame } from './browser.mjs';
 
-const views = process.argv.length > 2 ? process.argv.slice(2) : ['shot=edge-on', 'shot=tilted', 'shot=skimming', 'shot=inside-disc'];
+const views = process.argv.length > 2 ? process.argv.slice(2) : ['shot=edge-on', 'shot=tilted', 'shot=skimming', 'shot=inside-disc', 'shot=earth', 'shot=milky-way-inside', 'shot=milky-way'];
 const out = folder('flicker');
 await withGame(async (open) => { for (const [v, view] of views.entries()) {
   const page = await open(view, { width: 1280, height: 720 });

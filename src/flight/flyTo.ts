@@ -38,7 +38,7 @@ export function planTrip(flight: Flight, goal: Place, near: Place, home?: Place)
 }
 
 /** Looks back while the galaxy behind is this many of its radii away: turn from the first to the second, and back again. */
-const LOOK_BACK = [0.25, 0.9, 5, 12] as const;
+const LOOK_BACK = [0.25, 0.9, 5, 16] as const;
 
 const smooth = (from: number, to: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
@@ -68,7 +68,8 @@ export function stepFlyTo(flight: Flight, seconds: number, trip: Trip): { flight
   const gone = start ? Math.max(length(displacement(start.position, flight.position)) - 0.6 * start.radius, 0.4 * start.radius) : Infinity;
   const limit = warpSpeed(gone, left, stop), alone = warpSpeed(Infinity, left, stop);
   const look = gaze(trip, flight, ahead);
-  const facing = look === ahead ? 0.15 + 0.85 * smooth(0.5, 0.95, dot(flight.forward, ahead)) : 1; // look first, then go
+  const setOff = !!trip.behind && length(displacement(trip.behind.position, flight.position)) > trip.behind.radius;
+  const facing = look === ahead && !setOff ? 0.15 + 0.85 * smooth(0.5, 0.95, dot(flight.forward, ahead)) : 1; // look first, then go, but never brake on turning back from the galaxy behind
   const along = dot(flight.velocity, ahead);
   const share = Math.min(1, Math.max(0, along / limit || 0));
   const speed = limit * (facing < share ? facing : share + (facing - share) * (1 - Math.exp(-seconds / EASE)));

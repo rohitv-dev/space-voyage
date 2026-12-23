@@ -18,7 +18,9 @@
 
 **Layers.** `Scene` draws a list of layers, furthest first, then `Finish` turns their light into a picture. Every layer has the interface in `Layer.ts`, and says each frame whether it rests, shows, or covers all the layers before it. Close to the black hole its layer covers everything, so nothing else is drawn. All layers share one `Camera`, which holds only directions. Each keeps its own `Eye`: the camera's position from the layer's own origin, in its own unit.
 
-**Cells.** `CellStream` keeps cubes of cells filled around the camera, on several levels. Each level has cells twice as large, holding brighter objects. A `CellSource` decides what is in a cell, from its coordinates and the world seed alone. A worker runs it. `CellSprites` draws the result.
+**Cells.** `CellStream` keeps cubes of cells filled around the camera, on several levels. Each level has cells twice as large, holding brighter objects. A `CellSource` decides what is in a cell, from its coordinates and the world seed alone. A worker runs it. `CellSprites` draws the result: `StarLayer` for stars, and `WebLayer` for galaxies, placed by the cosmic web of `world/web.ts`.
+
+**From small picture to volume.** A galaxy far away is one flat sprite. As the nearest one grows on screen, `GalaxyLayer` fades in as a volume, and `WebLayer` hides that sprite. Planets, moons and nearby stars are perfect balls worked out per pixel, in `render/bodies`.
 
 **Surveyed regions.** Sources ask `surveys.ts` before placing anything. Add a region there to keep it free of imagined objects.
 
@@ -29,7 +31,7 @@
 | Command | What it does |
 | --- | --- |
 | `npm run check` | Types, tests and build |
-| `npm run check:gpu` | Table accuracy, controls, quality scaling, flicker, and all the flights of `journey.mjs`. Takes about 5 minutes |
+| `npm run check:gpu` | Table accuracy, controls, quality scaling, flicker, and all the flights of `journey.mjs`. Takes about 8 minutes |
 | `node tools/sweep.mjs` | Times the slowest views. Fails above 12 ms at 1080p |
 | `node tools/journey.mjs names` | Flies chosen routes, such as `void` or `earth,disc`, and looks for pops and slow frames |
 | `node tools/shots.mjs folder` | Saves the review shots. `sh tools/compare.sh folder` puts them beside the references |
@@ -43,6 +45,7 @@ The tools need Chrome. Sheets and comparisons also need ImageMagick, and timings
 
 ## Things that are easy to get wrong
 
+- **Reading frames back** delays some of them. Never time and inspect frames in the same run.
 - **Timings:** another program on the graphics card spoils them. So does a lightly loaded card, which lowers its clock, so trust `sweep.mjs` and not the overlay.
 - **Invalid pixels:** the glow spreads one invalid pixel into a large black box. Never take the square root of something that rounding can make negative.
 - **WGSL:** `from` and `where` are reserved words.
