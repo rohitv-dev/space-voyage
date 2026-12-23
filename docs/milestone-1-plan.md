@@ -201,3 +201,4 @@ I will put each shot beside its reference, list the three weakest things, fix th
 - **Fixed:** a ragged inner rim up close, caused by the search for past gas overshooting after it had converged. The hottest gas no longer turns pink.
 - **Speed at 1080p, slowest of 12 views:** 9.5 ms of the 12 ms budget (stars 0.4, disc 4.3, past frames 1.1, ring and sky 2.9, finish 0.8).
 - **Not tested:** real weak graphics cards. The low tier has only run on the GTX 1660 Super.
+- **Softer amber, after the user found it too bright beside the sky:** lower brightness and saturation, a deeper red rim, and exposure no longer brightens distant views. Awaiting approval.

@@ -55,7 +55,7 @@ fn meter(source: texture_2d<f32>, before: vec4f, seconds: f32) -> vec4f {
   let mean = sum / f32(size.x * size.y);
   let bright = squares / max(sum, 1e-5);
   // 0.22 is the disc seen from a distance, whose look was approved at exposure 1.
-  let goal = clamp(pow(0.22 / max(bright, 1e-4), 0.46), 0.3, 1.35);
+  let goal = clamp(pow(0.22 / max(bright, 1e-4), 0.46), 0.3, 1.0);
   let settled = seconds < 0.0 || before.x <= 0.0;
   // Eyes close quickly and open slowly.
   let pace = select(1.6, 0.5, goal < before.x);

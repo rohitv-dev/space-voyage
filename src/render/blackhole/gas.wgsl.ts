@@ -9,7 +9,7 @@ export const gas = wgsl(/* wgsl */ `
 // Deep red, orange, then peach as heat rises.
 fn discColour(heat: f32) -> vec3f {
   let h = max(heat, 0.0);
-  let c = vec3f(1.0, 0.185, 0.045) * pow(vec3f(h), vec3f(1.8, 2.7, 4.6));
+  let c = vec3f(0.92, 0.205, 0.065) * pow(vec3f(h), vec3f(1.8, 2.7, 4.6));
   // Blue never overtakes green, so the hottest gas turns cream rather than pink.
   let over = c.b / max(0.62 * c.g, 1e-6);
   return vec3f(c.rg, c.b / sqrt(sqrt(1.0 + over * over * over * over)));
@@ -66,7 +66,7 @@ fn gasAt(
   let strand = smoothstep(0.27, 0.8, detail);
   let rate = sqrt(0.5 / (r * r * r));
   let shift = sqrt(1.0 - 1.5 / r) / (lapse * (1.0 - rate * axialImpact));
-  let heat = (0.62 + disc.w) * pow(disc.x * 1.6 / r, 1.05) * (0.14 + 1.16 * strand);
+  let heat = (0.62 + disc.w) * pow(disc.x * 1.6 / r, 1.3) * (0.14 + 1.16 * strand);
   let glow = discColour(heat * mix(1.0, shift, 0.6)) * pow(shift, look.y) * look.x * 2.2;
   // Gas thins out around the camera, so flying through the disc shows streams rather than fog.
   return Gas(glow, exp(-height * height) * discEdge(r, disc) * (0.5 + 2.6 * strand) * mix(1.0, 0.1, closeness));
