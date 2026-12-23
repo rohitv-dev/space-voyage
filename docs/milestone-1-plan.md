@@ -1,0 +1,153 @@
+# Milestone 1 plan: Sagittarius A*
+
+Status: **approved 2026-12-23**.
+
+## What you will get
+
+One unbroken flight. You start about 1 light-year out, where Sgr A* is smaller than a pixel, and end skimming its glowing disc. You can steer freely or press a key to be flown there. The look follows the approved set in `references/`.
+
+**Included:** the black hole, its disc, a placeholder star field, basic flight, HDR and bloom, the debug overlay, and automatic quality scaling.
+
+**Not included:** planets, galaxies, the full warp effect (Milestone 2), sound, menus, real star catalogues, spinning black holes, jets.
+
+## 1. Keeping huge distances precise
+
+Graphics cards work with about 7 significant digits. That is not enough to place a camera near a disc that is 27,000 light-years from Earth, so distant things would shake. Three rules prevent it.
+
+**Nested frames.** A position is a frame plus a 64-bit offset inside it. Each frame has its own origin and unit.
+
+| Frame | Unit | Typical reach | Smallest step at that reach |
+| --- | --- | --- | --- |
+| Universe | megaparsec | 10^27 m | about 1 AU |
+| Galaxy | light-year | 10^21 m | about 200 km |
+| System | AU | 10^17 m | about 20 m |
+| Local | kilometre | 10^12 m | under 1 mm |
+
+**Floating origin.** Each frame, the CPU subtracts the camera's position from everything in 64-bit. Only the small difference goes to the graphics card, so the camera always sits at zero and nearby things are always exact.
+
+**Quiet handovers.** The camera moves into a smaller frame while the target is still far away, so any rounding is much smaller than a pixel. Entry and exit distances differ, so it cannot flicker between two frames. The camera's speed and heading carry across.
+
+The black hole shader works in units of the hole's own radius, so its numbers stay between roughly 1 and a few hundred for any mass.
+
+## 2. Bending the light
+
+Marching every light ray in small steps is too slow for a GTX 1660 Super. A non-rotating hole is perfectly round, so each ray stays in a flat plane. All possible rays therefore fit in two small lookup tables. This is a published method (Eric Bruneton, 2020, "Real-time High-Quality Rendering of Non-Rotating Black Holes").
+
+1. At startup, a compute shader fills the tables: where a ray ends up, and how far from the hole it is along the way.
+2. Each pixel looks up where its ray crosses the disc. This gives the arch, the underside image and the photon ring with no special cases.
+3. Pixels only march in small steps **inside** the disc, where the gas is.
+
+The light-bending code sits behind one small interface, so a spinning version can replace it later.
+
+### The disc
+
+- **Shape:** soft and volumetric, thin near the hole and thicker outwards. The NASA images show a flat disc, so its close-up thickness is our own design and needs your eye.
+- **Gas detail:** layered noise that moves with the orbiting gas. Inner gas orbits faster, which would wind the pattern up for ever, so overlapping copies fade in and out at different times.
+- **Settings per hole:** mass, disc size, thickness, tilt, temperature and brightness.
+
+### Two places where I bend the physics
+
+- **Time:** at the real speed, the disc's inner edge takes about 33 minutes to go round, so it would look frozen. I suggest running the gas about 80 times faster, or roughly 25 seconds per orbit.
+- **Doppler contrast:** seen edge-on, true physics makes the approaching side up to about 80 times brighter, so the other side would vanish. I suggest softening it to look like reference 1. The true value stays in the code as a setting.
+
+## 3. Reusing past frames around the black hole
+
+The disc is drawn at half width and half height, a quarter of the pixels, with a slightly different sample position each frame. Past frames fill in the detail.
+
+Normal methods, including Three.js's own, fail here. They assume that light travels straight and that each pixel shows one solid surface. Here light curves, the gas is moving, and one patch of disc can appear in several places.
+
+For each pixel:
+
+1. **Remember the gas, not the pixel.** Store which point of the disc it mostly shows, and which image that is (direct, underside or ring).
+2. **Wind it back.** Rotate that point back along its orbit by one frame.
+3. **Find where it was on screen.** Bend its light through the *previous* camera. Because rays stay flat, this is a search along one line and takes a few table lookups.
+4. **Check it.** Reject the old colour if it came from a different image, a different depth or off screen. Limit it to the range of colours nearby, to stop ghost trails.
+5. **Blend** old and new. Trust the old frame less when the camera moves quickly.
+
+Two histories are kept: one for the direct image and one for the lensed images. One history would smear them where they overlap.
+
+The background sky and the photon ring are drawn at full resolution every frame. They are cheap with the tables, and too fine to rebuild from a smaller image.
+
+**Fallback:** if a past frame is rejected, that pixel uses blurred neighbours for a few frames. If ghosting still shows, I will shorten the history and spend more steps instead.
+
+## 4. The rest of the picture
+
+- **Speck to disc:** when far away, the hole is drawn as a point with the same total light as the full version. The two cross-fade at a few pixels wide, so nothing pops.
+- **Stars:** seeded 3D stars, generated in a worker and culled by compute. Density and colour follow reference 5, but darker. They are labelled as imagined, and the hole bends their light.
+- **Finish:** HDR, adaptive exposure, bloom, filmic tone mapping, then temporal anti-aliasing for the stars. Fine dithering prevents banding.
+- **Flight:** speed grows with distance from the nearest object and eases down on approach. A soft limit stops the camera at about 1.6 times the horizon radius. There is no crash or failure.
+
+## 5. Performance
+
+Target: 60 fps at 1080p on your GTX 1660 Super. That allows 16.6 ms per frame. I am aiming for 12 ms, to leave room for spikes.
+
+| Pass | Budget |
+| --- | --- |
+| Disc (half width and height) | 6.5 ms |
+| Rebuilding from past frames | 1.5 ms |
+| Sky, stars and photon ring | 1.8 ms |
+| Exposure, bloom, tone mapping, anti-aliasing | 2.2 ms |
+| **Total** | **12.0 ms** |
+
+These are targets, not measurements. Stage 3 tests the riskiest one early.
+
+- **Automatic scaling:** if frames run long, the disc's resolution drops first, then its step count. Quality tiers set the limits.
+- **No hitches:** all shaders compile behind the title screen, before the flight starts.
+- **Overlay:** GPU time per pass, frame-time graph, memory use, current frame and distance. Chrome rounds GPU timings to about 0.1 ms by default, so I will average many frames.
+- **Real GPU only:** captures and timings run in your installed Chrome. The script stops if it finds a software renderer.
+
+## 6. Tools and structure
+
+Exact pinned versions: `three` 0.188.0, `@types/three` 0.188.0, `typescript` 7.1.2, `vite` 8.4.5, `vitest` 5.1.2, `@playwright/test` 1.66.1, `@webgpu/types` 0.1.74.
+
+```
+src/
+  physics/    light bending, orbits, Doppler (no Three.js imports)
+  space/      frames, positions, floating origin
+  world/      one provider interface; Sgr A* is the first handcrafted place
+  flight/     steering, autopilot, speed control
+  render/     black hole, history, stars, post effects, quality scaling
+  debug/      overlay, fixed camera shots
+tests/        physics and space
+tools/        capture and compare script
+```
+
+**WebGPU only:** Three.js switches to WebGL by itself when WebGPU is missing. I will create the WebGPU device first and hand it over, and show a clear message if that fails.
+
+**References stay out of the game:** the build check fails if anything from `references/` reaches the output.
+
+### Physics tests, against known answers
+
+- Shadow radius seen from far away: 2.598 horizon radii.
+- Slight bending of distant rays: matches Einstein's formula, 2 x horizon radius / distance.
+- Gas at the inner edge moves at half the speed of light, and seen face-on has a frequency shift of 0.707.
+- The lookup tables agree with slow, exact ray tracing, including close to the photon ring.
+- Positions survive a round trip through every frame, and handovers move the view by less than 0.1 pixel.
+
+## 7. Stages
+
+Each stage ends with passing tests and at least one commit.
+
+1. **Foundation.** Project setup, WebGPU check, overlay, nested frames and tests.
+2. **Light bending.** Physics, tables and tests. Shows a plain test disc with the correct shape.
+3. **Speed check.** A rough volumetric disc, timed on your GPU. **If it misses the budget, I will come back to you with options before going on.**
+4. **The disc.** Gas detail, colour and Doppler brightening.
+5. **Past frames.** Reuse, rejection and ghosting tests with a moving camera.
+6. **Surroundings.** Stars, sky, and the change from speck to disc.
+7. **Finish.** Exposure, bloom, tone mapping, flight and quality scaling.
+8. **Review.** The loop below, then your approval.
+
+### Review loop
+
+Seven fixed shots: speck, first shape, tilted (reference 2), edge-on (reference 1), lensed stars (reference 3), skimming (reference 4), and inside the disc. I will also record the whole flight and check it for flicker, popping and slow frames.
+
+I will put each shot beside its reference, list the three weakest things, fix them, and only then show you.
+
+## 8. Main risks
+
+| Risk | Response |
+| --- | --- |
+| The disc is too slow up close, where it fills the screen | Tested in stage 3. Fewer steps, lower disc resolution, or thinner gas |
+| Ghost trails in fast-moving gas | Separate histories and strict rejection. Shorter history if needed |
+| The photon ring shimmers | Full resolution, with its brightness averaged across each pixel |
+| Being inside the disc looks like fog | No reference exists, so I will show you this shot early, in stage 4 |

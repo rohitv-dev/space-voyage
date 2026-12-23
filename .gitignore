@@ -1,0 +1,13 @@
+node_modules/
+dist/
+captures/
+*.log
+CLAUDE.md
+.env*
+.claude/
+Thumbs.db
+desktop.ini
+test-results/
+playwright-report/
+references/*.png
+references/*.jpg
