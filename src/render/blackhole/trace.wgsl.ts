@@ -29,6 +29,17 @@ fn angleAt(lut: texture_2d<f32>, s: sampler, path: LightPath, u: f32) -> f32 {
   return textureSampleLevel(lut, s, vec2f(path.column, tableRow(t)), 0.0).x;
 }
 
+// Angle at the camera itself. Seen side-on, the camera is at the path's closest approach, where the
+// general lookup magnifies tiny table errors into a visible tear. The view angle gives it exactly.
+// See distanceFromApsis in physics/schwarzschild.ts.
+fn angleAtCamera(lut: texture_2d<f32>, s: sampler, path: LightPath, u: f32, cosView: f32, sinView: f32) -> f32 {
+  if (!path.scatter) { return angleAt(lut, s, path, u); }
+  let cotView = cosView / sinView;
+  let q = max(path.apsis * (1.0 - path.apsis) + (1.0 - path.apsis) * u - u * u, 1e-4);
+  let t = 1.0 - sqrt(u * u * (1.0 - u) * cotView * cotView / (q * path.apsis));
+  return textureSampleLevel(lut, s, vec2f(path.column, tableRow(t)), 0.0).x;
+}
+
 fn radiusAt(lut: texture_2d<f32>, s: sampler, path: LightPath, angle: f32) -> f32 {
   let a = select(angle, 2.0 * path.end - angle, path.scatter && angle > path.end);
   return textureSampleLevel(lut, s, vec2f(path.column, tableRow(a / path.end)), 0.0).z;
@@ -98,7 +109,7 @@ fn traceBlackHole(
   let path = lightPath(lut, lutSampler, b);
 
   // Angle along the path is start + way * theta, where theta is measured from the camera.
-  let here = angleAt(lut, lutSampler, path, 1.0 / rc);
+  let here = angleAtCamera(lut, lutSampler, path, 1.0 / rc, dot(er, ray), sinView);
   var start = here; var way = 1.0;
   if (path.scatter && !inbound) { start = 2.0 * path.end - here; }
   if (!path.scatter && !inbound) { way = -1.0; }

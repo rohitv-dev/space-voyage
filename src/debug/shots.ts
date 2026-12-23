@@ -15,7 +15,9 @@ export const shots = {
   'edge-on': { distance: 34, elevation: 7, yaw: 0, pitch: 0, fov: 36 },
   tilted: { distance: 34, elevation: 32, yaw: 0, pitch: 0, fov: 36 },
   'lensed-stars': { distance: 18, elevation: 9, yaw: 0, pitch: 4, fov: 50 },
-  skimming: { distance: 2.8, elevation: 28, yaw: 0, pitch: 33, fov: 68 },
+  skimming: { distance: 2.2, elevation: 50, yaw: 0, pitch: 68, fov: 68 },
+  /** At right angles to the hole, where a tear once appeared. */
+  'side-on': { distance: 5, elevation: 35, yaw: 0, pitch: -90, fov: 50 },
   'inside-disc': { distance: 7, elevation: 2.3, yaw: 32, pitch: 0, fov: 68 },
 } satisfies Record<string, Shot>;
 

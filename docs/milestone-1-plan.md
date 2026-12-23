@@ -170,4 +170,6 @@ I will put each shot beside its reference, list the three weakest things, fix th
 
 - Gas is thinned around the camera, so flying through the disc shows streams instead of fog. This is artistic, not physical.
 - Fixed captures use full resolution. Fine dither and a dotted photon ring remain until stage 5.
-- The skimming shot arches up where reference 4 dips. NASA's camera is moving close to light speed, and ours hovers.
+- The skimming shot now dips in the middle like reference 4. An earlier version arched up only because the camera was badly placed.
+- Fixed a jagged tear at right angles to the hole, found by the user. The `side-on` shot and a test guard against it.
+- Close to the hole, the approaching side burns out to white. Adaptive exposure in stage 7 must control it.

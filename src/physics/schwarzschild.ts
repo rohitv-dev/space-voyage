@@ -44,6 +44,15 @@ export function closestApproach(epsilon: number): number {
   return 2 / 3 - ((2 / 3) * Math.sin(beta / 2) ** 2 + Math.sin(beta) / Math.sqrt(3));
 }
 
+/**
+ * sqrt(1 - u / apsis) for someone at u looking at angle delta from "straight out", on an escaping path.
+ * Computed from the view angle, it stays exact when looking side-on, where u and apsis nearly cancel.
+ */
+export function distanceFromApsis(u: number, delta: number, apsis: number): number {
+  const q = apsis * (1 - apsis) + (1 - apsis) * u - u * u;
+  return Math.sqrt((u * u * (1 - u)) / (Math.tan(delta) ** 2 * q * apsis));
+}
+
 function integrate(f: (t: number) => number, from: number, to: number, steps: number): number {
   const h = (to - from) / steps;
   let sum = f(from) + f(to);

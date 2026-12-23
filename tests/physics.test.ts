@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { frequencyShift, horizonRadiusMetres, lightCrossingSeconds, orbitalRate, orbitalSpeed } from '../src/physics/orbits';
 import {
-  angleFromInfinity, closestApproach, CRITICAL_IMPACT, deflection, finalAngle, impactFromView, pathFromImpact,
+  angleFromInfinity, closestApproach, CRITICAL_IMPACT, deflection, distanceFromApsis, finalAngle, impactFromView, pathFromImpact,
 } from '../src/physics/schwarzschild';
 import { buildTable, lookupAngle, lookupEnd, lookupRadius, radiusAtAngle, type LightTable } from '../src/physics/table';
 
@@ -67,6 +67,20 @@ describe('lookup table', () => {
       // Close to critical, neighbouring pixels differ hugely, so compare against that spread.
       const spread = Math.max(PIXEL, Math.abs(finalAngle(pathFromImpact(b * (1 + 1e-4))) - finalAngle(path)));
       expect(error, `b=${b}`).toBeLessThan(0.1 * spread);
+    }
+  });
+
+  it('has no jump where rays switch from inbound to outbound', () => {
+    for (const r of [1.7, 2.4, 4, 9]) {
+      const delta = Math.PI / 2 + 2e-4; // a fifth of a pixel from exactly side-on
+      const path = pathFromImpact(impactFromView(r, delta));
+      const apsis = closestApproach(path.epsilon);
+      const s = distanceFromApsis(1 / r, delta, apsis);
+      expect(s, `r=${r}`).toBeCloseTo(Math.sqrt(1 - 1 / r / apsis), 6);
+      // The camera angle must land within a tenth of a pixel of the true one.
+      const angle = lookupAngle(table, path, apsis * (1 - s * s));
+      const jump = 2 * (lookupEnd(table, path) - angle);
+      expect(Math.abs(jump - 2 * (finalAngle(path) - angleFromInfinity(path, 1 / r))), `r=${r}`).toBeLessThan(1e-4);
     }
   });
 

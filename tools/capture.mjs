@@ -5,7 +5,7 @@ import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split(/=(.*)/s)));
-const shots = (args.shots ?? 'edge-on,tilted,lensed-stars,skimming,inside-disc').split(',');
+const shots = (args.shots ?? 'edge-on,tilted,lensed-stars,skimming,inside-disc,side-on').split(',');
 const out = `captures/${args.out ?? 'latest'}`;
 mkdirSync(out, { recursive: true });
 
