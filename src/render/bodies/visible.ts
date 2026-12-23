@@ -1,0 +1,164 @@
+import { displacement } from '../../space/frames';
+import { LIGHT_YEAR } from '../../space/units';
+import { dot, length, normalize, scale, type Vec3 } from '../../space/vec3';
+import { UP, type Body, type Place } from '../../world/types';
+import { from, type Pose } from '../view';
+
+/** Most bodies drawn at once. */
+export const MOST = 12;
+/** How far a star's glow and Earth's air reach, in radii. The shaders fade both to nothing there. */
+export const CORONA = 6, AIR = 1.03;
+/** Light of a star's surface, and of a white surface in full sunlight. */
+export const STARLIGHT = 5.5, SUNLIGHT = 0.65;
+
+/** Apparent radius, in window pixels, between which a soft point becomes a disc. */
+const DISC_FROM = 1, DISC_FULL = 2;
+/** How a planet too small to resolve dims with its size. 2 would be true, and would hide them all, so this is gentler, as eyes are. */
+const DIMMING = 0.8;
+/** Distances over which planets fade out, in light-years. */
+const PLANET_FADE = [0.02, 0.2] as const;
+/** The Sun as one of the stars of StarLayer: its brightness at one light-year, and where it fades out. */
+const SUN_AT_ONE = 200, STAR_FADE = [30, 60] as const, BRIGHTEST = 9;
+/** An imagined star is also drawn by StarLayer, so its point here only takes over nearby. */
+const TAKE_OVER = [0.05, 0.5] as const;
+/** Fainter points cannot be seen. */
+const FAINTEST = 0.0015;
+/** Drawn pixels of room around everything, for soft edges. */
+const MARGIN = 4;
+
+export interface Lens {
+  /** Tangent of half the field of view, across and up. */
+  readonly scale: readonly [number, number];
+  /** Drawn pixels, across and down. */
+  readonly size: readonly [number, number];
+  /** Drawn pixels per window pixel, squared. */
+  readonly density: number;
+}
+
+/** Left, bottom, right and top on screen, -1..1. */
+export type Box = readonly [number, number, number, number];
+
+/** One body as the camera sees it. Lengths are in its radii. */
+export interface Shown {
+  readonly place: Place;
+  readonly body: Body;
+  /** Unit direction from the camera to its centre. */
+  readonly toward: Vec3;
+  readonly distance: number;
+  /** Apparent radius, in drawn pixels. */
+  readonly pixels: number;
+  /** Unit direction from its centre to the star that lights it. */
+  readonly sun: Vec3;
+  /** How much of it is drawn as a disc, 0..1, and the part of the screen that needs. */
+  readonly disc: number;
+  readonly discBox?: Box;
+  /** The rest is a soft point. Light is its total, divided by pi, in window pixels: the same measure as in StarLayer. */
+  readonly light: Vec3;
+  /** Centre of the point, in drawn pixels from the top left, and its softness. */
+  readonly spot: readonly [number, number];
+  readonly softness: number;
+  readonly pointBox?: Box;
+}
+
+const smoothstep = (low: number, high: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - low) / (high - low)));
+  return t * t * (3 - 2 * t);
+};
+const brightest = (light: Vec3) => Math.max(...light);
+
+/** How far its rings, air or glow reach. */
+export const extent = (body: Body): number =>
+  body.kind === 'star' ? CORONA : body.kind === 'earth' ? AIR : Math.max(1, body.rings?.[1] ?? 1);
+
+/** Share of a full disc's light left when only part of the lit side shows. Angle between star and camera, seen from the body. */
+export function phase(cosine: number): number {
+  const c = Math.min(1, Math.max(-1, cosine)), angle = Math.acos(c);
+  return (Math.sin(angle) + (Math.PI - angle) * c) / Math.PI;
+}
+
+/** Average light of the disc. */
+function surface(body: Body, lit: number): Vec3 {
+  if (body.kind === 'star') return scale(body.colour, STARLIGHT);
+  const colour: Vec3 = body.kind === 'earth' ? [0.33, 0.39, 0.5] : body.colour;
+  return scale(colour, SUNLIGHT * (2 / 3) * lit);
+}
+
+/** Light of the soft point. pixels: apparent radius in window pixels. metres: distance. */
+export function pointLight(place: Place, body: Body, pixels: number, metres: number, lit: number): Vec3 {
+  const years = metres / LIGHT_YEAR, whole = surface(body, lit);
+  // From here on a true disc is about to take over, so the point carries exactly its light.
+  const disc = scale(whole, pixels * pixels);
+  let light: Vec3;
+  if (body.kind === 'star') {
+    // The same rule as in StarLayer.
+    const star = Math.min(0.055 * (SUN_AT_ONE / (years * years)) ** 0.62, BRIGHTEST);
+    const fade = place.origin === 'imagined' ? 1 - smoothstep(...TAKE_OVER, years) : 1 - smoothstep(...STAR_FADE, years);
+    const point = scale(body.colour, star * fade);
+    light = brightest(disc) > brightest(point) ? disc : point;
+  } else {
+    light = pixels > DISC_FROM ? disc : scale(whole, (pixels / DISC_FROM) ** DIMMING * DISC_FROM ** 2 * (1 - smoothstep(...PLANET_FADE, years)));
+  }
+  // Fades to exactly nothing, so that no light goes out suddenly.
+  const most = brightest(light);
+  return most > FAINTEST ? scale(light, (most - FAINTEST) / most) : [0, 0, 0];
+}
+
+/** What part of one screen axis a ball covers, or nothing if it misses the screen. side and ahead: its direction. */
+function reach(side: number, ahead: number, sine: number, tangent: number, margin: number): [number, number] | undefined {
+  const flat = Math.hypot(side, ahead);
+  if (sine >= flat) return [-1, 1]; // it surrounds this axis
+  const middle = Math.atan2(side, ahead), half = Math.asin(sine / flat);
+  const edge = (angle: number) => (angle <= -Math.PI / 2 ? -Infinity : angle >= Math.PI / 2 ? Infinity : Math.tan(angle) / tangent);
+  const low = edge(middle - half) - margin, high = edge(middle + half) + margin;
+  return low < 1 && high > -1 ? [Math.max(-1, low), Math.min(1, high)] : undefined;
+}
+
+/** The screen box around a ball, or nothing if it is out of sight. sine: of its apparent radius. */
+export function boxAround(toward: Vec3, sine: number, aim: Pose, lens: Lens): Box | undefined {
+  const ahead = dot(toward, aim.forward);
+  const across = reach(dot(toward, aim.right), ahead, sine, lens.scale[0], (2 * MARGIN) / lens.size[0]);
+  const upright = reach(dot(toward, aim.up), ahead, sine, lens.scale[1], (2 * MARGIN) / lens.size[1]);
+  return across && upright && [across[0], upright[0], across[1], upright[1]];
+}
+
+function show(place: Place, body: Body, pose: Pose, lens: Lens): Shown | undefined {
+  const eye = from(place, pose.position), distance = length(eye);
+  const toward = scale(eye, -1 / distance);
+  const pixels = Math.asin(Math.min(1, 1 / distance)) / ((2 * lens.scale[1]) / lens.size[1]);
+  const window = pixels / Math.sqrt(lens.density);
+  const sun = body.sun ? normalize(displacement(place.position, body.sun)) : UP;
+
+  const disc = smoothstep(DISC_FROM, DISC_FULL, window);
+  const discBox = disc > 0 ? boxAround(toward, extent(body) / distance, pose, lens) : undefined;
+
+  const light = scale(pointLight(place, body, window, distance * place.radius, phase(-dot(sun, toward))), 1 - disc);
+  const pointBox = brightest(light) > 0 ? boxAround(toward, 0, pose, lens) : undefined;
+  if (!discBox && !pointBox) return undefined;
+  const ahead = Math.max(1e-3, dot(toward, pose.forward));
+  return {
+    place, body, toward, distance, pixels, sun, disc, discBox, light, pointBox,
+    softness: 0.62 + 0.5 * smoothstep(0.6, 6, brightest(light)),
+    spot: [
+      (0.5 + (0.5 * dot(toward, pose.right)) / (ahead * lens.scale[0])) * lens.size[0],
+      (0.5 - (0.5 * dot(toward, pose.up)) / (ahead * lens.scale[1])) * lens.size[1],
+    ],
+  };
+}
+
+/** Everything worth drawing, furthest first. */
+export function visibleBodies(places: readonly Place[], pose: Pose, lens: Lens): Shown[] {
+  const shown: Shown[] = [];
+  for (const place of places) {
+    const one = place.body && show(place, place.body, pose, lens);
+    if (one) shown.push(one);
+  }
+  if (shown.length > MOST) shown.sort((a, b) => b.pixels - a.pixels).length = MOST;
+  return shown.sort((a, b) => b.distance * b.place.radius - a.distance * a.place.radius);
+}
+
+/** The one number that sets bodies of a kind apart. gas: contrast of its bands. rock: 1 for polar caps. */
+export function character({ body, radius }: Place): number {
+  if (body?.kind === 'gas') return Math.min(1, Math.max(0.16, (radius / 7e7) ** 2)); // the largest are the stormiest
+  if (body?.kind === 'rock') return body.seed % 5 === 3 ? 1 : 0;
+  return 0;
+}

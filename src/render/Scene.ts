@@ -5,8 +5,10 @@ import type { Stars } from '../world/stars';
 import { BlackHoleLayer } from './blackhole/BlackHoleLayer';
 import { createLightTable, type Lens } from './blackhole/lightTable';
 import { createNoise } from './blackhole/noise';
+import { BodiesLayer } from './bodies/BodiesLayer';
 import { Camera } from './Camera';
 import { StarLayer } from './cells/StarLayer';
+import { WebLayer } from './cells/WebLayer';
 import type { Layer, Moment, RunPass } from './Layer';
 import { GalaxyLayer } from './galaxy/GalaxyLayer';
 import { Finish } from './post/Finish';
@@ -16,6 +18,7 @@ export class Scene {
   readonly lens: Lens;
   readonly hole: BlackHoleLayer;
   readonly galaxy: GalaxyLayer;
+  private readonly web: WebLayer;
   readonly finish: Finish;
   private readonly camera = new Camera();
   private readonly layers: readonly Layer[];
@@ -25,7 +28,8 @@ export class Scene {
     this.lens = { table: createLightTable(renderer), noise: createNoise(7) };
     this.hole = new BlackHoleLayer(renderer, this.camera, this.lens, stars, sagittariusA);
     this.galaxy = new GalaxyLayer(renderer, this.camera, this.lens.noise);
-    this.layers = [this.galaxy, new StarLayer(renderer, this.camera, space), this.hole];
+    this.web = new WebLayer(renderer, this.camera, space);
+    this.layers = [this.web, this.galaxy, new StarLayer(renderer, this.camera, space), this.hole, new BodiesLayer(renderer, this.camera, this.lens.noise)];
     this.finish = new Finish(renderer);
   }
 
@@ -52,6 +56,8 @@ export class Scene {
     const { renderer, finish } = this;
     this.camera.update(moment.pose, this.cut);
     const presence = this.layers.map((layer) => layer.update(moment));
+    const { spot, radius, share } = this.galaxy.standIn;
+    this.web.hide(spot, radius, share); // the volume takes the place of the small picture
     const first = Math.max(0, presence.lastIndexOf('cover')); // whatever lies behind it stays hidden
     renderer.setRenderTarget(finish.target);
     // Alpha says how much glow may show. A covering layer sets its own.

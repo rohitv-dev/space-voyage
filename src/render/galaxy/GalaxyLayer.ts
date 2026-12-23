@@ -3,7 +3,8 @@ import {
   type Data3DTexture, type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
 import { Fn, globalId, sampler, screenCoordinate, texture, texture3D, textureLoad, textureStore, uniform, uvec2, vec2 } from 'three/tsl';
-import { cross, dot, length, type Vec3 } from '../../space/vec3';
+import { MEGAPARSEC } from '../../space/units';
+import { cross, dot, length, scale as times, type Vec3 } from '../../space/vec3';
 import { sidesOf, TO_CENTRE } from '../../world/directions';
 import { milkyWay } from '../../world/handcrafted';
 import { smooth, type GalaxyShape } from '../../world/galaxyShape';
@@ -49,6 +50,9 @@ export class GalaxyLayer implements Layer {
   private readonly screens: QuadMesh[];
   private count = 0;
   private shown?: Place;
+
+  /** Where the volume stands in for a small picture: the way there from the camera, its size (both in megaparsecs), and by how much. */
+  standIn: { spot: Vec3; radius: number; share: number } = { spot: [0, 0, 0], radius: 0, share: 0 };
 
   constructor(private readonly renderer: WebGPURenderer, private readonly camera: Camera, clouds: Data3DTexture) {
     const [direct, motion] = this.small, noise = texture3D(clouds), { scale, size } = camera;
@@ -116,12 +120,14 @@ export class GalaxyLayer implements Layer {
     }
     const pixels = size / this.camera.pixelAngle.value;
     const [least, full] = best?.origin === 'imagined' ? VOLUME_FROM : POINT_FROM;
-    if (!best || pixels < least) { this.count = 0; this.shown = undefined; return 'rest'; }
+    if (!best || pixels < least) { this.count = 0; this.shown = undefined; this.standIn = { spot: [0, 0, 0], radius: 0, share: 0 }; return 'rest'; }
     if (best !== this.shown) this.count = 0;
     this.shown = best;
     const cut = this.count === 0;
     const t = Math.min(1, (pixels - least) / (full - least));
     this.presence.value = t * t * (3 - 2 * t);
+    const radius = best.radius / MEGAPARSEC;
+    this.standIn = { spot: times(from(best, pose.position), -radius), radius: radius * 0.3, share: this.presence.value };
 
     // Everything is turned to the galaxy's own axes here, so the shader never needs to.
     const axes = axesOf(best), local = (v: Vec3): Vec3 => [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])];

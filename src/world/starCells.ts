@@ -7,6 +7,8 @@ import { inGap, type Gap } from './surveys';
 /** Stars per cubic light-year near the Sun. This one is real. */
 const LOCAL_DENSITY = 0.004;
 const CAPACITY = 192;
+/** Share of the tries that are kept near the Sun. The centre keeps all of them. */
+const CROWD = 0.6;
 
 export interface GalaxyAxes { readonly x: Vec3; readonly y: Vec3; readonly z: Vec3; readonly radius: number }
 
@@ -21,13 +23,13 @@ export function starCells(seed: number, shape: GalaxyShape, axes: GalaxyAxes, cr
     fill({ level, x, y, z }: Cell, into) {
       const size = sizes[level], random = seededRandom(mixSeed(seed, level, x, y, z));
       const real = LOCAL_DENSITY * size ** 3; // as many as really fit near the Sun
-      const tries = Math.min(CAPACITY * 1.6, real * 4), room = Math.floor(tries) + (random() < tries % 1 ? 1 : 0);
+      const tries = Math.min(CAPACITY * 1.6, real / CROWD), room = Math.floor(tries) + (random() < tries % 1 ? 1 : 0);
       let kept = 0;
       for (let i = 0; i < room && kept < CAPACITY; i++) {
         const a = random(), b = random(), c = random(), chance = random(), bright = random(), heat = random(), own = random();
         const p: Vec3 = [(x + a) * size, (y + b) * size, (z + c) * size];
         const crowd = starDensity(shape, dot(p, axes.x) / axes.radius, dot(p, axes.y) / axes.radius, dot(p, axes.z) / axes.radius) / crowdNearSun;
-        if (chance > 0.25 * crowd || inGap(gaps, ...p)) continue;
+        if (chance > CROWD * crowd || inGap(gaps, ...p)) continue;
         // Each level covers a factor of 4 in brightness, so together they form one smooth range.
         const luminosity = size * size * (1 - bright * 0.875) ** (-1 / 1.5);
         into.set([a, b, c, luminosity, heat, own], kept++ * 8);

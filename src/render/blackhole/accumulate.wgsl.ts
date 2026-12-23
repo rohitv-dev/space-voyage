@@ -78,7 +78,18 @@ fn accumulateLayer(
   // Gas streaming past the camera changes brightness as it goes, so the faster it moves, the less the past counts.
   let speed = smoothstep(2.0, 11.0, length((shift - turned) * size));
   let spread = sqrt(max(square / 9.0 - mean * mean, vec4f(0.0))) * mix(1.25, 0.35, speed) * trust + 0.002;
-  let old = clamp(sampleHistory(history, historySampler, origin, size), mean - spread, mean + spread);
-  let blend = max(1.0 / (frame + 1.0), mix((0.02 + 0.10 * nearest) / trust, 0.16, speed));
-  return mix(old, mix(current, soft / softWeights, speed), blend);
+  var past = sampleHistory(history, historySampler, origin, size);
+  var fresh = 0.0;
+  var patience = trust;
+  if (trust > 1.0) {
+    // Sharpening the past over and over would draw out a grid in smooth glow, so soften it as much as it was sharpened.
+    past = mix(past, textureSampleLevel(history, historySampler, origin, 0.0), 0.6);
+    // Frames since this spot came in over the edge of the screen. A young spot has little past worth keeping.
+    let ages = select(uv, 1.0 - uv, shift > vec2f(0.0)) / max(abs(shift), vec2f(1e-6));
+    fresh = 1.0 / (1.0 + min(ages.x, ages.y));
+    patience *= mix(4.0, 1.0, smoothstep(0.0, 0.4, length(shift * size)));
+  }
+  let old = clamp(past, mean - spread, mean + spread);
+  let blend = max(max(1.0 / (frame + 1.0), fresh), mix((0.02 + 0.10 * nearest) / patience, 0.16, speed));
+  return mix(old, mix(current, soft / softWeights, max(speed, smoothstep(0.03, 0.12, fresh))), blend);
 }`, [helpers]);

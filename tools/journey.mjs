@@ -112,6 +112,7 @@ await withGame(async (open) => {
     }
     const seconds = log.reduce((sum, frame) => sum + frame.ms, 0) / 1000;
     if (seconds < least || seconds > most) fail(`${name} took ${seconds.toFixed(1)} s`);
+    log.forEach((frame, i) => { if (i > 2 && frame.ms > 25) console.log(`  slow frame ${i} of ${log.length}: ${frame.ms.toFixed(1)} ms, ${frame.where.fromEarth.toExponential(1)} m from Earth`); });
     const times = log.slice(3).map((frame) => frame.ms), slow = times.filter((ms) => ms > 25).length;
     console.log(`${name}: ${seconds.toFixed(1)} s, ${log.length} frames, ${pops} pops, worst ${Math.max(...times).toFixed(1)} ms, ${slow} over 25 ms`);
     if (log.length < 200) fail(`${name} flight was not recorded`);

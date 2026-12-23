@@ -20,11 +20,11 @@ fn placeCellStar(
   if (!s.seen) { return nothing; }
 
   // Compressed, as eyes do: true brightness would leave a few blinding stars and nothing else.
-  let light = min(0.10 * pow(one.w / (d * d), 0.70), 9.0) * edge * shows;
+  let light = min(0.13 * pow(one.w / (d * d), 0.75), 9.0) * edge * shows;
   let sharp = 0.62 + 0.5 * smoothstep(0.6, 6.0, light);
   let long = sqrt(sharp * sharp + s.long * s.long * 0.6);
-  // Its light spreads along the streak, so speed never brightens the picture. A little is given back, to keep streaks visible.
-  let spread = light * density * 0.5 / (sharp * sharp) * pow(sharp / long, 0.8);
+  // Its light spreads along the streak, so speed never brightens the picture. Much is given back, though, or streaks would be too faint to see.
+  let spread = light * density * 0.5 / (sharp * sharp) * pow(sharp / long, 0.45);
   if (spread < 0.0015) { return nothing; }
 
   let heat = two.x;

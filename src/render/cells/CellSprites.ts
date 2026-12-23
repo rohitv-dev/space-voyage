@@ -1,6 +1,6 @@
 import {
-  AdditiveBlending, BufferGeometry, Float32BufferAttribute, IndirectStorageBufferAttribute, Mesh, MeshBasicNodeMaterial, OrthographicCamera,
-  StorageBufferAttribute, Vector3, type Node, type RenderTarget, type WebGPURenderer,
+  BufferGeometry, CustomBlending, Float32BufferAttribute, IndirectStorageBufferAttribute, Mesh, MeshBasicNodeMaterial, OneFactor,
+  OrthographicCamera, StorageBufferAttribute, Vector3, ZeroFactor, type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
 import {
   Fn, If, atomicAdd, atomicStore, cos, float, instanceIndex, sin, storage, uint, uniform, varying, vec2, vec4, vertexIndex, wgslFn,
@@ -24,6 +24,8 @@ export interface SpriteLook {
   readonly place: Shader;
   /** WGSL with the parameters (corner: vec2f, light: vec3f, extra: vec4f). corner runs over -1..1. Returns light, a vec3f. */
   readonly shade: Shader;
+  /** More parameters for place, by name. */
+  readonly extras?: Readonly<Record<string, Node>>;
 }
 
 const readLight = wgslFn('fn readSpriteLight() -> vec4f { return spriteLight; }', [sprite]);
@@ -63,7 +65,7 @@ export class CellSprites {
         const corner = cells.element(cell).toVar();
         const spot = (look.place({
           way: corner.xyz.add(one.xyz.mul(corner.w)), moved: this.moved, one, two: objects.element(instanceIndex.mul(uint(STRIDE / 4)).add(uint(1))),
-          size: corner.w, shows, density: this.density, ...camera.now, scale: camera.scale, screen: camera.size,
+          size: corner.w, shows, density: this.density, ...camera.now, scale: camera.scale, screen: camera.size, ...look.extras,
         }) as unknown as Node<'vec4'>).toVar();
         If(spot.z.greaterThan(0), () => {
           const slot = atomicAdd(counter.element(uint(1)), uint(1)).toVar();
@@ -79,7 +81,11 @@ export class CellSprites {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(new Float32Array(18), 3));
     geometry.setIndirect(draw);
-    const material = new MeshBasicNodeMaterial({ transparent: true, blending: AdditiveBlending, depthTest: false, depthWrite: false });
+    const material = new MeshBasicNodeMaterial({
+      transparent: true, depthTest: false, depthWrite: false,
+      // Light adds up. Alpha says how much glow may show, and stays as it is.
+      blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
+    });
     const [spot, light, extra] = made.map((buffer) => storage(buffer, 'vec4').toReadOnly().element(instanceIndex));
     // Two triangles from the vertex number.
     const corner = vec2(

@@ -1,0 +1,124 @@
+import {
+  CustomBlending, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PlaneGeometry, Vector2, Vector3, Vector4,
+  ZeroFactor, type Data3DTexture, type Node, type RenderTarget, type WebGPURenderer,
+} from 'three/webgpu';
+import { mix, positionGeometry, sampler, screenCoordinate, texture3D, uniform, vec4 } from 'three/tsl';
+import { cross, dot, type Vec3 } from '../../space/vec3';
+import { sidesOf } from '../../world/directions';
+import { seededRandom } from '../../world/random';
+import { UP, type Body, type Place } from '../../world/types';
+import { cameraRay, type Camera } from '../Camera';
+import type { Layer, Moment, Presence, RunPass } from '../Layer';
+import { earth, gas, point, rock, star } from './bodies.wgsl';
+import { character, visibleBodies, type Box, type Shown } from './visible';
+
+/** Seconds for a star's grains to drift through one repeat of the noise. */
+const DRIFT = 600;
+
+/** What stays the same about a body: its own axes, and numbers from its seed. */
+interface Nature { readonly axes: readonly [Vec3, Vec3, Vec3]; readonly seed: Vec3 }
+
+function natureOf({ axis: y = UP, body }: Place): Nature {
+  const x = sidesOf(y)[0], random = seededRandom(body!.seed);
+  return { axes: [x, y, cross(x, y)], seed: [random(), random(), random()] };
+}
+
+/** Draws stars, planets and moons as perfect balls, solved per pixel, and as soft points when far away. */
+export class BodiesLayer implements Layer {
+  // One set of values, filled in anew for each body.
+  private readonly box = uniform(new Vector4());
+  private readonly aim = { right: uniform(new Vector3()), up: uniform(new Vector3()), forward: uniform(new Vector3()) };
+  private readonly toward = uniform(new Vector3());
+  private readonly sun = uniform(new Vector3());
+  private readonly colour = uniform(new Vector3());
+  private readonly seed = uniform(new Vector3());
+  private readonly ball = uniform(new Vector4());
+  private readonly rings = uniform(new Vector2());
+  private readonly spot = uniform(new Vector2());
+  private readonly softness = uniform(1);
+
+  private readonly discs: Record<Body['kind'], Mesh>;
+  private readonly point: Mesh;
+  private readonly natures = new WeakMap<Place, Nature>();
+  /** Three.js wants one, though the shader places everything itself. */
+  private readonly unused = new OrthographicCamera();
+  private density = 1;
+  private drift = 0;
+  private shown: Shown[] = [];
+
+  constructor(private readonly renderer: WebGPURenderer, private readonly camera: Camera, clouds: Data3DTexture) {
+    const noise = texture3D(clouds), { aim, toward, sun, colour, seed, ball, rings } = this, { scale, size, pixelAngle } = camera;
+    const geometry = new PlaneGeometry(2, 2);
+    const mesh = (output: unknown) => {
+      const material = new MeshBasicNodeMaterial({
+        transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
+        depthTest: false, depthWrite: false,
+      });
+      material.vertexNode = vec4(mix(this.box.xy, this.box.zw, positionGeometry.xy.mul(0.5).add(0.5)), 0, 1);
+      material.outputNode = output as Node<'vec4'>;
+      const made = new Mesh(geometry, material);
+      made.frustumCulled = false;
+      return made;
+    };
+    const disc = (look: typeof earth) => mesh(look({
+      noise, s: sampler(noise), ray: cameraRay({ screen: screenCoordinate.xy.div(size), ...aim, scale }), forward: aim.forward,
+      toward, sun, colour, seed, ball, pixelAngle, rings,
+    }));
+    this.discs = { star: disc(star), earth: disc(earth), rock: disc(rock), gas: disc(gas) };
+    this.point = mesh(point({ pixel: screenCoordinate.xy, spot: this.spot, light: colour, softness: this.softness }));
+  }
+
+  async prepare(target: RenderTarget): Promise<void> {
+    this.renderer.setRenderTarget(target);
+    for (const mesh of [this.point, ...Object.values(this.discs)]) await this.renderer.compileAsync(mesh, this.unused);
+    this.renderer.setRenderTarget(null);
+  }
+
+  /** Limited in the same way as the stars. */
+  resize(_most: number, density: number): void { this.density = Math.min(4, density * density); }
+
+  update({ pose, places, seconds }: Moment): Presence {
+    const { scale, size } = this.camera;
+    this.drift = (seconds / DRIFT) % 1;
+    this.shown = visibleBodies(places, pose, { scale: [scale.value.x, scale.value.y], size: [size.value.x, size.value.y], density: this.density });
+    return this.shown.length ? 'show' : 'rest';
+  }
+
+  draw(target: RenderTarget, pass: RunPass): void {
+    pass('planets', () => {
+      this.renderer.setRenderTarget(target);
+      for (const one of this.shown) {
+        if (one.discBox) this.drawDisc(one, one.discBox);
+        if (one.pointBox) this.drawPoint(one, one.pointBox);
+      }
+    });
+  }
+
+  private drawDisc({ place, body, toward, distance, sun, disc }: Shown, box: Box): void {
+    let nature = this.natures.get(place);
+    if (!nature) this.natures.set(place, (nature = natureOf(place)));
+    // Everything is turned to the body's own axes here, so the shader never needs to.
+    const { axes, seed } = nature, local = (v: Vec3): Vec3 => [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])];
+    for (const key of ['right', 'up', 'forward'] as const) this.aim[key].value.set(...local(this.camera.now[key].value.toArray()));
+    this.toward.value.set(...local(toward));
+    this.sun.value.set(...local(sun));
+    this.colour.value.set(...body.colour);
+    this.seed.value.set(...seed);
+    this.ball.value.set(distance, Math.asin(Math.min(1, 1 / distance)), disc, body.kind === 'star' ? this.drift : character(place));
+    this.rings.value.set(...(body.rings ?? [0, 0]));
+    this.render(this.discs[body.kind], box);
+  }
+
+  private drawPoint({ light, spot, softness }: Shown, box: Box): void {
+    // The light is spread over the point's width, so softer points are not brighter.
+    this.colour.value.set(...light).multiplyScalar((0.5 * this.density) / (softness * softness));
+    this.spot.value.set(...spot);
+    this.softness.value = softness;
+    this.render(this.point, box);
+  }
+
+  private render(mesh: Mesh, box: Box): void {
+    this.box.value.set(...box);
+    this.renderer.render(mesh, this.unused);
+  }
+}
