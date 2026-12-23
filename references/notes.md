@@ -11,7 +11,7 @@ Status: **approved 2026-12-23**. Collected 2026-12-23.
 
 For development only. Never import these from game code or copy them into the build.
 
-`overview.jpg` shows the set on one sheet.
+The images are not in the repository. Get them from the source links below.
 
 ## 01-edge-on-disc.png (3840x3840)
 
