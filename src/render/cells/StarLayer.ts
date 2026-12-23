@@ -1,0 +1,64 @@
+import { wgslFn } from 'three/tsl';
+import type { RenderTarget, WebGPURenderer } from 'three/webgpu';
+import type { Space } from '../../world/space';
+import type { Camera } from '../Camera';
+import type { Layer, Moment, Presence, RunPass } from '../Layer';
+import { CellSprites } from './CellSprites';
+import { sprite } from './streak.wgsl';
+
+/** Places one imagined star. two: heat (0 orange .. 1 blue), then a number of its own. */
+const placeStar = wgslFn(/* wgsl */ `
+fn placeCellStar(
+  way: vec3f, moved: vec3f, one: vec4f, two: vec4f, size: f32, shows: f32, density: f32,
+  right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, screen: vec2f,
+) -> vec4f {
+  let nothing = vec4f(0.0);
+  let d = length(way);
+  let edge = 1.0 - smoothstep(1.5, 2.0, d / size);
+  if (edge <= 0.0) { return nothing; }
+  let s = streakOf(way, moved, Lookout(right, up, forward, scale, screen), 0.35 * screen.y);
+  if (!s.seen) { return nothing; }
+
+  // Compressed, as eyes do: true brightness would leave a few blinding stars and nothing else.
+  let light = min(0.10 * pow(one.w / (d * d), 0.70), 9.0) * edge * shows;
+  let sharp = 0.62 + 0.5 * smoothstep(0.6, 6.0, light);
+  let long = sqrt(sharp * sharp + s.long * s.long * 0.6);
+  // Its light spreads along the streak, so speed never brightens the picture. A little is given back, to keep streaks visible.
+  let spread = light * density * 0.5 / (sharp * sharp) * pow(sharp / long, 0.8);
+  if (spread < 0.0015) { return nothing; }
+
+  let heat = two.x;
+  var tint = mix(vec3f(1.0, 0.50, 0.26), vec3f(1.0, 0.82, 0.64), smoothstep(0.0, 0.55, heat));
+  tint = mix(tint, vec3f(0.50, 0.70, 1.0), smoothstep(0.72, 0.95, heat));
+  spriteLight = vec4f(tint * spread, s.angle);
+  let reach = 3.0 * sharp;
+  spriteExtra = vec4f(s.long / (s.long + reach), 0.0, 0.0, 0.0);
+  return vec4f(s.middle, s.long + reach, reach);
+}`, [sprite]);
+
+/** A soft point, or a soft line when it streaks. extra.x: the share of the length that is line rather than end. */
+const shadeStar = wgslFn(/* wgsl */ `
+fn shadeCellStar(corner: vec2f, light: vec3f, extra: vec4f) -> vec3f {
+  let past = max(abs(corner.x) - extra.x, 0.0) / max(1.0 - extra.x, 1e-4);
+  return light * exp(-4.5 * (past * past + corner.y * corner.y));
+}`);
+
+/** The imagined stars of the Milky Way, which streak past as the camera flies between them. */
+export class StarLayer implements Layer {
+  private readonly sprites: CellSprites;
+
+  constructor(renderer: WebGPURenderer, camera: Camera, private readonly space: Space) {
+    this.sprites = new CellSprites(renderer, camera, space.stars, { most: 50000, place: placeStar, shade: shadeStar });
+  }
+
+  resize(_most: number, density: number): void { this.sprites.resize(density); }
+  prepare(target: RenderTarget): Promise<void> { return this.sprites.prepare(target); }
+
+  update({ space }: Moment): Presence {
+    this.sprites.update(space.starsMoved);
+    // Outside the galaxy there are none.
+    return Math.hypot(...this.space.starsAt) < 250000 ? 'show' : 'rest';
+  }
+
+  draw(target: RenderTarget, pass: RunPass): void { pass('stars', () => this.sprites.draw(target)); }
+}

@@ -10,7 +10,8 @@ import { createServer } from 'vite';
  */
 export async function withGame(tool) {
   // Moves to the next port when one is taken, so tools can run side by side.
-  const server = await createServer({ server: { port: 5180, strictPort: false }, logLevel: 'error' });
+  // Edits made meanwhile must not reload the game.
+  const server = await createServer({ server: { port: 5180, strictPort: false, hmr: false, watch: null }, logLevel: 'error' });
   await server.listen();
   const browser = await chromium.launch({ channel: 'chrome' });
   const open = async (query = '', { width = 1920, height = 1080 } = {}) => {

@@ -64,7 +64,7 @@ describe('automatic flight to the hole', () => {
     let flight = start, arrived = false, frames = 0;
     for (; frames < 40 * 60 && !arrived; frames++) {
       const before = flight;
-      ({ flight, arrived } = stepFlyTo(flight, 1 / 60, sagittariusA));
+      ({ flight, arrived } = stepFlyTo(flight, 1 / 60, { goal: sagittariusA }));
       expect(distance(flight)).toBeGreaterThan(sagittariusA.closest);
       // No jerks: neither the view nor the distance may jump.
       expect(dot(before.forward, flight.forward)).toBeGreaterThan(Math.cos(0.12));
@@ -86,7 +86,7 @@ describe('flight to other kinds of place', () => {
   for (const [name, target] of Object.entries({ planet: place(6.4e6, [0, 0, 0]), galaxy: place(5e20, [40, -12, 200]) })) {
     it(`arrives at a ${name}`, () => {
       let flight = startFlight(viewFromShot({ ...shots.speck, yaw: 70 }), target), arrived = false;
-      for (let i = 0; i < 40 * 60 && !arrived; i++) ({ flight, arrived } = stepFlyTo(flight, 1 / 60, target));
+      for (let i = 0; i < 40 * 60 && !arrived; i++) ({ flight, arrived } = stepFlyTo(flight, 1 / 60, { goal: target }));
       expect(arrived).toBe(true);
       expect(length(flightView(flight, target).position)).toBeCloseTo(3, 1);
     });

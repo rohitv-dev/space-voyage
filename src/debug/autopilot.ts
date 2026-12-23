@@ -7,6 +7,9 @@ export const moves = {
   orbit: (view: View, t: number) => turn(view, 0.25 * t, true),
   approach: (view: View, t: number): View =>
     ({ ...view, position: view.position.map((x) => x * Math.exp(-0.25 * t)) as unknown as Vec3 }),
+  /** At the speed of an automatic flight. */
+  leave: (view: View, t: number): View =>
+    ({ ...view, position: view.position.map((x) => x * Math.exp(0.42 * t)) as unknown as Vec3 }),
   look: (view: View, t: number) => turn(view, 0.5 * t, false),
 };
 export type MoveName = keyof typeof moves;

@@ -1,11 +1,17 @@
 import { horizonRadiusMetres, INNERMOST_STABLE_ORBIT } from '../physics/orbits';
-import { createFrame } from '../space/frames';
+import { createFrame, type Position } from '../space/frames';
 import { AU, KM, LIGHT_YEAR, MEGAPARSEC } from '../space/units';
-import type { Provider } from './types';
+import { add, cross, dot, scale } from '../space/vec3';
+import { celestial, GALACTIC_POLE, TO_CENTRE } from './directions';
+import { starDensity, type GalaxyShape } from './galaxyShape';
+import { solarSystem } from './solarSystem';
+import type { GalaxyAxes } from './starCells';
+import type { Survey } from './surveys';
+import type { Place, Provider } from './types';
 
 export const universe = createFrame('universe', MEGAPARSEC, Infinity);
-export const milkyWay = createFrame('galaxy', LIGHT_YEAR, 1e6, { frame: universe, offset: [0, 0, 0] });
-const centre = createFrame('system', AU, 1e6, { frame: milkyWay, offset: [0, 0, 0] });
+export const milkyWayFrame = createFrame('galaxy', LIGHT_YEAR, 1e6, { frame: universe, offset: [0, 0, 0] });
+const centre = createFrame('system', AU, 1e6, { frame: milkyWayFrame, offset: [0, 0, 0] });
 const nearHole = createFrame('local', KM, 1e12, { frame: centre, offset: [0, 0, 0] });
 
 const SOLAR_MASSES = 4.3e6;
@@ -17,6 +23,7 @@ export const sagittariusA = {
   radius: horizonRadiusMetres(SOLAR_MASSES),
   closest: 1.6,
   arrival: { distance: 27, elevation: 0.2 }, // the whole disc in view, from a little above it
+  about: 'The black hole at the centre of the Milky Way. The stars around it are imagined.',
   blackHole: {
     solarMasses: SOLAR_MASSES,
     discInner: INNERMOST_STABLE_ORBIT,
@@ -29,4 +36,47 @@ export const sagittariusA = {
   },
 } as const;
 
-export const handcrafted: Provider = { places: () => [sagittariusA] };
+/** The Sun's distance from the centre, and height above the middle of the disc, in light-years. */
+const SUN_DISTANCE = 26670, SUN_HEIGHT = 55;
+export const sunPosition: Position = {
+  frame: milkyWayFrame, offset: add(scale(TO_CENTRE, -SUN_DISTANCE), scale(GALACTIC_POLE, SUN_HEIGHT)),
+};
+export const solar = solarSystem(sunPosition);
+export const { sun, earth, moon } = solar;
+
+const GALAXY_RADIUS = 52000; // light-years
+const shape: GalaxyShape = { seed: 3, arms: 4, pitch: 0.22, turn: 0.55, disc: 0.2, thickness: 0.012, bulge: 0.045, bar: 0.16 };
+export const milkyWay: Place & { readonly galaxy: GalaxyShape } = {
+  name: 'The Milky Way', origin: 'handcrafted', position: { frame: milkyWayFrame, offset: [0, 0, 0] }, radius: GALAXY_RADIUS * LIGHT_YEAR,
+  closest: 0, axis: GALACTIC_POLE, arrival: { distance: 2.4, elevation: 0.75 }, galaxy: shape,
+  about: 'Our galaxy, from outside. Its size and arms follow measurements. The details are imagined.',
+};
+
+/** Directions along which the galaxy's shape is described, in light-years from its centre. */
+export const milkyWayAxes: GalaxyAxes = { x: TO_CENTRE, y: GALACTIC_POLE, z: cross(TO_CENTRE, GALACTIC_POLE), radius: GALAXY_RADIUS };
+export const crowdNearSun = (() => {
+  const { x, y, z, radius } = milkyWayAxes, p = sunPosition.offset;
+  return starDensity(shape, dot(p, x) / radius, dot(p, y) / radius, dot(p, z) / radius);
+})();
+
+// Kirshner, Oemler, Schechter and Shectman (1987, ApJ 314, 493): centred on 14h50m, +46 degrees, at 15,500 km/s, with
+// a radius of 62 Mpc for a Hubble constant of 50, so 31/h Mpc. Both lengths are converted here to 70 km/s per Mpc.
+const HUBBLE = 70;
+const VOID_DISTANCE = 15500 / HUBBLE; // 221 Mpc, or 722 million light-years
+const VOID_RADIUS = (62 * 50) / HUBBLE; // 44 Mpc, or 144 million light-years
+export const boötesVoid: Place = {
+  name: 'The Boötes Void', origin: 'catalogue', position: { frame: universe, offset: scale(celestial(222.5, 46), VOID_DISTANCE) },
+  radius: VOID_RADIUS * MEGAPARSEC, closest: 0, arrival: { distance: 0.12, elevation: 0 }, empty: true,
+  about: 'A real void, 290 million light-years across. Its few dozen real galaxies are not shown yet.',
+};
+
+/** Where nothing imagined may be put. */
+export const surveys: readonly Survey[] = [
+  { name: boötesVoid.name, of: 'galaxies', centre: boötesVoid.position, radius: boötesVoid.radius, source: 'Kirshner et al. 1987' },
+  { name: 'The Local Group', of: 'galaxies', centre: milkyWay.position, radius: 1.2 * MEGAPARSEC, source: 'Its real galaxies wait for the catalogues' },
+  { name: 'The nearest stars', of: 'stars', centre: sunPosition, radius: 4.2 * LIGHT_YEAR, source: 'No star lies closer than Proxima Centauri' },
+  { name: 'The galactic centre', of: 'stars', centre: sagittariusA.position, radius: 40 * LIGHT_YEAR, source: 'It has stars of its own, see stars.ts' },
+];
+
+const places: readonly Place[] = [earth, ...solar.places.filter((p) => p !== earth), sagittariusA, milkyWay, boötesVoid];
+export const handcrafted: Provider = { places: () => places };

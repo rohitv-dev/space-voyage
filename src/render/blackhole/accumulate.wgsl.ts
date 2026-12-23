@@ -30,12 +30,13 @@ fn sampleHistory(history: texture_2d<f32>, s: sampler, uv: vec2f, size: vec2f) -
 /**
  * offset: this frame's sample shift, in small pixels. traced: size of the small image, which may fill only a corner of its texture.
  * turned: how far a very distant point at this pixel moved, from the camera turning alone.
+ * trust: 1 for quick gas. Higher keeps more of the past, for things that never change by themselves.
  * frame: frames since the last reset. truth: 1 to average everything, for reference renders of a still view.
  */
 export const accumulateLayer = wgslFn(/* wgsl */ `
 fn accumulateLayer(
   layer: texture_2d<f32>, motion: texture_2d<f32>, history: texture_2d<f32>, historySampler: sampler,
-  pixel: vec2f, offset: vec2f, frame: f32, truth: f32, turned: vec2f, traced: vec2f,
+  pixel: vec2f, offset: vec2f, frame: f32, truth: f32, turned: vec2f, traced: vec2f, trust: f32,
 ) -> vec4f {
   let small = vec2i(traced);
   let size = vec2f(textureDimensions(history));
@@ -76,8 +77,8 @@ fn accumulateLayer(
   // Keep the old colour within the range seen nearby now, which removes ghosts.
   // Gas streaming past the camera changes brightness as it goes, so the faster it moves, the less the past counts.
   let speed = smoothstep(2.0, 11.0, length((shift - turned) * size));
-  let spread = sqrt(max(square / 9.0 - mean * mean, vec4f(0.0))) * mix(1.25, 0.35, speed) + 0.002;
+  let spread = sqrt(max(square / 9.0 - mean * mean, vec4f(0.0))) * mix(1.25, 0.35, speed) * trust + 0.002;
   let old = clamp(sampleHistory(history, historySampler, origin, size), mean - spread, mean + spread);
-  let blend = max(1.0 / (frame + 1.0), mix(0.02 + 0.10 * nearest, 0.16, speed));
+  let blend = max(1.0 / (frame + 1.0), mix((0.02 + 0.10 * nearest) / trust, 0.16, speed));
   return mix(old, mix(current, soft / softWeights, speed), blend);
 }`, [helpers]);

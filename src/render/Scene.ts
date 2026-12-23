@@ -1,68 +1,67 @@
 import type { WebGPURenderer } from 'three/webgpu';
-import { horizonRadiusMetres } from '../physics/orbits';
-import { LIGHT_YEAR } from '../space/units';
-import { length } from '../space/vec3';
+import { sagittariusA } from '../world/handcrafted';
+import type { Space } from '../world/space';
 import type { Stars } from '../world/stars';
-import type { BlackHole } from '../world/types';
-import { BlackHolePass } from './blackhole/BlackHolePass';
+import { BlackHoleLayer } from './blackhole/BlackHoleLayer';
 import { createLightTable, type Lens } from './blackhole/lightTable';
 import { createNoise } from './blackhole/noise';
 import { Camera } from './Camera';
+import { StarLayer } from './cells/StarLayer';
+import type { Layer, Moment, RunPass } from './Layer';
+import { GalaxyLayer } from './galaxy/GalaxyLayer';
 import { Finish } from './post/Finish';
-import { StarField } from './sky/StarField';
-import type { View } from './view';
 
-/** Runs one named step of a frame, so that it can be timed. */
-export type RunPass = (name: string, run: () => void) => void;
-
-/** Everything that is drawn, in order. */
+/** Everything that is drawn: a list of layers, furthest first, then the finish that turns their light into a picture. */
 export class Scene {
   readonly lens: Lens;
-  readonly hole: BlackHolePass;
+  readonly hole: BlackHoleLayer;
+  readonly galaxy: GalaxyLayer;
   readonly finish: Finish;
   private readonly camera = new Camera();
-  private readonly stars: StarField;
+  private readonly layers: readonly Layer[];
   private cut = true;
 
-  constructor(private readonly renderer: WebGPURenderer, stars: Stars) {
+  constructor(private readonly renderer: WebGPURenderer, space: Space, stars: Stars) {
     this.lens = { table: createLightTable(renderer), noise: createNoise(7) };
-    this.stars = new StarField(renderer, this.camera, this.lens, stars);
-    this.hole = new BlackHolePass(renderer, this.camera, this.lens, this.stars.image);
+    this.hole = new BlackHoleLayer(renderer, this.camera, this.lens, stars, sagittariusA);
+    this.galaxy = new GalaxyLayer(renderer, this.camera, this.lens.noise);
+    this.layers = [this.galaxy, new StarLayer(renderer, this.camera, space), this.hole];
     this.finish = new Finish(renderer);
   }
 
-  /** most: the largest share of the size that the disc will be traced at. density: drawn pixels per window pixel. */
+  /** most: the largest share of the size that heavy effects will be drawn at. density: drawn pixels per window pixel. */
   resize(width: number, height: number, most: number, density: number): void {
     this.camera.size.value.set(width, height);
-    this.stars.resize(density);
-    this.hole.resize(most);
+    for (const layer of this.layers) layer.resize(most, density);
     this.finish.resize(width, height);
     this.cut = true;
   }
 
+  /** Forgets past frames, after a jump. */
+  reset(): void { this.cut = true; this.hole.pass.reset(); this.galaxy.reset(); }
+
+  setDetail(share: number, steps: number): void { for (const layer of this.layers) layer.setDetail?.(share, steps); }
+
   /** Builds every shader now, so nothing stalls later. */
   async prepare(): Promise<void> {
-    this.stars.place();
-    await this.stars.prepare();
-    await this.hole.prepare();
+    for (const layer of this.layers) await layer.prepare(this.finish.target);
     await this.finish.prepare();
   }
 
-  /** seconds: the time in the world. step: seconds since the last frame, or negative after a jump. */
-  render(blackHole: BlackHole, view: View, seconds: number, step: number, pass: RunPass): void {
-    const { renderer, stars, hole, finish } = this;
-    this.camera.update(view, hole.fresh);
-    stars.unit.value = horizonRadiusMetres(blackHole.solarMasses) / LIGHT_YEAR;
-    hole.update(blackHole, length(view.position), seconds);
-    pass('stars', () => { stars.place(); stars.draw(); });
-    pass('disc', () => hole.trace());
-    pass('past frames', () => hole.accumulate());
-    pass('ring and sky', () => {
-      renderer.setRenderTarget(finish.target);
-      hole.draw();
-      renderer.setRenderTarget(null);
-    });
-    pass('finish', () => { finish.measure(this.cut ? -1 : step); finish.draw(); });
+  render(moment: Moment, pass: RunPass): void {
+    const { renderer, finish } = this;
+    this.camera.update(moment.pose, this.cut);
+    const presence = this.layers.map((layer) => layer.update(moment));
+    const first = Math.max(0, presence.lastIndexOf('cover')); // whatever lies behind it stays hidden
+    renderer.setRenderTarget(finish.target);
+    // Alpha says how much glow may show. A covering layer sets its own.
+    renderer.setClearColor(0, presence[first] === 'cover' ? 0 : 1);
+    renderer.clear();
+    renderer.autoClear = false; // layers add to each other
+    this.layers.forEach((layer, i) => { if (i >= first && presence[i] !== 'rest') layer.draw(finish.target, pass); });
+    renderer.autoClear = true;
+    renderer.setRenderTarget(null);
+    pass('finish', () => { finish.measure(this.cut || moment.snap ? -1 : moment.step); finish.draw(); });
     this.cut = false;
   }
 }

@@ -1,12 +1,15 @@
 import type { FixedQuality } from '../render/QualitySettings';
 import type { View } from '../render/view';
 import { moves, type MoveName } from './autopilot';
-import { shots, viewFromShot, type ShotName } from './shots';
+import type { Place } from '../world/types';
+import { placeOf, shots, viewFromShot, type Shot, type ShotName } from './shots';
 
 /** Settings read from the page address. Players never need them; the tools in tools/ do. */
 export interface Options {
-  /** Where the camera starts. From shot, with distance, elevation, yaw, pitch and fov to adjust it. */
+  /** Where the camera starts. From shot, with distance, elevation, round, yaw, pitch and fov to adjust it. */
   readonly opening: View;
+  /** What the opening is measured from. */
+  readonly beside: Place;
   readonly stars: number;
   /** Hides the text on screen. */
   readonly clean: boolean;
@@ -30,9 +33,10 @@ export function readOptions(address: string): Options {
     if (!Object.hasOwn(from, key)) throw new Error(`Unknown ${name} "${key}". Known: ${Object.keys(from).join(', ')}`);
     return from[key as keyof T];
   };
-  const adjusted = Object.fromEntries(['distance', 'elevation', 'yaw', 'pitch', 'fov'].filter((k) => query.has(k)).map((k) => [k, number(k)]));
+  const adjusted = Object.fromEntries(['distance', 'elevation', 'round', 'yaw', 'pitch', 'fov'].filter((k) => query.has(k)).map((k) => [k, number(k)]));
+  const shot = pick<Record<ShotName, Shot>>(shots, 'shot', 'earth');
   return {
-    opening: viewFromShot({ ...pick<Record<ShotName, (typeof shots)[ShotName]>>(shots, 'shot', 'speck'), ...adjusted }),
+    opening: viewFromShot({ ...shot, ...adjusted }), beside: placeOf(shot),
     stars: number('stars') ?? 400000,
     clean: query.has('clean'),
     repeat: number('repeat') ?? 1,

@@ -1,6 +1,7 @@
-import type { View } from '../render/view';
+import { from, type Pose, type View } from '../render/view';
 import { displacement, move, rebase, type Position } from '../space/frames';
 import { add, cross, length, normalize, scale, type Vec3 } from '../space/vec3';
+import { room } from '../world/nearest';
 import type { Place } from '../world/types';
 
 /** What the player asks for this frame. Movement is -1..1 per axis, turning is in radians. */
@@ -10,15 +11,12 @@ export interface FlightInput {
   readonly boost: boolean;
 }
 
-export interface Flight {
-  readonly position: Position;
+export interface Flight extends Pose {
   readonly velocity: Vec3; // metres per second
-  /** Smoothed throttle. Speed is this times the distance, so braking always keeps up with the approach. */
+  /** Smoothed throttle. Speed is this times the room around the camera, so braking always keeps up with the approach. */
   readonly drive: Vec3;
-  readonly right: Vec3;
-  readonly up: Vec3;
-  readonly forward: Vec3;
-  readonly fov: number;
+  /** How fast an automatic flight is turning, in radians per second. */
+  readonly turning?: number;
 }
 
 export const SPEED = 0.45; // share of the remaining distance covered per second
@@ -33,9 +31,8 @@ export function startFlight(view: View, near: Place): Flight {
 }
 
 /** The camera as seen from a place, in that place's radii. */
-export function flightView(flight: Flight, near: Place): View {
-  const { right, up, forward, fov } = flight;
-  return { position: scale(displacement(near.position, flight.position), 1 / near.radius), right, up, forward, fov };
+export function flightView({ position, right, up, forward, fov }: Pose, near: Place): View {
+  return { position: from(near, position), right, up, forward, fov };
 }
 
 export const spin = (a: Vec3, b: Vec3, angle: number): [Vec3, Vec3] => [
@@ -43,8 +40,17 @@ export const spin = (a: Vec3, b: Vec3, angle: number): [Vec3, Vec3] => [
   add(scale(b, Math.cos(angle)), scale(a, -Math.sin(angle))),
 ];
 
-/** One step of free flight. near is the closest place: it sets the pace, so the camera slows down as it arrives. */
-export function stepFlight(flight: Flight, input: FlightInput, seconds: number, near: Place): Flight {
+/** Keeps a position outside a place's limit, sliding around it rather than stopping dead. */
+export function holdOutside(position: Position, { position: centre, radius, closest }: Place): Position {
+  const offset = displacement(centre, position), distance = length(offset), limit = radius * closest;
+  return distance < limit ? move(centre, scale(offset, limit / Math.max(distance, 1))) : position;
+}
+
+/**
+ * One step of free flight. near is the place that leaves the least room: it sets the pace, so the camera slows down as
+ * it arrives. room: metres, when something else should set the pace.
+ */
+export function stepFlight(flight: Flight, input: FlightInput, seconds: number, near: Place, space = room(near, flight.position)): Flight {
   let { right, up, forward } = flight;
   [forward, right] = spin(forward, right, input.turn[0]);
   [forward, up] = spin(forward, up, input.turn[1]);
@@ -54,18 +60,11 @@ export function stepFlight(flight: Flight, input: FlightInput, seconds: number, 
   right = normalize(cross(forward, up));
   up = cross(right, forward);
 
-  const { radius, closest } = near;
-  const here = scale(displacement(near.position, flight.position), 1 / radius);
-  const distance = length(here);
   const wanted = add(add(scale(right, input.move[0]), scale(up, input.move[1])), scale(forward, input.move[2]));
   const target = scale(wanted, (input.boost ? BOOST : 1) / Math.max(1, length(wanted)));
   const blend = 1 - Math.exp(-seconds / RESPONSE);
   const drive = add(scale(flight.drive, 1 - blend), scale(target, blend));
-  const velocity = scale(drive, SPEED * Math.max(distance - closest, 0.15) * radius);
-
-  let position = move(flight.position, scale(velocity, seconds));
-  const next = scale(displacement(near.position, position), 1 / radius);
-  // Slide around the limit rather than stopping dead.
-  if (length(next) < closest) position = move(near.position, scale(next, (radius * closest) / length(next)));
+  const velocity = scale(drive, SPEED * space);
+  const position = holdOutside(move(flight.position, scale(velocity, seconds)), near);
   return { ...flight, position: rebase(position), velocity, drive, right, up, forward };
 }

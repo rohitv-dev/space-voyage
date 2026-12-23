@@ -1,15 +1,28 @@
 import type { View } from '../render/view';
-import { cross, type Vec3 } from '../space/vec3';
+import { displacement } from '../space/frames';
+import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
+import { ECLIPTIC_POLE } from '../world/solarSystem';
+import { GALACTIC_POLE } from '../world/directions';
+import { boötesVoid, earth, milkyWay, moon, sagittariusA, solar, sun } from '../world/handcrafted';
+import type { Place } from '../world/types';
 
-/** A fixed view of a black hole. Distance is in horizon radii, angles in degrees. */
+/** A fixed view of a place. Distance is in its radii, angles in degrees. */
 export interface Shot {
   readonly distance: number;
   readonly elevation: number;
-  /** Turn right and up from looking straight at the hole. */
+  /** Turn right and up from looking straight at the place. */
   readonly yaw: number;
   readonly pitch: number;
   readonly fov: number; // vertical
+  /** Sagittarius A* if missing. */
+  readonly place?: Place;
+  /** Walks round the place. For planets, 0 is above noon. */
+  readonly round?: number;
+  /** Look at this place instead, level with it. yaw and pitch still turn away from there. */
+  readonly look?: Place;
 }
+
+const saturn = solar.places.find(({ name }) => name === 'Saturn')!;
 
 export const shots = {
   /** One light-year out. */
@@ -22,22 +35,54 @@ export const shots = {
   /** At right angles to the hole, where a tear once appeared. */
   'side-on': { distance: 5, elevation: 35, yaw: 0, pitch: -90, fov: 50 },
   'inside-disc': { distance: 7, elevation: 2.3, yaw: 32, pitch: 0, fov: 68 },
+
+  /** Where the game starts: 20,000 km above Earth. */
+  earth: { place: earth, distance: 4.14, elevation: 12, round: 62, yaw: -9, pitch: 3, fov: 50 },
+  moon: { place: moon, distance: 4, elevation: 8, round: 60, yaw: 0, pitch: 0, fov: 50 },
+  saturn: { place: saturn, distance: 6, elevation: 14, round: 50, yaw: 0, pitch: 0, fov: 50 },
+  sun: { place: sun, distance: 700, elevation: 10, yaw: 12, pitch: 0, fov: 50 },
+  /** The night sky towards the centre of the galaxy, from beyond Neptune. */
+  'milky-way-inside': { place: sun, distance: 12000, elevation: 30, look: milkyWay, yaw: 0, pitch: 0, fov: 80 },
+  /** The same sky in the other direction, where the galaxy is thin. */
+  'milky-way-outwards': { place: sun, distance: 12000, elevation: 30, look: milkyWay, yaw: 130, pitch: 10, fov: 80 },
+  'milky-way': { place: milkyWay, distance: 2.4, elevation: 43, yaw: 0, pitch: 0, fov: 50 },
+  'milky-way-side': { place: milkyWay, distance: 2.4, elevation: 4, round: 40, yaw: 0, pitch: 0, fov: 50 },
+  void: { place: boötesVoid, distance: 0.12, elevation: 0, yaw: 0, pitch: 0, fov: 50 },
 } satisfies Record<string, Shot>;
 
 export type ShotName = keyof typeof shots;
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
+const mix = (a: Vec3, s: number, b: Vec3, t: number): Vec3 => add(scale(a, s), scale(b, t));
 
-/** The disc lies in the xz plane. */
+/** Directions to measure a place from: its pole, the way to walk out from it, and the way round. */
+function basis(place?: Place): [Vec3, Vec3, Vec3] {
+  if (!place?.axis) return [[0, 1, 0], [0, 0, 1], [1, 0, 0]];
+  const pole = place.body ? ECLIPTIC_POLE : GALACTIC_POLE;
+  const { frame } = place.position;
+  // Planets are measured from the side facing the Sun. Their frames sit in the Sun's.
+  const out = place.body?.sun ? normalize(sub(scale(pole, dot(frame.origin, pole)), frame.origin)) : normalize(cross(pole, [1, 0, 0]));
+  return [pole, out, cross(pole, out)];
+}
+
+/** For the black hole, the disc lies in the xz plane. */
 export function viewFromShot(shot: Shot): View {
-  const e = radians(shot.elevation), y = radians(shot.yaw), p = radians(shot.pitch);
-  const position: Vec3 = [0, Math.sin(e) * shot.distance, Math.cos(e) * shot.distance];
-  const inward: Vec3 = [0, -Math.sin(e), -Math.cos(e)];
-  const right0: Vec3 = [1, 0, 0];
+  const e = radians(shot.elevation), y = radians(shot.yaw), p = radians(shot.pitch), r = radians(shot.round ?? 0);
+  const [pole, out, side] = basis(shot.place);
+  const around = shot.round ? mix(out, Math.cos(r), side, Math.sin(r)) : out;
+  const position = mix(pole, Math.sin(e) * shot.distance, around, Math.cos(e) * shot.distance);
+  let inward = mix(pole, -Math.sin(e), around, -Math.cos(e));
+  let right0 = shot.round ? mix(side, Math.cos(r), out, -Math.sin(r)) : side;
+  if (shot.look) {
+    const eye = add(displacement(shot.look.position, placeOf(shot).position), scale(position, placeOf(shot).radius));
+    inward = scale(normalize(eye), -1);
+    right0 = normalize(cross(inward, shot.look.axis ?? pole));
+  }
   const up0 = cross(right0, inward);
-  const mix = (a: Vec3, s: number, b: Vec3, t: number): Vec3 => [a[0] * s + b[0] * t, a[1] * s + b[1] * t, a[2] * s + b[2] * t];
   const level = mix(inward, Math.cos(y), right0, Math.sin(y));
   const right = mix(right0, Math.cos(y), inward, -Math.sin(y));
   const forward = mix(level, Math.cos(p), up0, Math.sin(p));
   return { position, right, forward, up: cross(right, forward), fov: shot.fov };
 }
+
+export const placeOf = (shot: Shot): Place => shot.place ?? sagittariusA;

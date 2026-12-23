@@ -9,7 +9,7 @@ import {
 } from 'three/tsl';
 import type { Stars } from '../../world/stars';
 import type { Lens } from '../blackhole/lightTable';
-import type { Camera } from '../Camera';
+import type { Camera, Eye } from '../Camera';
 import { storageTexture } from '../textures';
 import { LENS_SIZE, lensEntry, placeStar, readStarLight } from './sky.wgsl';
 
@@ -33,9 +33,9 @@ export class StarField {
   /** Three.js wants one, though the shader places the stars itself. */
   private readonly unused = new OrthographicCamera();
 
-  constructor(private readonly renderer: WebGPURenderer, private readonly shared: Camera, lens: Lens, stars: Stars) {
+  constructor(private readonly renderer: WebGPURenderer, private readonly shared: Camera, position: Eye, lens: Lens, stars: Stars) {
     const lut = texture(lens.table), noise = texture3D(lens.noise);
-    const { now: { eye, right, up, forward }, scale } = shared;
+    const { now: { right, up, forward }, scale } = shared, eye = position.now;
 
     const lensTexture = storageTexture(LENS_SIZE, 1, FloatType);
     this.lensNode = Fn(() => {
@@ -111,8 +111,11 @@ export class StarField {
   place(): void { this.renderer.compute([this.lensNode, this.clearNode, this.placeNode]); }
 
   draw(): void {
+    const { autoClear } = this.renderer;
+    this.renderer.autoClear = true;
     this.renderer.setRenderTarget(this.target);
     this.renderer.render(this.mesh, this.unused);
     this.renderer.setRenderTarget(null);
+    this.renderer.autoClear = autoClear;
   }
 }

@@ -6,22 +6,33 @@
 | --- | --- | --- |
 | `src/physics` | Light bending and orbits | No Three.js. Tested against known answers |
 | `src/space` | Nested frames, positions, vectors | No Three.js. All 64-bit |
-| `src/world` | Places, stars, seeded random numbers | Everything made up has the origin `imagined` |
-| `src/flight` | Steering and automatic flight, to any `Place` | No Three.js |
+| `src/world` | Places, the solar system, cells of imagined stars and galaxies, surveyed regions | No Three.js. Everything made up has the origin `imagined` |
+| `src/flight` | Steering, warp speed and automatic flight, to any `Place` | No Three.js |
+| `src/game` | `Voyage.ts`: where the camera is, where it is going, and what is there | No Three.js |
+| `src/ui` | The list of destinations, the label and the help | Plain page elements |
 | `src/render` | Everything drawn. Start at `Scene.ts` | Shaders live in `*.wgsl.ts` files |
 | `src/debug` | Overlay, fixed shots, options in the page address | Used by the tools |
 | `tools` | Checks that run the real game in Chrome | All built on `browser.mjs` |
 
-`main.ts` only connects these parts. `Scene` draws one frame: stars, disc, past frames, ring and sky, finish. All passes share one `Camera` and one `Lens` (the light-bending table and the noise).
+`main.ts` only connects these parts.
+
+**Layers.** `Scene` draws a list of layers, furthest first, then `Finish` turns their light into a picture. Every layer has the interface in `Layer.ts`, and says each frame whether it rests, shows, or covers all the layers before it. Close to the black hole its layer covers everything, so nothing else is drawn. All layers share one `Camera`, which holds only directions. Each keeps its own `Eye`: the camera's position from the layer's own origin, in its own unit.
+
+**Cells.** `CellStream` keeps cubes of cells filled around the camera, on several levels. Each level has cells twice as large, holding brighter objects. A `CellSource` decides what is in a cell, from its coordinates and the world seed alone. A worker runs it. `CellSprites` draws the result.
+
+**Surveyed regions.** Sources ask `surveys.ts` before placing anything. Add a region there to keep it free of imagined objects.
+
+**Visiting.** An imagined star or galaxy becomes a `Place` with its own frames when the player picks it. `Voyage` removes them after the player has left.
 
 ## Checks
 
 | Command | What it does |
 | --- | --- |
 | `npm run check` | Types, tests and build |
-| `npm run check:gpu` | Table accuracy, controls, quality scaling, flicker, and two full flights. Takes about 2 minutes |
+| `npm run check:gpu` | Table accuracy, controls, quality scaling, flicker, and all the flights of `journey.mjs`. Takes about 5 minutes |
 | `node tools/sweep.mjs` | Times the slowest views. Fails above 12 ms at 1080p |
-| `node tools/shots.mjs folder` | Saves the seven review shots. `sh tools/compare.sh folder` puts them beside the references |
+| `node tools/journey.mjs names` | Flies chosen routes, such as `void` or `earth,disc`, and looks for pops and slow frames |
+| `node tools/shots.mjs folder` | Saves the review shots. `sh tools/compare.sh folder` puts them beside the references |
 | `node tools/truth.mjs "shot=tilted&move=orbit"` | Compares the fast picture with a perfect one |
 
 The tools need Chrome. Sheets and comparisons also need ImageMagick, and timings need `nvidia-smi`. Pictures go to `captures/`, which Git ignores. Add options such as `?shot=tilted&distance=20` to the page address to open a view directly; `src/debug/options.ts` lists them all.
@@ -36,4 +47,5 @@ The tools need Chrome. Sheets and comparisons also need ImageMagick, and timings
 - **Invalid pixels:** the glow spreads one invalid pixel into a large black box. Never take the square root of something that rounding can make negative.
 - **WGSL:** `from` and `where` are reserved words.
 - **WebGPU only:** `device.ts` creates the device itself, because Three.js would silently fall back to WebGL.
+- **Speed of imagined things:** cells, like everything, are measured from the camera in 64 bits. Only the small result may go to the graphics card.
 - **Reference images** are not in Git and must never reach the build.

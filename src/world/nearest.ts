@@ -2,11 +2,17 @@ import { displacement, type Position } from '../space/frames';
 import { length } from '../space/vec3';
 import type { Place } from './types';
 
-/** The place whose surface is closest to a position. */
-export function nearest(places: readonly Place[], position: Position): Place {
+/** Metres of room at a position: how far it is from where flight near this place is held. Never quite 0. */
+export function room({ position, radius, closest }: Place, at: Position): number {
+  return Math.max(length(displacement(position, at)) / radius - closest, 0.15) * radius;
+}
+
+/** The place that leaves the least room, which sets the pace of flight. Empty regions do not count. */
+export function nearest(places: readonly Place[], at: Position): Place {
   let best = places[0], least = Infinity;
   for (const place of places) {
-    const gap = length(displacement(place.position, position)) - place.radius;
+    if (place.empty) continue;
+    const gap = room(place, at);
     if (gap < least) { least = gap; best = place; }
   }
   return best;

@@ -1,0 +1,150 @@
+import {
+  CustomBlending, MeshBasicNodeMaterial, OneFactor, QuadMesh, SrcAlphaFactor, Vector2, Vector3, Vector4, ZeroFactor,
+  type Data3DTexture, type Node, type RenderTarget, type WebGPURenderer,
+} from 'three/webgpu';
+import { Fn, globalId, sampler, screenCoordinate, texture, texture3D, textureLoad, textureStore, uniform, uvec2, vec2 } from 'three/tsl';
+import { cross, dot, length, type Vec3 } from '../../space/vec3';
+import { sidesOf, TO_CENTRE } from '../../world/directions';
+import { milkyWay } from '../../world/handcrafted';
+import { smooth, type GalaxyShape } from '../../world/galaxyShape';
+import { UP, type Place } from '../../world/types';
+import { accumulateLayer } from '../blackhole/accumulate.wgsl';
+import { cameraRay, Eye, screenOf, type Camera } from '../Camera';
+import type { Layer, Moment, Presence, RunPass } from '../Layer';
+import { haltonOffset, rayJitter } from '../jitter';
+import { storageTexture } from '../textures';
+import { from } from '../view';
+import { galaxyMotion, showGalaxy, traceGalaxy } from './galaxy.wgsl';
+
+type Galaxy = Place & { readonly galaxy: GalaxyShape };
+/** Radius on screen, in pixels, between which an imagined galaxy grows from a small picture into a volume. */
+export const VOLUME_FROM = [40, 90] as const;
+/** The Milky Way has no small picture. It fades in as a point. */
+const POINT_FROM = [1.5, 5] as const;
+
+/** Directions along which a galaxy's shape is described. */
+function axesOf(place: Place): [Vec3, Vec3, Vec3] {
+  const y = place.axis ?? UP;
+  const x = place === milkyWay ? TO_CENTRE : sidesOf(y)[0];
+  return [x, y, cross(x, y)];
+}
+
+/** Draws the one galaxy that matters most as a volume of light and dust, from outside or from within. */
+export class GalaxyLayer implements Layer {
+  private readonly eye = new Eye();
+  private readonly aim = { right: uniform(new Vector3()), up: uniform(new Vector3()), forward: uniform(new Vector3()) };
+  private readonly oldAim = { right: uniform(new Vector3()), up: uniform(new Vector3()), forward: uniform(new Vector3()) };
+  private readonly plan = uniform(new Vector4());
+  private readonly build = uniform(new Vector4());
+  private readonly steps = uniform(40);
+  private readonly presence = uniform(1);
+  private readonly brightness = uniform(1);
+  private readonly offset = uniform(new Vector2());
+  private readonly frame = uniform(0);
+  private readonly traced = uniform(new Vector2(1, 1));
+  private readonly small = [storageTexture(), storageTexture()];
+  private readonly large = [storageTexture(), storageTexture()];
+  private readonly traceNode;
+  private readonly accumulateNodes;
+  private readonly screens: QuadMesh[];
+  private count = 0;
+  private shown?: Place;
+
+  constructor(private readonly renderer: WebGPURenderer, private readonly camera: Camera, clouds: Data3DTexture) {
+    const [direct, motion] = this.small, noise = texture3D(clouds), { scale, size } = camera;
+    this.traceNode = Fn(() => {
+      const pixel = vec2(globalId.xy);
+      const screen = pixel.add(0.5).add(this.offset).div(this.traced).toVar();
+      const ray = (cameraRay({ screen, ...this.aim, scale }) as unknown as Node<'vec3'>).toVar();
+      textureStore(direct, uvec2(globalId.xy), (traceGalaxy({
+        noise, s: sampler(noise), eye: this.eye.now, ray, plan: this.plan, build: this.build, brightness: this.brightness,
+        jitter: rayJitter({ pixel, frame: this.frame }), maxSteps: this.steps,
+      }) as unknown as Node<'vec4'>).toVar());
+      textureStore(motion, uvec2(globalId.xy), galaxyMotion({ eye: this.eye.now, ray, screen, oldEye: this.eye.before, ...this.oldAim, scale }));
+    })().computeKernel([8, 8]);
+
+    this.accumulateNodes = [0, 1].map((target) => Fn(() => {
+      const screen = vec2(globalId.xy).add(0.5).div(size).toVar();
+      const turned = (screenOf({ ray: cameraRay({ screen, ...this.aim, scale }), ...this.oldAim, scale }) as unknown as Node<'vec2'>).sub(screen).toVar();
+      const old = texture(this.large[1 - target]);
+      textureStore(this.large[target], uvec2(globalId.xy), accumulateLayer({
+        layer: texture(direct), motion: texture(motion), history: old, historySampler: sampler(old),
+        pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: 0, turned, traced: this.traced, trust: 2.5,
+      }));
+    })().computeKernel([8, 8]));
+
+    this.screens = [0, 1].map((target) => {
+      const material = new MeshBasicNodeMaterial({
+        transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: SrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
+        depthTest: false, depthWrite: false,
+      });
+      material.outputNode = showGalaxy({ stored: textureLoad(this.large[target], screenCoordinate.xy.toIVec2()), presence: this.presence }) as unknown as Node<'vec4'>;
+      return new QuadMesh(material);
+    });
+  }
+
+  async prepare(target: RenderTarget): Promise<void> {
+    this.renderer.compute(this.traceNode, [1, 1, 1]);
+    for (const node of this.accumulateNodes) this.renderer.compute(node, [1, 1, 1]);
+    this.renderer.setRenderTarget(target);
+    for (const screen of this.screens) await this.renderer.compileAsync(screen, screen.camera);
+    this.renderer.setRenderTarget(null);
+  }
+
+  resize(most: number): void {
+    const { x: width, y: height } = this.camera.size.value;
+    for (const image of this.large) image.setSize(width, height, 1);
+    for (const image of this.small) image.setSize(Math.ceil(width * most), Math.ceil(height * most), 1);
+    this.setDetail(most, this.steps.value);
+    this.count = 0;
+  }
+
+  setDetail(share: number, steps: number): void {
+    const { x, y } = this.camera.size.value, room = this.small[0].image as { width: number; height: number };
+    this.traced.value.set(Math.min(room.width, Math.round(x * share)), Math.min(room.height, Math.round(y * share)));
+    this.steps.value = steps * 1.1; // this number is meant for the disc of the black hole
+  }
+
+  reset(): void { this.count = 0; }
+
+  update({ pose, places }: Moment): Presence {
+    let best: Galaxy | undefined, size = 0;
+    for (const place of places) {
+      if (!place.galaxy) continue;
+      const apparent = 1 / length(from(place, pose.position));
+      if (apparent > size) { size = apparent; best = place as Galaxy; }
+    }
+    const pixels = size / this.camera.pixelAngle.value;
+    const [least, full] = best?.origin === 'imagined' ? VOLUME_FROM : POINT_FROM;
+    if (!best || pixels < least) { this.count = 0; this.shown = undefined; return 'rest'; }
+    if (best !== this.shown) this.count = 0;
+    this.shown = best;
+    const cut = this.count === 0;
+    const t = Math.min(1, (pixels - least) / (full - least));
+    this.presence.value = t * t * (3 - 2 * t);
+
+    // Everything is turned to the galaxy's own axes here, so the shader never needs to.
+    const axes = axesOf(best), local = (v: Vec3): Vec3 => [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])];
+    this.eye.update(local(from(best, pose.position)), cut);
+    for (const key of ['right', 'up', 'forward'] as const) {
+      this.oldAim[key].value.copy(this.aim[key].value);
+      this.aim[key].value.set(...local(pose[key]));
+      if (cut) this.oldAim[key].value.copy(this.aim[key].value);
+    }
+    // Eyes adapt to the crowded middle. Without this, the core would fill the whole sky with light.
+    this.brightness.value = 0.36 * (0.07 + 0.93 * smooth(0.02, 0.42, 1 / size));
+    const g = best.galaxy;
+    this.plan.value.set(g.arms, 1 / Math.tan(g.pitch), g.turn, g.seed);
+    this.build.value.set(g.disc, g.thickness, g.bulge, g.bar);
+    this.offset.value.set(...haltonOffset(this.count));
+    this.frame.value = this.count++;
+    return 'show';
+  }
+
+  draw(target: RenderTarget, pass: RunPass): void {
+    const groups = ({ x, y }: Vector2) => [Math.ceil(x / 8), Math.ceil(y / 8), 1];
+    pass('galaxy', () => this.renderer.compute(this.traceNode, groups(this.traced.value)));
+    pass('galaxy past', () => this.renderer.compute(this.accumulateNodes[this.count % 2], groups(this.camera.size.value)));
+    pass('galaxy show', () => { this.renderer.setRenderTarget(target); this.screens[this.count % 2].render(this.renderer); });
+  }
+}

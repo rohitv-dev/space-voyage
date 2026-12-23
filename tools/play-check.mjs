@@ -23,6 +23,7 @@ await withGame(async (open) => {
   await page.mouse.move(640, 360); await page.mouse.down(); await page.mouse.move(760, 330, { steps: 8 }); await page.mouse.up();
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${out}/looked-aside.png` });
+  await page.mouse.move(760, 330); await page.mouse.down(); await page.mouse.move(640, 360, { steps: 8 }); await page.mouse.up();
 
   await page.keyboard.press('KeyF');
   await page.waitForTimeout(200);
@@ -30,6 +31,13 @@ await withGame(async (open) => {
   await hold('KeyA', 100);
   expect('steering takes back control', !await flying());
 
+  await page.keyboard.press('KeyM');
+  expect('M opens the destinations', await page.locator('#destinations.open').isVisible());
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  expect('Enter flies to one, and closes the list', await flying() && !await page.locator('#destinations.open').count());
+  await hold('KeyA', 100);
   const panel = page.locator('#overlay');
   const hidden = !await panel.isVisible();
   await page.keyboard.press('KeyP');

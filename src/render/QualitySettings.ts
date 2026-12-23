@@ -85,6 +85,6 @@ export class QualitySettings {
 
   private applyDetail(): void {
     const { share, steps } = detail(this.tier, this.level);
-    this.scene.hole.setDetail(this.override.scale ?? share, this.override.steps ?? steps);
+    this.scene.setDetail(this.override.scale ?? share, this.override.steps ?? steps);
   }
 }

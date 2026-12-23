@@ -1,4 +1,6 @@
 import type { Position } from '../space/frames';
+import type { Vec3 } from '../space/vec3';
+import type { GalaxyShape } from './galaxyShape';
 
 /** Where an object comes from. "imagined" objects are always labelled as such to the player. */
 export type Origin = 'catalogue' | 'handcrafted' | 'imagined';
@@ -19,20 +21,43 @@ export interface BlackHole {
   readonly timeScale: number;
 }
 
+/** Look of one star, planet or moon. */
+export interface Body {
+  readonly kind: 'star' | 'earth' | 'rock' | 'gas';
+  /** Main colour, 0..1. For a star, the colour of its light. */
+  readonly colour: Vec3;
+  readonly seed: number;
+  /** Rings, from inner to outer edge, in radii. */
+  readonly rings?: readonly [number, number];
+  /** The star that lights it. */
+  readonly sun?: Position;
+}
+
 export interface Place {
   readonly name: string;
   readonly origin: Origin;
   readonly position: Position;
   /** Metres. Flight near a place is measured in these. */
   readonly radius: number;
-  /** The camera is gently held outside this distance, in radii. */
+  /** The camera is gently held outside this distance, in radii. 0 for things you can fly through. */
   readonly closest: number;
   /** Where an automatic flight ends: distance in radii, and radians above the place's equator. */
   readonly arrival: { readonly distance: number; readonly elevation: number };
+  /** Its north pole. Straight up if missing. */
+  readonly axis?: Vec3;
+  /** One short sentence for the label. */
+  readonly about?: string;
+  // What it is. At most one of these.
   readonly blackHole?: BlackHole;
+  readonly body?: Body;
+  readonly galaxy?: GalaxyShape;
+  /** An empty region. It never sets the pace of flight. */
+  readonly empty?: true;
 }
 
 /** The one interface shared by catalogues, handcrafted places and procedural generation. */
 export interface Provider {
   places(): readonly Place[];
 }
+
+export const UP: Vec3 = [0, 1, 0];

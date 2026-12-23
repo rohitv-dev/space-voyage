@@ -8,7 +8,8 @@ describe('options in the page address', () => {
     expect(options.quality.fixed).toBe(false);
     expect(options.frames).toBe(0);
     expect(options.time).toBeUndefined();
-    expect(length(options.opening.position)).toBeCloseTo(7.449e5, 0);
+    expect(options.beside.name).toBe('Earth');
+    expect(length(options.opening.position)).toBeCloseTo(4.14, 2);
   });
 
   it('adjust a shot and fix the quality', () => {

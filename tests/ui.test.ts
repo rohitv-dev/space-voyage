@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { move } from '../src/space/frames';
+import { LIGHT_YEAR } from '../src/space/units';
+import { groupPlaces, metresTo } from '../src/ui/groups';
+import { distanceText, nameInside, originMark, originText, speedText } from '../src/ui/words';
+import { boötesVoid, earth, handcrafted, milkyWay, sagittariusA, sun } from '../src/world/handcrafted';
+import type { Place } from '../src/world/types';
+
+const star: Place = { ...sun, name: 'Star ABC', origin: 'imagined' };
+const galaxy: Place = { ...milkyWay, name: 'Galaxy ABC', origin: 'imagined' };
+
+describe('words', () => {
+  it('tells distances', () => {
+    const cases: [number, string][] = [
+      [0, '0.0 km'], [5.34e3, '5.3 km'], [9.97e3, '10 km'], [8.5e5, '850 km'], [2e7, '20,000 km'], [9.99999e8, '1.0 million km'],
+      [1.2e9, '1.2 million km'], [4.3e12, '4.3 billion km'], [0.099 * LIGHT_YEAR, '937 billion km'],
+      [0.1 * LIGHT_YEAR, '0.1 light-years'], [0.8 * LIGHT_YEAR, '0.8 light-years'], [26670 * LIGHT_YEAR, '26,700 light-years'],
+      [2.5e6 * LIGHT_YEAR, '2.5 million light-years'], [7.22e8 * LIGHT_YEAR, '722 million light-years'],
+    ];
+    for (const [metres, text] of cases) expect(distanceText(metres)).toBe(text);
+  });
+
+  it('tells speeds, and says nothing when almost still', () => {
+    const light = 299792458;
+    const cases: [number, string][] = [
+      [0, ''], [100, ''], [1.2e4, '12 km/s'], [1.5e8, '150,000 km/s'], [light, 'light speed'], [3 * light, '3 times light speed'],
+      [2.4e6 * light, '2.4 million times light speed'], [5e9 * light, '5.0 billion times light speed'], [6e15 * light, '6,000 trillion times light speed'],
+    ];
+    for (const [speed, text] of cases) expect(speedText(speed)).toBe(text);
+  });
+
+  it('says what is real', () => {
+    expect([boötesVoid, earth, star].map(originText)).toEqual(['Real', 'Real place, drawn by us', 'Imagined']);
+    expect([boötesVoid, earth, star].map(originMark)).toEqual(['Real', 'Real', 'Imagined']);
+    expect(nameInside(boötesVoid)).toBe('the Boötes Void');
+  });
+});
+
+describe('the list of destinations', () => {
+  it('groups every place once', () => {
+    const all = [...handcrafted.places(), star, galaxy], groups = groupPlaces(all);
+    expect(groups.map((group) => group.title)).toEqual(['Near Earth and the Sun', 'In our galaxy', 'Far away']);
+    expect(groups[0].places[0]).toBe(earth);
+    expect(groups[0].places).toContain(sun);
+    expect(groups[1].places).toEqual([sagittariusA, star]);
+    expect(groups[2].places).toEqual([milkyWay, boötesVoid, galaxy]);
+    expect(groups.flatMap((group) => group.places)).toHaveLength(all.length);
+  });
+
+  it('leaves out empty groups', () => expect(groupPlaces([boötesVoid]).map((group) => group.title)).toEqual(['Far away']));
+
+  it('measures to the surface of solid things only', () => {
+    const above = (place: Place, metres: number) => move(place.position, [metres, 0, 0]);
+    expect(metresTo(earth, above(earth, earth.radius + 2e7))).toBeCloseTo(2e7, 0);
+    expect(metresTo(earth, earth.position)).toBe(0);
+    expect(metresTo(milkyWay, above(milkyWay, LIGHT_YEAR)) / LIGHT_YEAR).toBeCloseTo(1);
+  });
+});

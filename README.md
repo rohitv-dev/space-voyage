@@ -2,11 +2,19 @@
 
 A relaxing space exploration game that runs in your browser. No combat, no timers, no way to fail.
 
-So far there is one place to visit: Sagittarius A*, the black hole at the centre of the Milky Way. Start a light-year away, where it is only a speck, and fly in until you skim its glowing disc.
+You start above Earth, and nothing moves until you do. Circle the planets, drift among the stars, or leave the galaxy, in any direction and for as long as you like. There are no loading screens.
 
+Two places to try:
+
+- **Sagittarius A\*,** the black hole at the centre of the Milky Way. Fly in until you skim its glowing disc.
+- **The Boötes Void,** a real region with almost no galaxies. The flight there takes about 90 seconds, from Earth past streaking stars and thousands of galaxies.
+
+What is real, and what is not:
+
+- Distances and sizes are true. The planets stand about where they were on 23 December 2026, and do not move.
+- The stars and galaxies in between are imagined, and the game says so. They never fill the known void.
 - The black hole is at its true size, and its gravity bends the light of the disc and stars around it.
 - The disc's colour and brightness are artistic, since the real one is dim. Its gas also moves much faster than in reality.
-- The stars around it are imagined.
 
 **Play it:** https://rohitv-dev.github.io/space-voyage/ (needs a current Chrome or Edge on a computer)
 
@@ -19,7 +27,9 @@ So far there is one place to visit: Sagittarius A*, the black hole at the centre
 | Space / C | Up / down |
 | Q / E | Roll |
 | Shift | Fly faster |
-| F | Fly to the black hole |
+| M | Choose a destination |
+| F | Fly to what you look at, or stop |
+| H | Show or hide the help |
 | G | Change quality |
 | P | Show performance |
 
@@ -40,6 +50,6 @@ It is tuned for 60 fps at 1080p on a GTX 1660 Super. Quality drops automatically
 
 ## Credits
 
-Built with [Three.js](https://threejs.org). The look was guided by images from NASA's Goddard Space Flight Center, the NASA Scientific Visualization Studio, and the NASA/ESA Hubble Space Telescope. They are not part of the game. Full credits are in [references/notes.md](references/notes.md).
+Built with [Three.js](https://threejs.org). The look was guided by images from NASA's Goddard Space Flight Center, the NASA Scientific Visualization Studio, the NASA/ESA Hubble Space Telescope, NASA's EPIC camera, ESO, the NASA/ESA/CSA Webb telescope and the TNG simulations. They are not part of the game. Full credits are in [references/notes.md](references/notes.md).
 
 Just for fun, built with Claude.

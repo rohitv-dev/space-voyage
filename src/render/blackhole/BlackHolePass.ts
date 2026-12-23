@@ -1,10 +1,11 @@
-import { MeshBasicNodeMaterial, QuadMesh, Vector2, Vector4, type Node, type Texture, type WebGPURenderer } from 'three/webgpu';
+import { CustomBlending, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, QuadMesh, Vector2, Vector4, type Node, type Texture, type WebGPURenderer } from 'three/webgpu';
 import {
-  Fn, globalId, sampler, screenCoordinate, texture, texture3D, textureLoad, textureStore, uniform, uvec2, vec2, wgslFn,
+  Fn, globalId, sampler, screenCoordinate, texture, texture3D, textureLoad, textureStore, uniform, uvec2, vec2,
 } from 'three/tsl';
 import { lightCrossingSeconds } from '../../physics/orbits';
 import type { BlackHole } from '../../world/types';
-import { cameraRay, screenOf, type Camera } from '../Camera';
+import { cameraRay, screenOf, type Camera, type Eye } from '../Camera';
+import { haltonOffset, rayJitter } from '../jitter';
 import { storageTexture } from '../textures';
 import { accumulateLayer } from './accumulate.wgsl';
 import { compositeBlackHole } from './composite.wgsl';
@@ -12,21 +13,7 @@ import type { Lens } from './lightTable';
 import { softenNoise } from './noise';
 import { readMotion, traceBlackHole } from './trace.wgsl';
 
-/** Low-discrepancy value that differs per pixel and frame, to turn step edges into fine noise. */
-const stepJitter = wgslFn(/* wgsl */ `
-fn stepJitter(pixel: vec2f, frame: f32) -> f32 {
-  let still = fract(52.9829189 * fract(dot(pixel, vec2f(0.06711056, 0.00583715))));
-  return fract(still + frame * 0.61803399);
-}`);
-
-function halton(index: number, base: number): number {
-  let result = 0;
-  for (let f = 1 / base, i = index; i > 0; i = Math.floor(i / base), f /= base) result += f * (i % base);
-  return result;
-}
-
 const groups = (size: Vector2) => [Math.ceil(size.x / 8), Math.ceil(size.y / 8), 1];
-const OFFSETS = 32;
 
 /**
  * Draws one black hole in front of the sky. Passes:
@@ -36,6 +23,8 @@ const OFFSETS = 32;
  */
 export class BlackHolePass {
   readonly maxSteps = uniform(48);
+  /** How strongly it shows over the layers behind it, 0..1. */
+  readonly presence = uniform(1);
   /** Average every frame of a still view, to produce a reference picture. */
   truth = false;
 
@@ -56,13 +45,13 @@ export class BlackHolePass {
   private time = 0;
 
   /** sky: picture of the stars, their light already bent. */
-  constructor(private readonly renderer: WebGPURenderer, private readonly camera: Camera, lens: Lens, sky: Texture) {
+  constructor(private readonly renderer: WebGPURenderer, private readonly camera: Camera, eye: Eye, lens: Lens, sky: Texture) {
     const [direct, motion] = this.small;
     const lut = texture(lens.table), noise = texture3D(lens.noise);
     const { now, before, scale, size, pixelAngle } = camera;
     const shared = {
       lut, lutSampler: sampler(lut), noise, soft: texture3D(softenNoise(lens.noise)), noiseSampler: sampler(noise),
-      eye: now.eye, disc: this.disc, look: this.look,
+      eye: eye.now, disc: this.disc, look: this.look,
     };
     const aim = { right: now.right, up: now.up, forward: now.forward, scale };
 
@@ -71,8 +60,8 @@ export class BlackHolePass {
       const screen = pixel.add(0.5).add(this.offset).div(this.traced).toVar();
       const layer = (traceBlackHole({
         ...shared, direction: cameraRay({ screen, ...aim }), screen, maxSteps: this.maxSteps, pixelAngle,
-        jitter: stepJitter({ pixel, frame: this.frame }),
-        oldEye: before.eye, oldRight: before.right, oldUp: before.up, oldForward: before.forward, scale,
+        jitter: rayJitter({ pixel, frame: this.frame }),
+        oldEye: eye.before, oldRight: before.right, oldUp: before.up, oldForward: before.forward, scale,
       }) as unknown as Node<'vec4'>).toVar();
       textureStore(direct, uvec2(globalId.xy), layer);
       textureStore(motion, uvec2(globalId.xy), readMotion());
@@ -88,18 +77,20 @@ export class BlackHolePass {
       const old = texture(history[1 - target]);
       textureStore(history[target], uvec2(globalId.xy), accumulateLayer({
         layer: texture(direct), motion: texture(motion), history: old, historySampler: sampler(old),
-        pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: this.truthFlag, turned, traced: this.traced,
+        pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: this.truthFlag, turned, traced: this.traced, trust: 1,
       }));
     })().computeKernel([8, 8]));
 
     this.screens = [0, 1].map((target) => {
-      const material = new MeshBasicNodeMaterial();
+      const material = new MeshBasicNodeMaterial({
+        transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false,
+      });
       const at = screenCoordinate.xy;
       const direction = cameraRay({ screen: at.div(size), ...aim });
-      material.outputNode = compositeBlackHole({
+      material.outputNode = (compositeBlackHole({
         direct: textureLoad(history[target], at.toIVec2()),
         stars: textureLoad(sky, at.toIVec2()), ...shared, direction, pixelAngle, speck: this.speck,
-      }) as unknown as Node<'vec4'>;
+      }) as unknown as Node<'vec4'>).mul(this.presence);
       return new QuadMesh(material);
     });
   }
@@ -143,8 +134,7 @@ export class BlackHolePass {
     const time = (seconds * hole.timeScale) / lightCrossingSeconds(hole.solarMasses);
     this.look.value.set(hole.brightness, hole.dopplerStrength, time, this.fresh ? 0 : time - this.time);
     this.time = time;
-    const step = (this.count % OFFSETS) + 1;
-    this.offset.value.set(halton(step, 2) - 0.5, halton(step, 3) - 0.5);
+    this.offset.value.set(...haltonOffset(this.count));
     this.frame.value = this.count;
     this.truthFlag.value = this.truth ? 1 : 0;
     this.count++;

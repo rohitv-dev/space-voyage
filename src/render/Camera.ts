@@ -1,6 +1,7 @@
 import { Vector2, Vector3 } from 'three/webgpu';
 import { uniform, wgslFn } from 'three/tsl';
-import type { View } from './view';
+import type { Vec3 } from '../space/vec3';
+import type { Aim } from './view';
 
 /** screen is 0..1 from the top left. scale is the tangent of half the field of view, across and up. */
 export const cameraRay = wgslFn(/* wgsl */ `
@@ -16,33 +17,43 @@ fn screenOf(ray: vec3f, right: vec3f, up: vec3f, forward: vec3f, scale: vec2f) -
   return ndc * 0.5 + 0.5;
 }`);
 
-const pose = () => ({
-  eye: uniform(new Vector3()), right: uniform(new Vector3()), up: uniform(new Vector3()), forward: uniform(new Vector3()),
-});
+const directions = () => ({ right: uniform(new Vector3()), up: uniform(new Vector3()), forward: uniform(new Vector3()) });
 
-/** The camera as shaders see it. Every pass shares one. */
+/** Where the camera looks, as shaders see it. Every layer shares one. Positions differ per layer: see Eye. */
 export class Camera {
-  readonly now = pose();
+  readonly now = directions();
   /** One frame ago. */
-  readonly before = pose();
+  readonly before = directions();
   readonly scale = uniform(new Vector2(1, 1));
   /** Size of the picture, in pixels. */
   readonly size = uniform(new Vector2(1, 1));
   /** Angle that one pixel covers, in radians. */
   readonly pixelAngle = uniform(0);
 
-  /** cut: the camera jumped, so there is no earlier position. */
-  update(view: View, cut: boolean): void {
-    const values = { eye: view.position, right: view.right, up: view.up, forward: view.forward };
-    for (const key of ['eye', 'right', 'up', 'forward'] as const) {
+  /** cut: the camera jumped, so there is no earlier direction. */
+  update(aim: Aim, cut: boolean): void {
+    for (const key of ['right', 'up', 'forward'] as const) {
       const now = this.now[key].value, before = this.before[key].value;
       before.copy(now);
-      now.set(...values[key]);
+      now.set(...aim[key]);
       if (cut) before.copy(now);
     }
-    const tangent = Math.tan((view.fov * Math.PI) / 360);
+    const tangent = Math.tan((aim.fov * Math.PI) / 360);
     const { x: width, y: height } = this.size.value;
     this.scale.value.set((tangent * width) / height, tangent);
     this.pixelAngle.value = (2 * tangent) / height;
+  }
+}
+
+/** The camera's position as one layer sees it: from its own origin, in its own unit, so that the numbers stay small. */
+export class Eye {
+  readonly now = uniform(new Vector3());
+  /** One frame ago. */
+  readonly before = uniform(new Vector3());
+
+  update(position: Vec3, cut: boolean): void {
+    this.before.value.copy(this.now.value);
+    this.now.value.set(...position);
+    if (cut) this.before.value.copy(this.now.value);
   }
 }
