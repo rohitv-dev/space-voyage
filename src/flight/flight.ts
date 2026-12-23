@@ -40,6 +40,20 @@ export const spin = (a: Vec3, b: Vec3, angle: number): [Vec3, Vec3] => [
   add(scale(b, Math.cos(angle)), scale(a, -Math.sin(angle))),
 ];
 
+/** Which way the camera is turned. */
+export type Axes = Pick<Pose, 'right' | 'up' | 'forward'>;
+
+/** Turns a view by the player's yaw right, pitch up and roll clockwise, in radians. */
+export function turnView({ right, up, forward }: Axes, [yaw, pitch, roll]: Vec3): Axes {
+  [forward, right] = spin(forward, right, yaw);
+  [forward, up] = spin(forward, up, pitch);
+  [up, right] = spin(up, right, roll);
+  // Remove the tiny errors that build up over many turns.
+  forward = normalize(forward);
+  right = normalize(cross(forward, up));
+  return { right, up: cross(right, forward), forward };
+}
+
 /** Keeps a position outside a place's limit, sliding around it rather than stopping dead. */
 export function holdOutside(position: Position, { position: centre, radius, closest }: Place): Position {
   const offset = displacement(centre, position), distance = length(offset), limit = radius * closest;
@@ -51,15 +65,7 @@ export function holdOutside(position: Position, { position: centre, radius, clos
  * it arrives. room: metres, when something else should set the pace.
  */
 export function stepFlight(flight: Flight, input: FlightInput, seconds: number, near: Place, space = room(near, flight.position)): Flight {
-  let { right, up, forward } = flight;
-  [forward, right] = spin(forward, right, input.turn[0]);
-  [forward, up] = spin(forward, up, input.turn[1]);
-  [up, right] = spin(up, right, input.turn[2]);
-  // Remove the tiny errors that build up over many turns.
-  forward = normalize(forward);
-  right = normalize(cross(forward, up));
-  up = cross(right, forward);
-
+  const { right, up, forward } = turnView(flight, input.turn);
   const wanted = add(add(scale(right, input.move[0]), scale(up, input.move[1])), scale(forward, input.move[2]));
   const target = scale(wanted, (input.boost ? BOOST : 1) / Math.max(1, length(wanted)));
   const blend = 1 - Math.exp(-seconds / RESPONSE);

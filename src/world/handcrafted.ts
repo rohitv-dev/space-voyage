@@ -18,6 +18,7 @@ const SOLAR_MASSES = 4.3e6;
 
 export const sagittariusA = {
   name: 'Sagittarius A*',
+  aliases: ['Sgr A*', 'black hole', 'galactic centre', 'galactic center'],
   origin: 'handcrafted',
   position: { frame: nearHole, offset: [0, 0, 0] },
   radius: horizonRadiusMetres(SOLAR_MASSES),
@@ -47,7 +48,7 @@ export const { sun, earth, moon } = solar;
 const GALAXY_RADIUS = 52000; // light-years
 const shape: GalaxyShape = { seed: 3, arms: 4, pitch: 0.22, turn: 0.55, disc: 0.2, thickness: 0.012, bulge: 0.045, bar: 0.16 };
 export const milkyWay: Place & { readonly galaxy: GalaxyShape } = {
-  name: 'The Milky Way', origin: 'handcrafted', position: { frame: milkyWayFrame, offset: [0, 0, 0] }, radius: GALAXY_RADIUS * LIGHT_YEAR,
+  name: 'The Milky Way', aliases: ['our galaxy'], origin: 'handcrafted', position: { frame: milkyWayFrame, offset: [0, 0, 0] }, radius: GALAXY_RADIUS * LIGHT_YEAR,
   closest: 0, axis: GALACTIC_POLE, arrival: { distance: 2.4, elevation: 0.75 }, galaxy: shape,
   about: 'Our galaxy, from outside. Its size and arms follow measurements. The details are imagined.',
 };

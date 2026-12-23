@@ -93,11 +93,22 @@ const flights = {
     await page.evaluate(() => window.voyage.flyTo('Sagittarius A*'));
     await landed(page, 40);
   } },
-  /** The same by hand. */
+  /** The same, taken over by hand near the end, looking about. */
   steering: { query: 'shot=speck', fly: async (page) => {
-    await page.keyboard.down('ShiftLeft'); await page.keyboard.down('KeyW');
-    await page.waitForFunction(() => window.voyage.distance() < 25, null, { timeout: 30000 });
-    await page.keyboard.up('KeyW'); await page.keyboard.up('ShiftLeft');
+    await page.evaluate(() => window.voyage.flyTo('Sagittarius A*'));
+    await page.waitForFunction(() => window.voyage.distance() < 200, null, { timeout: 40000 });
+    await page.keyboard.down('KeyW');
+    await drag(page, 60, -20, 60);
+    await drag(page, -60, 20, 60);
+    await page.waitForFunction(() => window.voyage.distance() < 40, null, { timeout: 30000 });
+    await page.keyboard.up('KeyW');
+  } },
+  /** Looking backwards on the way there, then letting the view come round by itself. Half a turn is 1,257 pixels. */
+  looking: { query: 'shot=speck', fly: async (page) => {
+    await page.evaluate(() => window.voyage.flyTo('Sagittarius A*'));
+    await page.waitForTimeout(1000);
+    await drag(page, 1257, 0, 120);
+    await landed(page, 60);
   } },
   /** From Earth to the Boötes Void, unbroken. */
   void: { query: '', least: 80, most: 100, fly: async (page) => {

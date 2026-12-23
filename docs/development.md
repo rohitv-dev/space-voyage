@@ -9,7 +9,7 @@
 | `src/world` | Places, the solar system, cells of imagined stars and galaxies, surveyed regions | No Three.js. Everything made up has the origin `imagined` |
 | `src/flight` | Steering, warp speed and automatic flight, to any `Place` | No Three.js |
 | `src/game` | `Voyage.ts`: where the camera is, where it is going, and what is there | No Three.js |
-| `src/ui` | The list of destinations, the label and the help | Plain page elements |
+| `src/ui` | The list of destinations and its search, the label and the help | Plain page elements, apart from `search.ts` |
 | `src/render` | Everything drawn. Start at `Scene.ts` | Shaders live in `*.wgsl.ts` files |
 | `src/debug` | Overlay, fixed shots, options in the page address | Used by the tools |
 | `tools` | Checks that run the real game in Chrome | All built on `browser.mjs` |
@@ -23,6 +23,8 @@
 **From small picture to volume.** A galaxy far away is one flat sprite. As the nearest one grows on screen, `GalaxyLayer` fades in as a volume, and `WebLayer` hides that sprite. Planets, moons and nearby stars are perfect balls worked out per pixel, in `render/bodies`.
 
 **Surveyed regions.** Sources ask `surveys.ts` before placing anything. Add a region there to keep it free of imagined objects.
+
+**Looking during a flight.** `Voyage` keeps the automatic flight apart from what the player sees, so dragging cannot change its path or speed. A view the player turned swings back only for the arrival.
 
 **Visiting.** An imagined star or galaxy becomes a `Place` with its own frames when the player picks it. `Voyage` removes them after the player has left.
 

@@ -6,7 +6,7 @@ Status: **approved 2026-12-23**, with references 06 to 10 in [notes.md](../refer
 
 **Free flight comes first.** You start above Earth, and nothing moves until you do. Look around, circle the planets, drift among the stars or leave the galaxy, in any direction and for as long as you like. No flight ever starts by itself.
 
-**The flight to the Boötes Void is a choice.** Pick it, and one unbroken flight of about 90 seconds leaves the solar system, passes streaking stars, rises out of the Milky Way, passes thousands of galaxies, and slows to a stop in the void, where almost everything goes dark. Any steering hands you the controls at once, wherever you are, and you can carry on later.
+**The flight to the Boötes Void is a choice.** Pick it, and one unbroken flight of about 90 seconds leaves the solar system, passes streaking stars, rises out of the Milky Way, passes thousands of galaxies, and slows to a stop in the void, where almost everything goes dark. Look around as you like on the way. W, A, S, D, Space or C hands you the controls at once, F or Escape stops, wherever you are, and you can carry on later.
 
 **Included:** warp travel, destinations, stand-ins for Earth, the Moon, the Sun and planets, a Milky Way seen from inside and outside, placeholder galaxies in a web with voids, and labels for what is real and what is imagined.
 
@@ -14,7 +14,7 @@ Status: **approved 2026-12-23**, with references 06 to 10 in [notes.md](../refer
 
 ## Decisions, all made 2026-12-23
 
-1. **Looking back.** The void lies about 60 degrees above the plane of the Milky Way. Facing forwards, you would never see the galaxy you left. So the automatic flight turns to look back for a few seconds, then turns forwards again. Steering cancels it.
+1. **Looking back.** The void lies about 60 degrees above the plane of the Milky Way. Facing forwards, you would never see the galaxy you left. So the automatic flight turns to look back for a few seconds, then turns forwards again. Looking around yourself cancels it.
 2. **How Earth looks.** Simple but smooth, with seeded clouds and oceans. A detailed one belongs with the star systems of Milestone 3.
 3. **Galaxy colours.** The colours of reference 08, a little calmer: warm cores and blue arms.
 
@@ -80,7 +80,7 @@ These are targets, not measurements. The galaxy volume is the riskiest, so it is
 
 1. **Base** (lead session, alone): layers in `Scene`, cells with seeds and workers, surveyed regions, the warp function and route tests. Settles and commits every interface.
 2. **Speed check** (lead): a rough galaxy volume, timed. **If it misses the budget, I come back to you with options.**
-3. **Parts** (two or three Opus 5.6 agents at medium effort at a time, each with its own files, once the work is clearly parallel):
+3. **Parts** (two or three Sonnet 5.6 agents at medium effort at a time, each with its own files, once the work is clearly parallel):
    - A: placeholder galaxies and the web
    - B: star and galaxy streaks
    - C: Earth, Moon, Sun and planets

@@ -2,12 +2,20 @@ import { displacement, move, rebase } from '../space/frames';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { UP, type Place } from '../world/types';
 import { sidesOf } from '../world/directions';
-import { holdOutside, SPEED, type Flight } from './flight';
+import { holdOutside, SPEED, turnView, type Axes, type Flight } from './flight';
 import { warpSpeed } from './warp';
 
 const EASE = 0.9; // seconds to pick up speed
 const TURN = 1.1; // radians per second at most
 const TURN_EASE = 1.2; // radians per second, gained each second
+const FACING = 0.99999; // the cosine of how nearly the ship must face its goal to have arrived
+/** Radians: a view this near the ship's is near enough to end a flight. */
+export const SETTLED = Math.acos(FACING);
+/** Radians: far below a pixel, so the last of a swing can be made at once without showing. */
+const ALIGNED = 2e-5;
+
+/** How fast to turn with this angle still to go: starting gently, with a top speed, and slowing down on getting there. */
+const turnRate = (away: number, turning: number, seconds: number) => Math.min(away * 1.8, TURN, turning + TURN_EASE * seconds);
 
 /** Turns a towards b by a share of the angle between them. Both are unit vectors. side: which way round, if they are opposite. */
 export function turnTowards(a: Vec3, b: Vec3, share: number, side: Vec3 = Math.abs(a[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]): Vec3 {
@@ -92,9 +100,8 @@ export function stepFlyTo(flight: Flight, seconds: number, trip: Trip): { flight
   let position = move(flight.position, step);
   if (start) position = holdOutside(position, start);
 
-  // Turning starts gently, has a top speed, and slows down as it gets there.
   const away = Math.acos(Math.min(1, Math.max(-1, dot(flight.forward, look))));
-  const turning = Math.min(away * 1.8, TURN, (flight.turning ?? 0) + TURN_EASE * seconds);
+  const turning = turnRate(away, flight.turning ?? 0, seconds);
   const turn = 1 - Math.exp(-1.8 * seconds);
   const forward = normalize(turnTowards(flight.forward, look, Math.min(1, (turning * seconds) / Math.max(away, 1e-9)), flight.up));
   const leaning = normalize(sub(flight.up, scale(forward, dot(flight.up, forward))));
@@ -103,8 +110,41 @@ export function stepFlyTo(flight: Flight, seconds: number, trip: Trip): { flight
   const right = normalize(cross(forward, up));
   return {
     flight: { ...flight, position: rebase(position), velocity: add(scale(ahead, speed), drift), forward, right, up: cross(right, forward), turning },
-    arrived: Math.abs(Math.log(left / stop)) < 0.01 && dot(forward, ahead) > 0.99999 && Math.abs(wantedElevation - elevation) < 0.005,
+    arrived: Math.abs(Math.log(left / stop)) < 0.01 && dot(forward, ahead) > FACING && Math.abs(wantedElevation - elevation) < 0.005,
   };
+}
+
+/** The turn from one view to another: its angle, and its axis, twice the sine of the angle long. */
+function between(from: Axes, to: Axes) {
+  const pairs = [[from.up, to.up], [from.right, to.right], [from.forward, to.forward]] as const;
+  const twist = pairs.reduce<Vec3>((sum, [a, b]) => add(sum, cross(a, b)), [0, 0, 0]);
+  const cosine = (pairs.reduce((sum, [a, b]) => sum + dot(a, b), 0) - 1) / 2;
+  // The sine keeps tiny angles exact, where the cosine alone would lose them.
+  return { pairs, twist, cosine, angle: Math.atan2(length(twist) / 2, cosine) };
+}
+
+export const angleBetween = (from: Axes, to: Axes): number => between(from, to).angle;
+
+/**
+ * One step of swinging a view round to another, as one turn about a single axis, so that forward and up arrive together.
+ * turning: how fast it was turning, in radians per second.
+ */
+export function swingView(view: Axes, to: Axes, turning: number, seconds: number): { view: Axes; turning: number; aligned: boolean } {
+  const { pairs, twist, cosine, angle: away } = between(view, to);
+  const rate = turnRate(away, turning, seconds), angle = rate * seconds;
+  if (away - angle < ALIGNED) return { view: to, turning: rate, aligned: true };
+  let axis = twist;
+  if (cosine < -0.9) {
+    // Nearly opposite, the twist fades to nothing. Old and new directions added together still lie along the axis.
+    // Up comes first, so that from straight behind the view swings round level.
+    const sums = pairs.map(([a, b]) => add(a, b));
+    axis = sums.reduce((best, sum) => (length(sum) > length(best) + 1e-6 ? sum : best));
+    if (dot(axis, twist) < 0) axis = scale(axis, -1);
+  }
+  const n = normalize(axis), c = Math.cos(angle), s = Math.sin(angle);
+  const rotate = (v: Vec3) => add(add(scale(v, c), scale(cross(n, v), s)), scale(n, dot(n, v) * (1 - c)));
+  const turned = { right: rotate(view.right), up: rotate(view.up), forward: rotate(view.forward) };
+  return { view: turnView(turned, [0, 0, 0]), turning: rate, aligned: false };
 }
 
 /** Hands the controls to the player without a jolt. space: the room that sets the pace of free flight here. */

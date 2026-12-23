@@ -34,9 +34,10 @@ async function start(): Promise<void> {
   const scene = new Scene(renderer, space, stars);
   scene.hole.pass.truth = options.truth;
   const overlay = new Overlay(renderer, element('#overlay'), gpuName);
-  for (const id of ['#help', '#label', '#destinations']) element(id).hidden = options.clean;
+  for (const id of ['#help', '#label', '#destinations', '#find']) element(id).hidden = options.clean;
   const label = new Label(element('#label'));
   const destinations = new Destinations(element('#destinations'), (place) => voyage.flyTo(place));
+  element('#find').addEventListener('click', () => destinations.open(voyage.places, voyage.flight.position));
 
   const render = (moment: Moment) => scene.render(moment,
     (name, run) => overlay.pass(name, () => { for (let i = 0; i < options.repeat; i++) run(); }));
@@ -62,7 +63,11 @@ async function start(): Promise<void> {
       const goal = voyage.trip ? undefined : voyage.lookedAt();
       if (goal) voyage.flyTo(goal); else voyage.stop();
     }
-    if (event.code === 'KeyM') destinations.toggle(voyage.places, voyage.flight.position);
+    if (event.code === 'Escape' && voyage.trip) voyage.stop(); // the list keeps its own Escape to itself
+    if (event.code === 'KeyM') {
+      event.preventDefault(); // or an "m" is typed into the box that takes the keyboard
+      destinations.toggle(voyage.places, voyage.flight.position);
+    }
     if (event.code === 'KeyP') element('#overlay').hidden = !element('#overlay').hidden;
     if (event.code === 'KeyG') { quality.next(); showQuality(); }
   });

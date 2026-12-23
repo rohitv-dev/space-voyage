@@ -1,10 +1,10 @@
 import type { Moment } from '../render/Layer';
-import { flightView, startFlight, stepFlight, type Flight, type FlightInput } from '../flight/flight';
-import { planTrip, stepFlyTo, takeOver, type Trip } from '../flight/flyTo';
+import { flightView, startFlight, stepFlight, turnView, type Axes, type Flight, type FlightInput } from '../flight/flight';
+import { angleBetween, planTrip, SETTLED, stepFlyTo, swingView, takeOver, type Trip } from '../flight/flyTo';
 import type { View } from '../render/view';
 import { displacement, removeFrame, type Frame, type Position } from '../space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
-import { dot, length, normalize } from '../space/vec3';
+import { dot, length, normalize, type Vec3 } from '../space/vec3';
 import type { Found } from '../world/cells';
 import { smooth } from '../world/galaxyShape';
 import { galaxyPlace, starPlace } from '../world/imagined';
@@ -24,12 +24,26 @@ const AHEAD = 2.5, ASIDE = 30;
 const CONE = [0.985, 0.9985] as const;
 /** Seconds for the pace to follow, when it falls and when it rises. */
 const PACE_FALLS = 0.12, PACE_RISES = 0.8;
+/**
+ * A view the player turned swings back for the arrival: within this many stopping distances of the goal. From there
+ * the ship needs about 8 s to settle, and half a turn takes about 6 s.
+ */
+const ARRIVING = 30;
+/** Seconds without looking before it swings back. */
+const WAIT = 1.5;
 
 /** The game apart from its drawing: where the camera is, where it is going, and what is there. */
 export class Voyage {
   flight: Flight;
   /** The automatic flight under way, if any. */
   trip?: Trip;
+  /**
+   * During a trip, the automatic flight as if nobody looked around. It alone decides the path and speed.
+   * flight is what the player sees: the same, or this with a view of their own.
+   */
+  private ship?: Flight;
+  /** Set while the player's view differs from the ship's: seconds since they turned it, and how fast it swings back. */
+  private looked?: { idle: number; turning: number };
   /** Metres of room that set the pace of free flight. */
   private room: number;
   /** The imagined place being visited, with frames of its own. */
@@ -44,11 +58,15 @@ export class Voyage {
   get places(): readonly Place[] { return this.visiting ? [...this.real, this.visiting.place] : this.real; }
   get near(): Place { return nearest(this.places, this.flight.position); }
 
-  /** Metres of room around the camera, which set the pace of free flight. */
-  private measureRoom(): number {
+  /**
+   * Metres of room around the camera, which set the pace of free flight. stopping: an automatic flight is ending, so go
+   * by the way it was moving: the player may be looking elsewhere.
+   */
+  private measureRoom(stopping = false): number {
     const { position, velocity, drive, forward } = this.flight;
     const around = Math.min(room(this.near, position), LIMIT * MEGAPARSEC);
-    const [a, b, c] = length(drive) > 0.05 ? normalize(velocity) : forward;
+    const moving = stopping ? length(velocity) > 0 : length(drive) > 0.05;
+    const [a, b, c] = moving ? normalize(velocity) : forward;
     const score = (x: number, y: number, z: number, distance: number, data: Float32Array, start: number) => {
       const ahead = smooth(...CONE, (x * a + y * b + z * c) / distance);
       return Math.max(distance, data[start + 4]) * Math.exp(Math.log(ASIDE) + Math.log(AHEAD / ASIDE) * ahead);
@@ -64,15 +82,11 @@ export class Voyage {
     this.room = Math.min(eased, room(this.near, this.flight.position));
   }
 
-  /** Moves on by one frame. Any steering takes back control from an automatic flight. */
+  /** Moves on by one frame. Movement takes back control from an automatic flight. Turning only looks around. */
   step(input: FlightInput, seconds: number): void {
-    const steering = input.move.some(Boolean) || input.turn.some(Boolean);
-    if (this.trip && steering) this.stop();
-    if (this.trip) {
-      const { flight, arrived } = stepFlyTo(this.flight, seconds, this.trip);
-      this.flight = flight;
-      if (arrived) this.stop();
-    } else {
+    if (this.trip && input.move.some(Boolean)) this.stop();
+    if (this.trip) this.fly(input.turn, seconds);
+    else {
       this.updateRoom(seconds);
       this.flight = stepFlight(this.flight, input, seconds, this.near, this.room);
     }
@@ -80,13 +94,44 @@ export class Voyage {
     this.forget();
   }
 
-  /** Starts an automatic flight. */
-  flyTo(goal: Place): void { this.trip = planTrip(this.flight, goal, this.near, milkyWay); }
+  /** One frame of an automatic flight. */
+  private fly(turn: Vec3, seconds: number): void {
+    const trip = this.trip!, looking = turn.some(Boolean);
+    const { flight: ship, arrived } = stepFlyTo(this.ship!, seconds, trip);
+    this.ship = ship;
+    let view: Axes = this.flight; // where the player left it
+    if (looking) {
+      view = turnView(view, turn);
+      this.looked = { idle: 0, turning: 0 };
+    } else if (this.looked) {
+      this.looked.idle += seconds;
+      const left = length(displacement(ship.position, trip.goal.position));
+      if (this.looked.idle >= WAIT && left < ARRIVING * trip.goal.arrival.distance * trip.goal.radius) {
+        const swing = swingView(view, ship, this.looked.turning, seconds);
+        view = swing.view;
+        this.looked.turning = swing.turning;
+        if (swing.aligned) this.looked = undefined;
+      }
+    }
+    this.flight = this.looked ? { ...ship, right: view.right, up: view.up, forward: view.forward } : ship;
+    // At the end, wait for the view to come nearly round, and leave it just there. A view being turned stays the player's.
+    if (arrived && (!this.looked || looking || angleBetween(this.flight, ship) < SETTLED)) this.stop();
+  }
 
-  /** Ends an automatic flight, wherever it is. */
+  /** Starts an automatic flight from what the player sees. */
+  flyTo(goal: Place): void {
+    // A view of the player's own turns to the new goal gently, not at the old flight's rate of turning.
+    if (this.looked) this.flight = { ...this.flight, turning: 0 };
+    this.looked = undefined;
+    this.trip = planTrip(this.flight, goal, this.near, milkyWay);
+    this.ship = this.flight;
+  }
+
+  /** Ends an automatic flight, wherever it is. The view stays as it is. */
   stop(): void {
-    this.trip = undefined;
-    this.room = this.measureRoom();
+    const stopping = !!this.trip;
+    this.trip = this.ship = this.looked = undefined;
+    this.room = this.measureRoom(stopping);
     this.flight = takeOver(this.flight, this.room);
   }
 

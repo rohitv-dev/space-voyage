@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { move } from '../src/space/frames';
 import { LIGHT_YEAR } from '../src/space/units';
 import { groupPlaces, metresTo } from '../src/ui/groups';
+import { searchPlaces } from '../src/ui/search';
 import { distanceText, nameInside, originMark, originText, speedText } from '../src/ui/words';
 import { boötesVoid, earth, handcrafted, milkyWay, sagittariusA, sun } from '../src/world/handcrafted';
 import type { Place } from '../src/world/types';
@@ -54,5 +55,37 @@ describe('the list of destinations', () => {
     expect(metresTo(earth, above(earth, earth.radius + 2e7))).toBeCloseTo(2e7, 0);
     expect(metresTo(earth, earth.position)).toBe(0);
     expect(metresTo(milkyWay, above(milkyWay, LIGHT_YEAR)) / LIGHT_YEAR).toBeCloseTo(1);
+  });
+});
+
+describe('finding a destination', () => {
+  const places = handcrafted.places();
+  const find = (query: string) => searchPlaces(query, places).map((place) => place.name);
+
+  it('puts the right place first, however it is typed', () => {
+    const cases: [string, string][] = [
+      ['Saggitarius A*', 'Sagittarius A*'], ['saggit', 'Sagittarius A*'], ['sgr a*', 'Sagittarius A*'], ['sgra', 'Sagittarius A*'],
+      ['black hole', 'Sagittarius A*'], ['blackhole', 'Sagittarius A*'], ['galactic centre', 'Sagittarius A*'],
+      ['galactic center', 'Sagittarius A*'], ['bootes', 'The Boötes Void'], ['home', 'Earth'], ['jupitre', 'Jupiter'],
+      ['SATURN', 'Saturn'], ['the sun', 'The Sun'], ['sol', 'The Sun'], ['luna', 'The Moon'], ['milkyway', 'The Milky Way'],
+      ['our galaxy', 'The Milky Way'],
+    ];
+    for (const [query, name] of cases) expect(find(query)[0], query).toBe(name);
+  });
+
+  it('does not guess wildly', () => {
+    expect(find('sun')).not.toContain('Saturn');
+    expect(find('xqzvw')).toEqual([]);
+  });
+
+  it('looks inside names only from three letters', () => {
+    expect(find('m')).not.toContain('Earth'); // "home" holds an m
+    expect(find('m')).toContain('Mars');
+    expect(find('om')).not.toContain('Earth');
+    expect(find('ome')).toContain('Earth');
+  });
+
+  it('gives every place in order when nothing is typed', () => {
+    for (const query of ['', '  ', '*', 'the ']) expect(find(query)).toEqual(places.map((place) => place.name));
   });
 });

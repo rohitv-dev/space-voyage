@@ -48,7 +48,7 @@ export class Label {
     const detail = subject ? [distanceText(metres), pace, originText(subject)] : [pace];
     this.write(0, flyingTo ? `Flying to ${nameInside(flyingTo)}` : place?.name ?? '');
     this.write(1, detail.filter(Boolean).join(' · '));
-    this.write(2, flyingTo ? 'Steer to take over' : place?.about ?? '');
+    this.write(2, flyingTo ? 'F to stop' : place?.about ?? '');
   }
 
   private write(index: number, text: string): void {

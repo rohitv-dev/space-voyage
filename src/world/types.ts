@@ -35,6 +35,8 @@ export interface Body {
 
 export interface Place {
   readonly name: string;
+  /** Other names it can be found by. */
+  readonly aliases?: readonly string[];
   readonly origin: Origin;
   readonly position: Position;
   /** Metres. Flight near a place is measured in these. */

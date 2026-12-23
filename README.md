@@ -23,13 +23,14 @@ What is real, and what is not:
 
 | Key | Action |
 | --- | --- |
-| Drag | Look around |
-| W A S D | Fly |
-| Space / C | Up / down |
+| M | Find a destination |
+| Drag | Look around, also during an automatic flight |
+| W A S D | Fly, or take over from an automatic flight |
+| Space / C | Up / down, or take over |
 | Q / E | Roll |
 | Shift | Fly faster |
-| M | Choose a destination |
 | F | Fly to what you look at, or stop |
+| Esc | Stop an automatic flight |
 | H | Show or hide the help |
 | G | Change quality |
 | P | Show performance |
