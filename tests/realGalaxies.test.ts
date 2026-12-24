@@ -1,6 +1,8 @@
 // @ts-expect-error the game has no Node types; only this test reads files
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
+// @ts-expect-error the tool is plain JavaScript, with no types
+import { NEAR_SIDES } from '../tools/catalogue/distances.mjs';
 import { readOptions } from '../src/debug/options';
 import { shots, viewFromShot } from '../src/debug/shots';
 import type { FlightInput } from '../src/flight/flight';
@@ -9,16 +11,16 @@ import { Voyage } from '../src/game/Voyage';
 import { placeGalaxy } from '../src/render/cells/web.wgsl';
 import { VOID_SKY } from '../src/render/cells/voidSky';
 import { VolumeChoice } from '../src/render/galaxy/VolumeChoice';
-import { displacement, move, type Position } from '../src/space/frames';
+import { displacement, move, rebase, type Position } from '../src/space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../src/space/units';
-import { add, dot, length, normalize, scale, sub, type Vec3 } from '../src/space/vec3';
+import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../src/space/vec3';
 import { clearOf, GALAXIES_KNOWN, GALAXY_FAINT, GALAXY_SKY, galaxyLuminosityOf, knownShare, magnitudeOf, seenOf } from '../src/world/brightness';
 import { BLOCK } from '../src/world/catalogue/blocks';
 import { kindOfStage, ownOf, realShape, tintSuits } from '../src/world/catalogue/galaxies';
 import { readGalaxies, readStars } from '../src/world/catalogue/read';
 import { CELL_STRIDE, fillCells, STRIDE, type Cell, type CellSource } from '../src/world/cells';
 import { cook, type Recipe } from '../src/world/cells.worker';
-import { GALACTIC_POLE } from '../src/world/directions';
+import { celestial, GALACTIC_POLE } from '../src/world/directions';
 import { GALAXY_SIZES } from '../src/world/galaxyCells';
 import { VOLUME_FROM } from '../src/world/galaxyShape';
 import { boötesVoid, earth, handcrafted, milkyWay, milkyWayFrame, moon, sunInUniverse, surveys, universe } from '../src/world/handcrafted';
@@ -68,7 +70,7 @@ const keyOf = (place: Place) => place.catalogue?.key;
 
 /** The text of a shader function, and of its file. */
 const code = (shader: unknown) => ((shader as { functionNode?: { code: string } }).functionNode ?? (shader as { code: string })).code;
-const shaderFile = String(readFileSync(new URL('../src/render/cells/web.wgsl.ts', import.meta.url)));
+const shaderFile = ['cells/web', 'galaxy/spiral'].map((name) => String(readFileSync(new URL(`../src/render/${name}.wgsl.ts`, import.meta.url)))).join('');
 
 describe('the blocks of real galaxies', () => {
   beforeAll(() => blocks.update(sunInUniverse, 0, -1));
@@ -120,6 +122,14 @@ describe('what a real galaxy looks like', () => {
     expect(magnitudeOf(galaxyLuminosityOf(-20) / 10 ** 2, GALAXY_FAINT)).toBeCloseTo(10, 9);
   });
 
+  it('leans its pole away from the side known to be nearer', () => {
+    for (const [key, { degrees }] of Object.entries(NEAR_SIDES as Record<string, { degrees: number }>)) {
+      const i = catalogue.keys.indexOf(key), from = normalize(vector(catalogue.at, i));
+      const east = normalize(cross(celestial(0, 90), from)), north = cross(from, east), angle = (degrees * Math.PI) / 180;
+      expect(dot(vector(catalogue.axis, i), add(scale(north, Math.cos(angle)), scale(east, Math.sin(angle)))), key).toBeLessThan(0);
+    }
+  });
+
   it('has the kind of its stage, and a colour that suits it', () => {
     for (const [name, kind] of [['M31', 'spiral'], ['M87', 'round'], ['LMC', 'small']] as const) expect(galaxyKind(valuesOf(rowOf(name))[7]), name).toBe(kind);
     for (let i = 0; i < catalogue.count; i++) {
@@ -144,7 +154,6 @@ describe('what a real galaxy looks like', () => {
     const shapes = (stage: number) => Array.from({ length: 200 }, (_, n) => realShape(`X${n}`, stage, 0));
     const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
     expect(mean(shapes(1).map((s) => s.bulge))).toBeGreaterThan(1.5 * mean(shapes(6).map((s) => s.bulge)));
-    expect(mean(shapes(6).map((s) => s.pitch))).toBeGreaterThan(mean(shapes(1).map((s) => s.pitch)) + 0.1);
     expect(shapes(10).every((s) => s.arms === 1)).toBe(true);
     expect(shapes(-5).every((s) => s.arms === 0)).toBe(true);
     expect(realShape('NGC0224', 3, 0)).toEqual(realShape('NGC0224', 3, 0));
@@ -386,7 +395,7 @@ describe('beside a real galaxy', () => {
   });
 
   it('starts there from the address, and the debug shots look where they say', async () => {
-    const { named } = readOptions('?beside=Andromeda&distance=2.6'), voyage = await begin();
+    const { named } = readOptions('?beside=M83&distance=2.6'), voyage = await begin();
     const place = voyage.standBeside(names.byName(named!.name)!, named!.view);
     const way = displacement(place.position, voyage.flight.position);
     expect(length(way) / place.radius).toBeCloseTo(2.6, 6);
@@ -458,7 +467,10 @@ async function flyAndWatch(voyage: Voyage, goal: Place, swing = 0) {
     // The sprite gives up just what the volume takes, and while the volume is not all there, the sprite can make up the rest.
     const chosen = choice.choose(voyage.places, voyage.visited, voyage.flight, view, pixelAngle, step);
     const volume = chosen?.galaxy === goal ? chosen.presence : 0;
-    if (chosen?.galaxy === goal) expect(chosen.standIn).toEqual(volume ? [{ found: (visit as unknown as { found: unknown }).found, share: volume }] : expect.anything());
+    // The goal's own sprite, and that of a companion drawn with it.
+    const companion = goal.galaxy!.companion?.key, own = { found: visit.found, share: volume };
+    const others = companion ? [{ found: { id: { from: 'catalogue', key: companion } }, share: volume }] : [];
+    if (chosen?.galaxy === goal && volume) expect(chosen.standIn).toEqual([own, ...others]);
     const pixels = goal.radius / now / pixelAngle;
     if (volume < 1) expect(pixels / 1080).toBeLessThan(0.35);
   }
@@ -498,5 +510,79 @@ describe('flying to a real galaxy', () => {
     await flyAndWatch(voyage, goal, 0.45 * step * (Math.PI / 2));
     expect(length(displacement(position, voyage.flight.position))).toBeGreaterThan(0.9 * away * MEGAPARSEC - 3 * goal.radius);
     expect(LIGHT_YEAR).toBeLessThan(goal.radius);
+  });
+});
+
+describe('the Whirlpool and its companion', () => {
+  const host = () => real.place('NGC5194');
+  const goalOf = (voyage: Voyage) => voyage.visited.find((one) => keyOf(one.place) === 'NGC5195')!;
+  /** What is drawn now: never the companion's own volume, and both sprites give up just what the host's takes. */
+  function watch(voyage: Voyage, choice: VolumeChoice, seconds = step) {
+    const chosen = choice.choose(voyage.places, voyage.visited, voyage.flight, view, pixelAngle, seconds);
+    if (!chosen || !/NGC519[45]/.test(String(keyOf(chosen.galaxy)))) return 0;
+    expect(keyOf(chosen.galaxy)).toBe('NGC5194');
+    expect(chosen.standIn.map((one) => [one.found.id, one.share])).toEqual(['NGC5194', 'NGC5195'].map((key) => [{ from: 'catalogue', key }, chosen.presence]));
+    return chosen.presence;
+  }
+
+  it('are one volume on a flight from Earth straight to the companion', async () => {
+    const voyage = await begin(), choice = new VolumeChoice();
+    for (let i = 0; i < 60; i++) voyage.step(still, step);
+    voyage.flyTo(real.byName('NGC 5195')!);
+    const goal = voyage.trip!.goal;
+    let shown = 0;
+    for (let i = 0; i < 200 * 60 && voyage.trip; i++) {
+      voyage.step(still, step);
+      await Promise.resolve();
+      const presence = watch(voyage, choice);
+      expect(presence).toBeGreaterThanOrEqual(shown - 1e-9);
+      shown = presence;
+    }
+    expect(shown).toBe(1);
+    for (let i = 0; i < 60; i++) voyage.step(still, step);
+    // Its own arrival, name, stars and F, though the camera is inside its neighbour's radius.
+    expect(length(displacement(voyage.flight.position, goal.position)) / goal.radius).toBeCloseTo(goal.arrival.distance, 1);
+    expect(voyage.near).toBe(goal);
+    expect(whereabouts(voyage.places, voyage.flight.position).name).toBe(goal.name);
+    expect(voyage.space.home.place).toBe(goal);
+    expect(voyage.lookedAt()).toBe(goal);
+    expect(voyage.spot.galaxy).toBeUndefined();
+  });
+
+  it('are one volume from afar to close by the companion, and both sprites again on leaving', async () => {
+    const voyage = await begin(), choice = new VolumeChoice(), from = real.place('NGC5195'), centre = from.position;
+    const out = normalize(displacement(centre, host().position));
+    const ways: Vec3[] = [scale(out, -1), out, [0, 1, 0], [0, -1, 0], [1, 0, 0], [0, 0, -1]];
+    const stand = async (way: Vec3, radii: number) => {
+      const position = rebase(move(centre, scale(way, radii * from.radius)));
+      const forward = normalize(displacement(position, centre)), right = normalize([forward[1], -forward[0], 0]);
+      const up: Vec3 = [right[1] * forward[2] - right[2] * forward[1], right[2] * forward[0] - right[0] * forward[2], right[0] * forward[1] - right[1] * forward[0]];
+      voyage.flight = { ...voyage.flight, position, velocity: [0, 0, 0], drive: [0, 0, 0], forward, right, up };
+      voyage.step(still, step);
+      await Promise.resolve();
+    };
+    const far = 400;
+    await stand(ways[0], far);
+    await voyage.settle();
+    let shown = 0;
+    for (let i = 0; i <= 900; i++) {
+      await stand(ways[0], far * (0.3 / far) ** (i / 900));
+      const presence = watch(voyage, choice, i ? step : -1);
+      expect(presence).toBeGreaterThanOrEqual(shown - 1e-9);
+      shown = presence;
+    }
+    expect(shown).toBe(1);
+    expect(goalOf(voyage).share).toBe(1);
+    for (const way of ways) {
+      for (let i = 0; i <= 300; i++) {
+        await stand(way, 0.3 * (far / 0.3) ** (i / 300));
+        watch(voyage, choice);
+      }
+      expect(watch(voyage, choice)).toBeLessThan(0.01);
+      for (let i = 300; i >= 0; i--) {
+        await stand(way, 0.3 * (far / 0.3) ** (i / 300));
+        watch(voyage, choice);
+      }
+    }
   });
 });

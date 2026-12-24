@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { mixSeed, seededRandom } from '../../src/world/random.ts';
 import { halfMagnitudes, table, writeColumns, writeList } from './common.mjs';
-import { DISTANCES, INCLINATIONS } from './distances.mjs';
+import { DISTANCES, INCLINATIONS, NEAR_SIDES } from './distances.mjs';
 
 const LIGHT = 299792.458; // km/s
 const HUBBLE = 70; // km/s per Mpc
@@ -85,15 +85,16 @@ function poleOf(row, stage, ra, dec) {
   const known = INCLINATIONS[row.Name];
   const cos = known ? Math.cos(radians(known.degrees)) : Math.sqrt(Math.max(0, Math.min(1, (ratio ** 2 - own ** 2) / (1 - own ** 2))));
   const sin = Math.sqrt(1 - cos ** 2);
-  const angle = radians(number(row.PosAng) ?? randomFor(row.Name, 1)() * 180);
+  const angle = radians(known?.positionAngle ?? number(row.PosAng) ?? randomFor(row.Name, 1)() * 180);
   const towards = chart(ra, dec);
   const east = [-Math.sin(ra), Math.cos(ra), 0];
   const north = [-Math.sin(dec) * Math.cos(ra), -Math.sin(dec) * Math.sin(ra), Math.cos(dec)];
   // At right angles to the major axis, which lies at this angle from north through east.
   const across = north.map((v, i) => -Math.sin(angle) * v + Math.cos(angle) * east[i]);
-  // The near side lies towards -side * across. Which it is cannot be told from the outline, except that M31's is north-western.
+  // The near side lies towards -side * across. The outline cannot tell which it is, so only the table can.
   let side = randomFor(row.Name, 2)() < 0.5 ? 1 : -1;
-  if (row.Name === 'NGC0224') side = dot(across, north.map((v, i) => v - east[i])) < 0 ? 1 : -1;
+  const near = NEAR_SIDES[row.Name];
+  if (near) side = dot(across, north.map((v, i) => Math.cos(radians(near.degrees)) * v + Math.sin(radians(near.degrees)) * east[i])) < 0 ? 1 : -1;
   return towards.map((v, i) => -cos * v + side * sin * across[i]);
 }
 

@@ -36,9 +36,28 @@ export const DISTANCES = Object.fromEntries([
 ]);
 
 /**
- * Inclinations in degrees where the outline misleads: a bulge or halo makes these discs look rounder than they are.
+ * Inclinations in degrees where the outline misleads: a bulge, halo or thick starburst makes these discs look rounder than
+ * they are. "positionAngle" replaces the outline's major axis, in degrees from north through east.
  */
 export const INCLINATIONS = {
   NGC0224: { degrees: 77, source: 'de Vaucouleurs 1958, ApJ 128, 465', checked: false },
   NGC4594: { degrees: 84, source: 'Emsellem et al. 1996, A&A 312, 777', checked: false },
+  // The companion draws the outline out; the gas turns about this axis.
+  NGC5194: { degrees: 22, positionAngle: 173, source: 'Colombo et al. 2014, ApJ 784, 4', checked: true },
+  NGC3034: { degrees: 80, source: 'Lynds & Sandage 1963, ApJ 137, 1005, as used by Westmoquette et al. 2007, ApJ 671, 358', checked: true },
+  // Centaurus A: the mean of its warped dust disc from 90 to 200 arcseconds, not the outline of its halo.
+  NGC5128: { degrees: 80, positionAngle: 120, source: 'Quillen et al. 2010, PASA, Table 1 (Espada, Quillen 2006, Oosterloo)', checked: true },
+};
+
+/**
+ * The side of the disc nearer to us, roughly along the minor axis, in degrees from north through east.
+ * For other galaxies it is picked at random.
+ */
+export const NEAR_SIDES = {
+  NGC0224: { degrees: 315, source: 'Iye & Richter 1985, A&A 144, 471, as given by Iye et al. 2019, ApJ 886, 133', checked: true },
+  NGC0598: { degrees: 290, source: 'Cioni et al. 2008, A&A 487, 131', checked: true },
+  NGC3034: { degrees: 335, source: 'Westmoquette et al. 2007, ApJ 671, 358', checked: true },
+  NGC5128: { degrees: 30, source: 'Quillen et al. 2010, PASA, Table 1 (Espada, Quillen 2006, Oosterloo)', checked: true },
+  NGC4594: { degrees: 180, source: 'NASA, Hubble: seen from 6 degrees north of its plane; ESO photo eso0007a', checked: true },
+  NGC5194: { degrees: 80, source: 'Tully 1974, ApJS 27, 437, as used by Bradley et al. 2004, ApJ 603, 463', checked: true },
 };

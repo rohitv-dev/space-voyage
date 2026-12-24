@@ -61,7 +61,8 @@ export class VolumeChoice {
     };
     let best: ReturnType<typeof look> | undefined;
     for (const place of places) {
-      if (!place.galaxy) continue;
+      // A companion is drawn by its larger neighbour, which is visited whenever it is (Voyage.visit).
+      if (!place.galaxy || place.galaxy.host !== undefined) continue;
       const one = look(place as Galaxy);
       // What does not show, or is out of view, is no reason to take another volume away.
       if (one.seen && one.presence > 0 && one.size > (best?.size ?? 0)) best = one;
@@ -87,6 +88,10 @@ export class VolumeChoice {
     if (!chosen) return undefined;
 
     const presence = chosen.presence * smooth(0, 1, this.fade);
-    return { galaxy: chosen.galaxy, size: chosen.size, presence, standIn: chosen.visit ? [{ found: chosen.visit.found, share: presence }] : [] };
+    const standIn: StandIn[] = chosen.visit ? [{ found: chosen.visit.found, share: presence }] : [];
+    // A companion drawn with it steps aside by as much, visited or not.
+    const other = chosen.galaxy.galaxy.companion?.key;
+    if (other) standIn.push({ found: { id: { from: 'catalogue', key: other } }, share: presence });
+    return { galaxy: chosen.galaxy, size: chosen.size, presence, standIn };
   }
 }

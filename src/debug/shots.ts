@@ -139,7 +139,7 @@ function overStorm(): Shot {
 }
 
 /** Directions to measure a place from: its pole, the way to walk out from it, and the way round. */
-function basis(place?: Place): [Vec3, Vec3, Vec3] {
+export function basis(place?: Place): [Vec3, Vec3, Vec3] {
   if (!place?.axis) return [[0, 1, 0], [0, 0, 1], [1, 0, 0]];
   const pole = place.body ? ECLIPTIC_POLE : place.axis;
   const { frame } = place.position;

@@ -16,6 +16,7 @@ import { cameraRay, Eye, type Camera } from '../Camera';
 import type { Lens } from '../blackhole/lightTable';
 import type { WebLayer } from '../cells/WebLayer';
 import { traceGalaxy } from '../galaxy/galaxy.wgsl';
+import { shapeUniforms } from '../galaxy/shapeUniforms';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
 import { StarField, type HomeStars } from '../sky/StarField';
 import { storageTexture } from '../textures';
@@ -112,7 +113,9 @@ export class RunawayLayer implements Layer {
   /** The galaxy it left, over the far galaxies. */
   private galaxyMaterial(lens: Lens): MeshBasicNodeMaterial {
     const noise = texture3D(lens.noise), { x, y, z } = axesOf(leftGalaxy), axes = [x, y, z], galaxy = leftGalaxy.galaxy;
-    const at = from(leftGalaxy, rbh1.position);
+    const at = from(leftGalaxy, rbh1.position), shape = shapeUniforms();
+    shape.set(galaxy);
+    shape.inputs.spiral.value = 0; // no far picture's arms here
     const material = new MeshBasicNodeMaterial({
       transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: SrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
       depthTest: false, depthWrite: false,
@@ -120,8 +123,7 @@ export class RunawayLayer implements Layer {
     material.outputNode = Fn(() => traceGalaxy({
       noise, s: sampler(noise), eye: uniform(new Vector3(...(axes.map((axis) => dot(at, axis)) as [number, number, number]))),
       ray: turned(this.faceRay(), axes),
-      plan: uniform(new Vector4(galaxy.arms, 1 / Math.tan(galaxy.pitch), galaxy.turn, galaxy.seed)),
-      build: uniform(new Vector4(galaxy.disc, galaxy.thickness, galaxy.bulge, galaxy.bar)),
+      ...shape.inputs,
       // As GalaxyLayer has it, for a galaxy as small as this one looks from here.
       brightness: uniform(0.36), jitter: uniform(0.5), maxSteps: uniform(120), hidden: uniform(new Vector4(0, 0, 0, 2)), givesWay: uniform(0),
     }) as unknown as Node<'vec4'>)();

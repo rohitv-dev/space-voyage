@@ -171,3 +171,16 @@ Collected 2026-12-23.
 - **Type:** photo, from the Lunar Reconnaissance Orbiter
 - **Match, shape:** many small craters among few large, clustering together.
 - **Match, fine detail:** soft old craters beside sharp fresh ones.
+
+# Famous galaxies
+
+Collected 2026-12-24. All are photos from telescopes.
+
+| Galaxy | Source | Credit |
+| --- | --- | --- |
+| Sombrero | https://esahubble.org/images/opo0328a/ | NASA/ESA and The Hubble Heritage Team (STScI/AURA) |
+| Andromeda | https://esahubble.org/images/heic1502b/ | NASA, ESA, Digitized Sky Survey 2 (Acknowledgement: Davide De Martin) |
+| Andromeda, colour and detail | https://esahubble.org/images/heic2501a/ | NASA, ESA, B. Williams (University of Washington) |
+| Whirlpool | https://esahubble.org/images/heic0506a/ | NASA, ESA, S. Beckwith (STScI), and The Hubble Heritage Team (STScI/AURA) |
+| Triangulum | https://www.eso.org/public/images/eso1424a/ | ESO |
+| Centaurus A | https://www.eso.org/public/images/eso1221a/ | ESO |

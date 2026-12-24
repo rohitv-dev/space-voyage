@@ -1,8 +1,9 @@
 import type { FixedQuality } from '../render/QualitySettings';
 import type { View } from '../render/view';
+import { dot } from '../space/vec3';
 import { moves, type MoveName } from './autopilot';
 import type { Place } from '../world/types';
-import { placeOf, shots, viewFromShot, type Shot, type ShotName } from './shots';
+import { basis, placeOf, shots, viewFromShot, type Shot, type ShotName } from './shots';
 
 /** Settings read from the page address. Players never need them; the tools in tools/ do. */
 export interface Options {
@@ -49,6 +50,15 @@ function reader(address: string) {
   return { has: (name: Name) => query.has(name), get: (name: Name) => query.get(name) };
 }
 
+/** The height and turn of a shot from the side where a flight ends, if the place has one. */
+function sideOf(place: Place): { elevation: number; round: number } | undefined {
+  const { way } = place.arrival;
+  if (!way) return undefined;
+  const [pole, out, side] = basis(place), degrees = 180 / Math.PI;
+  // A round of exactly 0 means none was asked for (viewFromShot).
+  return { elevation: Math.asin(dot(way, pole)) * degrees, round: Math.atan2(dot(way, side), dot(way, out)) * degrees || 1e-9 };
+}
+
 export function readOptions(address: string): Options {
   const query = reader(address);
   const number = (name: Name) => (query.has(name) ? Number(query.get(name)) : undefined);
@@ -68,7 +78,7 @@ export function readOptions(address: string): Options {
       view: (place) => {
         // A galaxy is seen as a flight to it ends, above its disc and in the middle.
         const usual = place.galaxy
-          ? { ...shot, distance: place.arrival.distance, elevation: (place.arrival.elevation * 180) / Math.PI, round: 0, yaw: 0, pitch: 0 }
+          ? { ...shot, distance: place.arrival.distance, elevation: (place.arrival.elevation * 180) / Math.PI, round: 0, yaw: 0, pitch: 0, ...sideOf(place) }
           : shot;
         return viewFromShot({ ...usual, ...adjusted, place, look: undefined, toward: undefined });
       },

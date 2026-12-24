@@ -150,6 +150,25 @@ describe('a saved spot beside a star of another galaxy', () => {
     await comesBack(voyage);
   }, 60000);
 
+  it('comes back in a companion with its larger neighbour, and keeps both', async () => {
+    const voyage = await begin();
+    voyage.jumpTo(voyage.space.catalogue!.byName('NGC 5195')!);
+    await voyage.settle();
+    await goTo(voyage, inside(voyage.near));
+    expect(voyage.space.home.key).toBe('g:NGC5195');
+    await visitStar(voyage);
+    const next = await begin();
+    expect(next.restore(readSpot(writeSpot(voyage.spot))!)).toBe(true);
+    await next.settle();
+    const galaxies = () => next.visited.map((one) => one.place).filter((place) => place.galaxy && place.origin !== 'imagined');
+    const both = galaxies();
+    expect(both.map((place) => place.galaxy!.host)).toEqual([undefined, 'NGC5194']);
+    for (let i = 0; i < 180; i++) next.step({ ...still, move: [0, 0, -1] }, 1 / 60);
+    await next.settle();
+    expect(galaxies()).toHaveLength(2);
+    both.forEach((place, i) => expect(galaxies()[i]).toBe(place));
+  }, 60000);
+
   it('comes back in an imagined galaxy', async () => {
     const voyage = await begin(), { space } = voyage;
     await goTo(voyage, { frame: universe, offset: [6, 2, 3] });

@@ -33,7 +33,8 @@ Galaxies (`tools/catalogue/galaxies.mjs`):
 - Absolute magnitudes and radii are computed from those distances. A few missing blue magnitudes are estimated
   from the visual ones.
 - The direction of each disc's pole is worked out from its outline. Which side is nearer, and a few missing
-  position angles, are made up. Two inclinations are taken from the literature.
+  position angles, are made up. For a few famous galaxies the nearer side, the inclination or the position angle
+  are taken from the literature.
 - Missing types are filled in, names are made readable, and a few well-known names are added.
 
 ## Acknowledgements passed on from OpenNGC
@@ -62,4 +63,8 @@ Galaxies (`tools/catalogue/galaxies.mjs`):
 - Reid et al. 2019, ApJ 886, L27
 - Tully et al. 2013, AJ 146, 86
 
-Inclinations: de Vaucouleurs 1958, ApJ 128, 465; Emsellem et al. 1996, A&A 312, 777.
+Inclinations: de Vaucouleurs 1958, ApJ 128, 465; Emsellem et al. 1996, A&A 312, 777; Colombo et al. 2014, ApJ 784, 4
+(also M51's position angle); Lynds & Sandage 1963, ApJ 137, 1005. Centaurus
+A's dust disc (inclination, position angle and nearer side): Quillen et al. 2010, PASA, table 1.
+Nearer sides: Iye & Richter 1985, A&A 144, 471; Cioni et al. 2008, A&A 487, 131; Westmoquette et al. 2007, ApJ 671,
+358; NASA and ESO pictures of the Sombrero; Tully 1974, ApJS 27, 437.

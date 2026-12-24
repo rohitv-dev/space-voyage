@@ -186,6 +186,14 @@ const flights = {
     await round;
     await page.waitForTimeout(1000);
   } },
+  /** From Earth to the Whirlpool, on to its companion, and back. */
+  pair: { query: '', most: 150, fly: async (page) => {
+    for (const goal of ['Whirlpool Galaxy', 'NGC 5195', 'Whirlpool Galaxy']) {
+      await page.evaluate((to) => window.voyage.flyTo(to), goal);
+      await landed(page, 90);
+      await page.waitForTimeout(1500);
+    }
+  } },
   /** From Earth to TRAPPIST-1, and on to the fourth of its planets. */
   trappist: { query: '', most: 80, fly: async (page) => {
     for (const goal of ['TRAPPIST-1', 'TRAPPIST-1 e']) {
@@ -210,8 +218,14 @@ const flights = {
     await press(page, ['KeyD'], 4);
     await press(page, ['KeyA'], 6);
   } },
+  /** To the Sombrero from the other side of it, coming round to the side its photos show. */
+  'sombrero-round': { query: 'beside=Sombrero%20Galaxy&distance=7&elevation=-25&round=-60', fly: async (page) => {
+    await page.evaluate(() => window.voyage.flyTo('Sombrero Galaxy'));
+    await landed(page, 60);
+    await page.waitForTimeout(2000);
+  } },
   /** From Earth to real stars and galaxies, by themselves. */
-  ...Object.fromEntries([['sirius', 'Sirius'], ['betelgeuse', 'Betelgeuse'], ['andromeda', 'Andromeda Galaxy'], ['whirlpool', 'Whirlpool Galaxy'], ['quasar', '3C 273']]
+  ...Object.fromEntries([['sirius', 'Sirius'], ['betelgeuse', 'Betelgeuse'], ['andromeda', 'Andromeda Galaxy'], ['whirlpool', 'Whirlpool Galaxy'], ['sombrero', 'Sombrero Galaxy'], ['cena', 'Centaurus A'], ['quasar', '3C 273']]
     .map(([name, goal]) => [name, { query: '', fly: async (page) => {
       await page.evaluate((to) => window.voyage.flyTo(to), goal);
       await landed(page, 120);
@@ -235,7 +249,7 @@ await withGame(async (open) => {
       return result;
     };
     const [timed] = await run(time);
-    const [log, pictures] = await run(watch, name === 'void' ? 4000 : name === 'andromeda-stars' ? 2000 : name === 'runaway' || name === 'daphnis' ? 1800 : name === 'trappist' || name === 'planets' ? 2500 : 1000);
+    const [log, pictures] = await run(watch, name === 'void' ? 4000 : name === 'andromeda-stars' ? 2000 : name === 'runaway' || name === 'daphnis' ? 1800 : name === 'trappist' || name === 'planets' ? 2500 : name === 'sombrero' || name === 'cena' ? 3200 : 1000);
 
     let pops = 0;
     for (let i = 4; i < log.length - 3; i++) {

@@ -52,7 +52,7 @@ export function starCells(seed: number, shape: GalaxyShape, axes: GalaxyAxes, ru
       for (let i = 0; i < room && placed < CAPACITY; i++) {
         const a = random(), b = random(), c = random(), chance = random(), bright = random(), heat = random(), own = random();
         const p: Vec3 = [(x + a) * size, (y + b) * size, (z + c) * size];
-        const [disc, bulge, arm] = densityParts(shape, dot(p, axes.x) / axes.radius, dot(p, axes.y) / axes.radius, dot(p, axes.z) / axes.radius);
+        const [disc, bulge, arm, fresh] = densityParts(shape, dot(p, axes.x) / axes.radius, dot(p, axes.y) / axes.radius, dot(p, axes.z) / axes.radius);
         // The glow is as bright for its area whatever the galaxy's size, so a smaller one has its stars closer together.
         // It also spreads the disc over its thickness and the bulge over its size. All of this is 1 for the Milky Way.
         const flat = disc / (shape.thickness / THICKNESS), middle = bulge / (shape.bulge / BULGE);
@@ -65,7 +65,7 @@ export function starCells(seed: number, shape: GalaxyShape, axes: GalaxyAxes, ru
         // Decided by a number made from the star's own, which takes nothing from the sequence.
         if (known && mixSeed(Math.floor(own * 4294967296)) / 4294967296 < knownShare(seen, known)) continue;
         // The same random number either way, so that a star's place does not depend on its colour.
-        const colour = colours ? heat ** ageOf(shape, flat, middle, arm) : heat;
+        const colour = colours ? heat ** ageOf(shape, flat, middle, arm, fresh) : heat;
         into.set([a, b, c, luminosity, colour, own], kept++ * 8);
       }
     },
@@ -73,8 +73,9 @@ export function starCells(seed: number, shape: GalaxyShape, axes: GalaxyAxes, ru
 }
 
 /** The power that heat is raised to: the higher, the more orange. Old light is in bulges and round galaxies. */
-function ageOf(shape: GalaxyShape, flat: number, middle: number, arm: number): number {
-  if (!shape.arms) return 2.6;
-  const young = shape.thickness > DWARF ? 0.8 : 1.3 + (0.55 - 1.3) * arm;
+export function ageOf(shape: GalaxyShape, flat: number, middle: number, arm: number, fresh: number): number {
+  if (!shape.arms && !shape.ring) return 2.6;
+  const newest = shape.thickness > DWARF ? 0.8 : 1.3 + (0.55 - 1.3) * arm;
+  const young = newest * fresh + 2.6 * (1 - fresh);
   return young + (2.6 - young) * (middle / (flat + middle || 1));
 }

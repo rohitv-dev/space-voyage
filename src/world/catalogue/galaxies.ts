@@ -1,14 +1,17 @@
 import { MEGAPARSEC } from '../../space/units';
-import { add, type Vec3 } from '../../space/vec3';
+import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../../space/vec3';
 import { galaxyLuminosityOf } from '../brightness';
 import { GALAXY_SIZES } from '../galaxyCells';
 import { smooth, type GalaxyShape } from '../galaxyShape';
+import { sidesOf } from '../directions';
 import { sunInUniverse, universe } from '../handcrafted';
-import { GALAXY_ARRIVAL, galaxyFrame, galaxyHash, type GalaxyKind } from '../imagined';
+import { GALAXY_ARRIVAL, galaxyFrame, type GalaxyKind } from '../imagined';
 import { mixSeed, seededRandom } from '../random';
-import type { CatalogueEntry, Place } from '../types';
+import { galaxyHash, spiralShape } from '../spiral';
+import { UP, type CatalogueEntry, type Place } from '../types';
 import { CatalogueBlocks } from './blocks';
 import { NameIndex, type Reading } from './names';
+import { M51_GLOW, portraitNumber, portraitOf } from './portraits';
 import type { GalaxyCatalogue } from './read';
 import { RealObjects } from './real';
 
@@ -32,6 +35,7 @@ const STEPS: Readonly<Record<GalaxyKind, readonly [number, number]>> = { spiral:
 
 /** Whether the colour that galaxyTint (render/cells/web.wgsl.ts) gives an own number suits a stage. */
 export function tintSuits(own: number, stage: number): boolean {
+  if (own >= 1) return true; // a portrait brings its own colours
   const pick = galaxyHash(3, 7, own);
   const orange = own < 0.85 && pick < 0.22, blue = own >= 0.85 || (pick > 0.86 && own < 0.6);
   if (stage <= 2) return !blue;
@@ -43,6 +47,8 @@ const numberOf = (key: string) => mixSeed(...[...key].map((letter) => letter.cha
 
 /** The own number of a real galaxy, which picks its kind and colour in the shader. */
 export function ownOf(key: string, stage: number): number {
+  const portrait = portraitNumber(key);
+  if (portrait) return portrait;
   const [from, to] = STEPS[kindOfStage(stage)];
   const fitting: number[] = [];
   for (let step = from; step < to; step++) if (tintSuits((step + 0.5) / 256, stage)) fitting.push((step + 0.5) / 256);
@@ -53,10 +59,12 @@ export function ownOf(key: string, stage: number): number {
 const IRREGULAR = { pitch: [0.7, 0.2], disc: [0.26, 0.04], bar: 0.18 } as const;
 
 /**
- * The shape of a real galaxy's volume, from what is known of it. A spiral's arms are as many as its sprite shows. An
+ * The shape of a real galaxy's volume, from what is known of it. A spiral's arms are those its sprite shows. An
  * irregular one, as the Large Magellanic Cloud, has a single arm wound wide open, and its bar if it has one.
  */
-export function realShape(key: string, stage: number, bar: number): GalaxyShape {
+export function realShape(key: string, stage: number, bar: number, axis: Vec3 = UP): GalaxyShape {
+  const portrait = portraitOf(key);
+  if (portrait) return portrait.shape;
   const own = ownOf(key, stage), kind = kindOfStage(stage), random = seededRandom(mixSeed(numberOf(key), 1));
   const seed = Math.floor(random() * 1000);
   if (kind === 'round') return { seed, arms: 0, pitch: 0.3, turn: 0, disc: 0.1, thickness: 0.1, bulge: 0.16 + 0.08 * random(), bar: 0 };
@@ -68,14 +76,15 @@ export function realShape(key: string, stage: number, bar: number): GalaxyShape 
   }
   const late = Math.min(1, Math.max(0, stage / 7)); // 0 early spirals, 1 late ones
   return {
-    seed, arms: 2 + Math.floor(galaxyHash(1, 5, own) * 2.999), pitch: 0.2 + 0.22 * late + 0.03 * random(), turn: random() * 6.28,
+    seed, ...spiralShape(own, axis),
     disc: 0.2 + 0.08 * random(), thickness: 0.014, bulge: 0.075 - 0.05 * smooth(0, 1, late), bar: [0, 0.1, 0.18][bar],
   };
 }
 
-function aboutOf(stage: number, uncertain: number, measured: number): string {
+function aboutOf(stage: number, uncertain: number, measured: number, portrait: boolean): string {
   const kind = kindOfStage(stage);
-  const what = kind === 'spiral' ? 'A real spiral galaxy. Its arms and stars are imagined.'
+  const what = portrait ? `A real ${kind === 'spiral' ? 'spiral ' : ''}galaxy. Its shape follows photos. Fine details and stars are imagined.`
+    : kind === 'spiral' ? 'A real spiral galaxy. Its arms and stars are imagined.'
     : kind === 'small' ? 'A real irregular galaxy. Its shape and stars are imagined.'
       : `A real ${stage <= -4 ? 'elliptical' : 'lenticular'} galaxy. Its stars are imagined.`;
   if (uncertain) return `${what} Its distance is uncertain.`;
@@ -112,10 +121,37 @@ export class RealGalaxies extends RealObjects {
 
   place(key: number | string): Place {
     const i = this.blocks.indexOf(key), entry = this.entry(i), { axis, radius, stage, bar, keys, uncertain, measured } = this.catalogue;
+    const pole: Vec3 = [axis[3 * i], axis[3 * i + 1], axis[3 * i + 2]], portrait = portraitOf(keys[i]);
+    let arrival: Place['arrival'] = GALAXY_ARRIVAL;
+    if (portrait) {
+      // On the line from the Sun, so that it is seen from the side its photos show.
+      const { at } = this.catalogue, way = normalize([-at[3 * i], -at[3 * i + 1], -at[3 * i + 2]]);
+      arrival = { distance: portrait.distance, elevation: Math.asin(dot(way, pole)), way };
+    }
     return {
-      ...entry, position: galaxyFrame(entry.position, radius[i]), arrival: GALAXY_ARRIVAL,
-      axis: [axis[3 * i], axis[3 * i + 1], axis[3 * i + 2]], about: aboutOf(stage[i], uncertain[i], measured[i]),
-      galaxy: realShape(keys[i], stage[i], bar[i]),
+      ...entry, position: galaxyFrame(entry.position, radius[i]), arrival,
+      axis: pole, about: aboutOf(stage[i], uncertain[i], measured[i], !!portrait),
+      galaxy: this.paired(i, pole, realShape(keys[i], stage[i], bar[i], pole)),
+    };
+  }
+
+  /** A shape of a pair: the host's with its companion where the catalogue puts it, the satellite's with whose it is. */
+  private paired(i: number, pole: Vec3, shape: GalaxyShape): GalaxyShape {
+    const { at, radius, keys } = this.catalogue, pair = portraitOf(keys[i])?.pair;
+    if (!pair) return shape;
+    const host = this.blocks.indexOf(pair.host), satellite = this.blocks.indexOf(pair.satellite);
+    if (host < 0 || satellite < 0) return shape;
+    if (i === satellite) return { ...shape, host: pair.host };
+    const where = (j: number): Vec3 => [at[3 * j], at[3 * j + 1], at[3 * j + 2]];
+    const x = sidesOf(pole)[0], z = cross(x, pole);
+    const own = (v: Vec3): Vec3 => [dot(v, x), dot(v, pole), dot(v, z)];
+    const toward = normalize(sub(where(host), where(satellite))), side = normalize(cross(toward, UP));
+    return {
+      ...shape,
+      companion: {
+        ...M51_GLOW, key: pair.satellite, size: (M51_GLOW.size * radius[satellite]) / radius[i],
+        at: own(scale(sub(where(satellite), where(i)), 1 / radius[i])), toward: own(toward), side: own(side),
+      },
     };
   }
 }

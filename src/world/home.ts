@@ -1,3 +1,4 @@
+import { COMPANION_REACH } from './galaxyShape';
 import { displacement, type Position } from '../space/frames';
 import { LIGHT_YEAR } from '../space/units';
 import { cross, length } from '../space/vec3';
@@ -36,6 +37,8 @@ export interface Home {
 /** Metres past its edge from which stars can still be seen: the brightest, in the largest cells. */
 const SEEN = 2 * STAR_SIZES[STAR_SIZES.length - 1] * LIGHT_YEAR;
 const distance = (place: Place, at: Position) => length(displacement(place.position, at));
+/** How much further a galaxy that holds its stars keeps them, so that two cannot take turns. */
+const KEEPS = 1.3;
 /** How near a camera is to stars that fill a ball around a place. */
 const ball = (place: Place): Pick<Home, 'nearness' | 'inReach'> => ({
   nearness: (at) => distance(place, at) / place.radius,
@@ -64,17 +67,17 @@ export function homeOf(place: Galaxy, id: Identity): Home {
   if (place === milkyWay) return milkyWayHome;
   const key = id.from === 'catalogue' ? `g:${id.key}` : `c:${id.level},${id.x},${id.y},${id.z},${id.index}`;
   const seed = mixSeed(WORLD_SEED, ...[...key].map((letter) => letter.charCodeAt(0)));
+  // A companion's stars come before its neighbour's near it, though the camera is then well inside that one.
+  const holds: Home['holds'] = place.galaxy.host === undefined ? undefined
+    : (at, held) => distance(place, at) < place.radius * COMPANION_REACH * (held ? KEEPS : 1);
   return {
-    key, place, ...ball(place),
+    key, place, ...ball(place), holds,
     recipe: { kind: 'stars', key, settings: [seed, place.galaxy, axesOf(place), { crowding: crowdNearSun, colours: 'byPlace' }] },
   };
 }
 
 /** The stars of the galaxy around 3C 273, which is always there to choose. */
 export const quasarHome = homeOf(quasarGalaxy, { from: 'catalogue', key: '3c273' });
-
-/** Radii from its centre within which a galaxy that holds its stars keeps them, so that the two cannot take turns. */
-const KEEPS = 1.3;
 
 /** The stars of the galaxy the runaway black hole left. The trail runs into it, and is so large that it would win there. */
 export const leftHome: Home = {

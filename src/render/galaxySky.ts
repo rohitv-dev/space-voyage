@@ -14,7 +14,8 @@ import { from } from './view';
 export function clearSky(inside: number, visited: readonly Visited[], position: Position, own?: Place): number {
   let clear = own === milkyWay ? 1 : clearOf(inside, length(from(milkyWay, position)));
   for (const { place, kind, share } of visited) {
-    if (kind !== 'galaxy' || place === own) continue;
+    // Nor does the companion it draws.
+    if (kind !== 'galaxy' || place === own || (own?.galaxy?.companion && place.galaxy?.host !== undefined)) continue;
     clear = Math.min(clear, 1 - share * (1 - clearOf(inside, length(from(place, position)))));
   }
   return clear;

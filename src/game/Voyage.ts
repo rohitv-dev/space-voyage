@@ -103,8 +103,15 @@ class Visit implements Visited {
   get share(): number { return smooth(0, 1, this.progress); }
   /** A galaxy's: what its stars are made from. */
   home?: Home;
-  /** An imagined star's: the visit of its galaxy, unless that is one that is always there. */
+  /** An imagined star's: the visit of its galaxy, unless that is one that is always there. A companion's: its neighbour's. */
   host?: Visit;
+}
+
+/** A visit and every one it needs: a star's galaxy, and a companion's larger neighbour. */
+function chain(visit?: Visit): Visit[] {
+  const all: Visit[] = [];
+  for (let one = visit; one; one = one.host) all.push(one);
+  return all;
 }
 
 /** Where an imagined star lives. */
@@ -323,11 +330,7 @@ export class Voyage {
       const star = this.revisit(before), { name } = goal;
       goal = goal === before.place ? star : this.visitOf(star).planets.find((one) => one.name === name)!;
     }
-    const visit = this.ofPlace(goal);
-    if (visit) {
-      visit.evicted = false;
-      if (visit.host) visit.host.evicted = false;
-    }
+    for (const one of chain(this.ofPlace(goal))) one.evicted = false;
     return goal;
   }
 
@@ -366,9 +369,9 @@ export class Voyage {
 
   /** After a jump, only the goal is still visited, and shows exactly at once. */
   private arriveAt(goal: Place): void {
-    const own = this.ofPlace(goal), host = own?.host; // and a star's galaxy
+    const needed = chain(this.ofPlace(goal));
     for (let i = this.visits.length - 1; i >= 0; i--) {
-      if (this.visits[i] !== own && this.visits[i] !== host) this.remove(i);
+      if (!needed.includes(this.visits[i])) this.remove(i);
       else this.visits[i].progress = this.visits[i].paced = 1;
     }
   }
@@ -398,7 +401,7 @@ export class Voyage {
     if (!visit) return spot;
     // Whose an imagined star is, unless it is the Milky Way's.
     const { host, home } = visit;
-    const whose = host ? { galaxy: madeOf(host) } : visit.kind === 'star' && home?.key ? { home: home.key } : {};
+    const whose = visit.kind !== 'star' ? {} : host ? { galaxy: madeOf(host) } : home?.key ? { home: home.key } : {};
     return { ...spot, ...madeOf(visit), ...whose };
   }
 
@@ -483,7 +486,9 @@ export class Voyage {
         if (!place.galaxy && angle < off) { off = angle; small = place; }
         continue;
       }
-      if (angle < least) { least = angle; best = place; }
+      // Where a companion and its neighbour both cover the middle, the companion is meant.
+      const inner = angle === least && !!place.galaxy?.host && this.ofPlace(place)?.host?.place === best;
+      if (angle < least || inner) { least = angle; best = place; }
     }
     // A planet does not win over its own star, where that is nearer the middle.
     if (best && off < least && this.ofPlace(small)!.planets.includes(best)) return small;
@@ -553,19 +558,26 @@ export class Voyage {
       known.evicted = false;
       return known.place;
     }
-    this.makeRoom(host?.host);
+    const real = found.id.from === 'catalogue' ? this.space.realOf(kind)!.place(found.id.key) : undefined;
+    // A companion is drawn with its larger neighbour, which is therefore visited with it, and stays as long.
+    const larger = real?.galaxy?.host;
+    const neighbour = larger === undefined ? undefined
+      : this.visitOf(this.visit(this.space.realOf(kind)!.blocks.found(larger)!, kind));
+    this.makeRoom(neighbour ?? host?.host);
     const imagined = found.id.from === 'cells';
     const own = host?.home ?? milkyWayHome;
     const centre = kind === 'star' && imagined ? own.place.position : undefined;
     const parent = kind === 'galaxy' ? universe : (centre?.frame ?? milkyWayFrame);
     const at: Position = { frame: parent, offset: centre ? add(centre.offset, found.at) : found.at };
-    const place = found.id.from === 'catalogue' ? this.space.realOf(kind)!.place(found.id.key)
-      : kind === 'star' ? starPlace(at, found) : galaxyPlace(at, found);
+    const place = real ?? (kind === 'star' ? starPlace(at, found) : galaxyPlace(at, found));
     let frame = place.position.frame;
     while (frame.parent !== parent) frame = frame.parent!;
     const forgetBeyond = kind === 'galaxy' ? 60 * place.radius : Math.max(5, STAR_FAR * found.reach) * LIGHT_YEAR;
     const visit = new Visit(place, frame, found, kind, forgetBeyond);
-    if (kind === 'galaxy') this.space.visited.push(visit.home = homeOf(place as Place & { galaxy: GalaxyShape }, found.id));
+    if (kind === 'galaxy') {
+      this.space.visited.push(visit.home = homeOf(place as Place & { galaxy: GalaxyShape }, found.id));
+      visit.host = neighbour;
+    }
     else if (imagined) {
       visit.home = own;
       visit.host = host?.host;
@@ -586,22 +598,24 @@ export class Voyage {
 
   /**
    * Before another joins a full list. What does not show yet goes at once. Otherwise the furthest starts to leave, and
-   * the new one waits its turn for the moment that takes. holding: the galaxy of the one joining, which must stay.
+   * the new one waits its turn for the moment that takes. holding: the galaxy of the one joining, which must stay, with
+   * all that it needs.
    */
   private makeRoom(holding?: Visit): void {
+    const held = chain(holding);
     for (let i = this.visits.length - 1; i >= 0 && this.visits.length >= MOST_VISITED; i--) {
       const { progress, paced } = this.visits[i];
-      if (!progress && !paced && this.visits[i] !== holding && this.mayGo(this.visits[i])) this.remove(i);
+      if (!progress && !paced && !held.includes(this.visits[i]) && this.mayGo(this.visits[i])) this.remove(i);
     }
     this.keep(MOST_VISITED - 1, holding);
   }
 
   /** Sends the furthest away until no more than this many are staying. */
   private keep(most: number, holding?: Visit): void {
-    const staying = this.visits.filter((one) => !one.evicted);
+    const staying = this.visits.filter((one) => !one.evicted), held = chain(holding);
     if (staying.length <= most) return;
     const away = ({ place }: Visit) => length(displacement(place.position, this.flight.position));
-    const furthest = staying.filter((one) => one !== holding && this.mayGo(one)).sort((a, b) => away(b) - away(a));
+    const furthest = staying.filter((one) => !held.includes(one) && this.mayGo(one)).sort((a, b) => away(b) - away(a));
     for (const one of furthest.slice(0, staying.length - most)) one.evicted = true;
   }
 
@@ -630,9 +644,11 @@ export class Voyage {
   private handOver(seconds: number): void {
     this.keep(MOST_VISITED); // one that was leaving may have been asked for again
     const open = Math.min(room(nearest(this.real, this.flight.position), this.flight.position), LIMIT * MEGAPARSEC);
+    // Neither the goal nor what it needs is left behind, however far off they are still.
+    const needed = chain(this.ofPlace(this.trip?.goal));
     for (let i = 0; i < this.visits.length; i++) {
       const visit = this.visits[i];
-      const leaving = this.ofPlace(this.trip?.goal) !== visit
+      const leaving = !needed.includes(visit)
         && (visit.evicted || length(displacement(visit.place.position, this.flight.position)) > visit.forgetBeyond);
       if (!leaving) {
         if (i < MOST_VISITED) visit.progress = Math.min(1, visit.progress + seconds / HAND_OVER);

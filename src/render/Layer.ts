@@ -10,13 +10,14 @@ export type RunPass = (name: string, run: () => void) => void;
 
 /** An object of the cells or a catalogue drawn exactly, by its place, as well as by its sprite. */
 export interface StandIn {
-  readonly found: Found;
+  readonly found: Pick<Found, 'id'>;
   /** How far the exact one has taken over, 0..1. The sprite keeps the rest. */
   readonly share: number;
 }
 
 /** A star or galaxy from the sprites that has a place of its own. */
 export interface Visited extends StandIn {
+  readonly found: Found;
   readonly place: Place;
   readonly kind: 'star' | 'galaxy';
 }
