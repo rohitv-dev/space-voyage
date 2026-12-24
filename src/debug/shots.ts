@@ -8,6 +8,7 @@ import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { leftGalaxy, rbh1, runawayTrail, trailLine, trailShape } from '../world/runaway';
 import type { Place } from '../world/types';
 import { quasar } from '../world/quasar';
+import { wayTo } from '../world/clock';
 
 /** A fixed view of a place. Distance is in its radii, angles in degrees. */
 export interface Shot {
@@ -33,6 +34,8 @@ export interface Shot {
    * round do nothing then.
    */
   readonly over?: { readonly up: Vec3; readonly ahead: Vec3 };
+  /** Where the clock of the planets starts, unless the address says. */
+  readonly clock?: number;
 }
 
 /** A patch of the sky seen from beside the Sun. */
@@ -113,6 +116,26 @@ function overE(): Shot {
   const d = normalize(displacement(place.position, trappistWorld('d').place.position));
   const turned = normalize(mix(level(star), 0.5, level(d), 0.5)), down = edge - Math.PI / 2 + (3.8 * Math.PI) / 180;
   return { place, distance, elevation: 0, yaw: 0, pitch: 0, fov: 23, over: { up, ahead: mix(turned, Math.cos(down), up, Math.sin(down)) } };
+}
+
+/** About when a flight to Jupiter from the start of the game gets there. Its great storm is then on the day side. */
+const STORM_SEEN = 22.6;
+const jupiter = planet('Jupiter'), { latitude, longitude } = jupiter.body!.storm!;
+
+/** The whole planet with the storm near the middle, seen from between it and the equator. */
+function faceStorm(): Shot {
+  const [up, out, across] = basis(jupiter), way = wayTo(jupiter, 0.3 * latitude, longitude, STORM_SEEN), degrees = 180 / Math.PI;
+  return {
+    place: jupiter, clock: STORM_SEEN, distance: 3.6, elevation: Math.asin(dot(way, up)) * degrees,
+    round: Math.atan2(dot(way, across), dot(way, out)) * degrees, yaw: 0, pitch: 0, fov: 46,
+  };
+}
+
+/** Close over the clouds south of the storm, looking north at it, a little to the west to take in what it stirs up. */
+function overStorm(): Shot {
+  const distance = 1.35, up = wayTo(jupiter, latitude - 15, longitude - 5, STORM_SEEN);
+  const aim = wayTo(jupiter, latitude, longitude - 5, STORM_SEEN);
+  return { place: jupiter, clock: STORM_SEEN, distance, elevation: 0, yaw: 0, pitch: 0, fov: 50, over: { up, ahead: normalize(sub(aim, scale(up, distance))) } };
 }
 
 /** Directions to measure a place from: its pole, the way to walk out from it, and the way round. */
@@ -217,6 +240,8 @@ export const shots = {
   'trappist-b': byWorld('b', 62),
   'trappist-e': byWorld('e', 44),
   'trappist-f': byWorld('f', 46),
+  jupiter: faceStorm(),
+  'red-spot': overStorm(),
   /** The whole of Saturn and its rings. */
   'saturn-rings': aimed(saturn, overSaturn(6.2, 30, 45), [0, 0, 0], 50),
   /** Skimming the B ring, with Saturn huge. */

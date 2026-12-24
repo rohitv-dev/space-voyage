@@ -6,7 +6,7 @@ import { Voyage } from '../src/game/Voyage';
 import { displacement, move } from '../src/space/frames';
 import { AU, KM } from '../src/space/units';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../src/space/vec3';
-import { FASTER, shareAt, turnAt, turnedAxes } from '../src/world/clock';
+import { FASTER, shareAt, turnAt, turnedAxes, wayTo } from '../src/world/clock';
 import { celestial, sidesOf } from '../src/world/directions';
 import { daphnis, earth, handcrafted, moon, saturn, solar, sun } from '../src/world/handcrafted';
 import { moonAt } from '../src/world/moon';
@@ -77,6 +77,19 @@ describe('the solar system', () => {
     const middle = seen.reduce(add);
     // As really: it rocks up to 8 degrees to either side and 5 up and down.
     for (const face of seen) expect(degrees(face, middle)).toBeLessThan(10);
+  });
+});
+
+describe('the great storm', () => {
+  it('is Jupiter\u2019s alone, and a flight there from the start finds it lit, a little west of the middle', async () => {
+    expect(solar.places.filter((place) => place.body?.storm)).toEqual([planet('Jupiter')]);
+    const voyage = await begin(), jupiter = planet('Jupiter'), { latitude, longitude } = jupiter.body!.storm!;
+    voyage.flyTo(jupiter);
+    for (let i = 0; i < 60 * 60 && voyage.trip; i++) voyage.step(still, step);
+    const way = wayTo(jupiter, latitude, longitude, voyage.clock.time);
+    expect(degrees(way, out(jupiter, voyage))).toBeLessThan(55);
+    expect(degrees(way, displacement(jupiter.position, jupiter.body!.sun!))).toBeLessThan(55);
+    expect(dot(way, voyage.flight.right)).toBeLessThan(-0.3); // on the left, and turning comes towards the middle
   });
 });
 

@@ -8,7 +8,7 @@ import { SUN } from './brightness';
 import { KEELER } from './saturnRings';
 import { celestial } from './directions';
 import { moonAt } from './moon';
-import type { Body, Place } from './types';
+import type { Body, Place, Storm } from './types';
 
 const DEGREE = Math.PI / 180;
 /** How far Earth's equator leans from its orbit, in degrees, in the year 2000. */
@@ -35,6 +35,9 @@ interface Planet {
   readonly day: number;
   /** Right ascension and declination of its north pole, in degrees: IAU, for the year 2000. */
   readonly pole: readonly [number, number]; readonly kind: Body['kind']; readonly colour: Vec3; readonly about: string; readonly rings?: readonly [number, number]; readonly ownRings?: true;
+  readonly storm?: Storm;
+  /** Radians above its equator where a flight to it ends, if not as for the others. */
+  readonly elevation?: number;
 }
 /** Orbits from JPL, https://ssd.jpl.nasa.gov/planets/approx_pos.html, table 1, for 1800 to 2050. Earth's is that of Earth and Moon together. */
 const PLANETS: readonly Planet[] = [
@@ -46,7 +49,11 @@ const PLANETS: readonly Planet[] = [
     orbit: { at: [1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0], rate: [0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0] } },
   { name: 'Mars', km: 3390, pole: [317.68, 52.89], day: 24.6229, kind: 'rock', colour: [0.62, 0.3, 0.16], about: 'A cold desert, red with rust.',
     orbit: { at: [1.52371034, 0.0933941, 1.84969142, -4.55343205, -23.94362959, 49.55953891], rate: [0.00001847, 0.00007882, -0.00813131, 19140.30268499, 0.44441088, -0.29257343] } },
-  { name: 'Jupiter', km: 69911, pole: [268.06, 64.5], day: 9.925, kind: 'gas', colour: [0.78, 0.64, 0.5], about: 'The largest planet.',
+  { name: 'Jupiter', km: 69911, pole: [268.06, 64.5], day: 9.925, kind: 'gas', colour: [0.78, 0.64, 0.5], about: 'The largest planet. Its Great Red Spot is a storm wider than Earth. The other clouds are imagined.',
+    // Seen from nearly level with its equator, so that the south shows well. Simon et al. 2024, Planetary Science Journal
+    // 5, 223: 13,600 by 9,900 km. Winds of about 100 m/s take about 4 days round it. Its longitude here is chosen so that
+    // a flight from the start of the game finds it coming into view.
+    elevation: 0.08, storm: { latitude: -22.6, longitude: 180, size: [6800 / 69911, 4950 / 69911], colour: [0.6, 0.16, 0.055], turn: 4 * 86400 },
     orbit: { at: [5.202887, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909], rate: [-0.00011607, -0.00013253, -0.00183714, 3034.74612775, 0.21252668, 0.20469106] } },
   { name: 'Saturn', km: 58232, pole: [40.59, 83.54], day: 10.656, kind: 'gas', colour: [0.82, 0.72, 0.52], about: 'Its rings are mostly ice.', rings: [1.24, 2.27], ownRings: true,
     orbit: { at: [9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448], rate: [-0.0012506, -0.00050991, 0.00193609, 1222.49362201, -0.41897216, -0.28867794] } },
@@ -101,8 +108,8 @@ export function solarSystem(at: Position): { frame: Frame; sun: Place; earth: Pl
     return {
       name: p.name, aliases: p.aliases, origin: 'handcrafted', position: { frame: local, offset: [0, 0, 0] }, radius: p.km * KM, closest: 1.03,
       axis: celestial(...p.pole), orbit, faster: FASTER,
-      arrival: { distance: p.rings ? 5.5 : 3.6, elevation: 0.25 }, about: p.about,
-      body: { kind: p.kind, colour: p.colour, seed: 10 + i, rings: p.rings, ownRings: p.ownRings, sun: sunAt, day: p.day * 3600 },
+      arrival: { distance: p.rings ? 5.5 : 3.6, elevation: p.elevation ?? 0.25 }, about: p.about,
+      body: { kind: p.kind, colour: p.colour, seed: 10 + i, rings: p.rings, ownRings: p.ownRings, storm: p.storm, sun: sunAt, day: p.day * 3600 },
     };
   });
   const earth = planets[2];

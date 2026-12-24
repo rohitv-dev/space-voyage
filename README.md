@@ -14,7 +14,7 @@ Two places to try:
 What is real, and what is not:
 
 - Distances and sizes are true. The planets and the Moon start where they were on 23 December 2026, and turn and move along their real oval, tilted orbits.
-- The planets, Earth included, have the right size and general look, but their land, clouds and craters are made up.
+- The planets, Earth included, have the right size and general look, but their land, clouds and craters are made up. Jupiter’s Great Red Spot is the exception: it has the real one’s size and latitude, though not its longitude.
 - About 110,000 stars are real ones from a catalogue, with their places, brightness and colours. You can fly to them, and find them by name or by HD or HIP number. Their surfaces are imagined, and so are their sizes, which are estimates. Some distances are uncertain, and the label says which.
 - About 10,000 galaxies are real ones too, with their places, brightness, sizes and tilts. Andromeda, the Magellanic Clouds and many more can be found by name or by Messier, NGC or IC number. Their arms and other details are imagined, and some distances are uncertain or estimated from redshifts.
 - The other stars and galaxies, mostly fainter or further ones, are imagined, and the game says so. None of them fill the known void.

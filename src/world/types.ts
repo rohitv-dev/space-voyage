@@ -48,6 +48,22 @@ export interface Surface {
   readonly roughness: number;
 }
 
+/** One great storm in the clouds of a gas planet. */
+export interface Storm {
+  /** Of its middle, in degrees. Latitude from the equator, north above 0. */
+  readonly latitude: number;
+  /**
+   * Degrees eastwards (right-handed about the pole) from the body's own x axis, which is sidesOf(pole)[0] at time 0 of
+   * the clock and turns with the body. No real longitude system.
+   */
+  readonly longitude: number;
+  /** Half its width from east to west and from north to south, in radii of the body. */
+  readonly size: readonly [number, number];
+  readonly colour: Vec3;
+  /** Real seconds for one turn of its inside, anticlockwise seen from outside with north up, and negative the other way. */
+  readonly turn: number;
+}
+
 /** Look of one star, planet or moon. */
 export interface Body {
   /** 'world': a rocky world of another star, which surface describes. */
@@ -60,6 +76,7 @@ export interface Body {
   readonly rings?: readonly [number, number];
   /** Saturn's rings, drawn by a layer of their own (world/saturnRings.ts): a ball only takes their shadow. */
   readonly ownRings?: true;
+  readonly storm?: Storm;
   /** The star that lights it. */
   readonly sun?: Position;
   /** Real seconds for one turn against the stars, negative when backwards seen from its axis. See clock.ts. */

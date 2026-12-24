@@ -4,10 +4,10 @@ import {
 } from 'three/webgpu';
 import { mix, positionGeometry, sampler, screenCoordinate, texture3D, uniform, vec4 } from 'three/tsl';
 import { cross, dot, normalize, scale, sub, type Vec3 } from '../../space/vec3';
-import { turnedAxes } from '../../world/clock';
-import { sidesOf } from '../../world/directions';
+import { turnAt, turnedAxes } from '../../world/clock';
+import { axesOf } from '../../world/directions';
 import { seededRandom } from '../../world/random';
-import { UP, type Body, type Place, type Surface } from '../../world/types';
+import { UP, type Body, type Place, type Storm, type Surface } from '../../world/types';
 import { cameraRay, type Camera } from '../Camera';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
 import { ease, type Detail } from '../quality';
@@ -24,8 +24,8 @@ const DRIFT = 600;
 interface Nature { readonly axes: readonly [Vec3, Vec3, Vec3]; readonly seed: Vec3 }
 
 function natureOf({ axis: y = UP, body }: Place): Nature {
-  const x = sidesOf(y)[0], random = seededRandom(body!.seed);
-  return { axes: [x, y, cross(x, y)], seed: [random(), random(), random()] };
+  const random = seededRandom(body!.seed);
+  return { axes: axesOf(y), seed: [random(), random(), random()] };
 }
 
 /** Draws stars, planets and moons as perfect balls, solved per pixel, and as soft points when far away. */
@@ -39,6 +39,9 @@ export class BodiesLayer implements Layer {
   private readonly seed = uniform(new Vector3());
   private readonly ball = uniform(new Vector4());
   private readonly rings = uniform(new Vector2());
+  /** For gas planets alone: a great storm's longitude, latitude and half-widths, or all 0; its colour and how far it has turned. */
+  private readonly storm = uniform(new Vector4());
+  private readonly tint = uniform(new Vector4());
   private readonly spot = uniform(new Vector2());
   private readonly softness = uniform(1);
   /** For the rocky worlds of other stars alone: see Surface. */
@@ -86,7 +89,11 @@ export class BodiesLayer implements Layer {
       toward, sun, colour, seed, ball, pixelAngle, groundDetail: this.ground,
       starlight: this.starlight, look: this.look, more: this.more, rough: this.rough,
     }));
-    this.discs = { star: disc(star), earth: disc(earth), rock: disc(rock), gas: disc(gas), world: other };
+    const clouded = mesh(gas({
+      noise, s: sampler(noise), ray: cameraRay({ screen: screenCoordinate.xy.div(size), ...aim, scale }), forward: aim.forward,
+      toward, sun, colour, seed, ball, pixelAngle, rings, groundDetail: this.ground, storm: this.storm, tint: this.tint,
+    }));
+    this.discs = { star: disc(star), earth: disc(earth), rock: disc(rock), gas: clouded, world: other };
     this.point = mesh(point({ pixel: screenCoordinate.xy, spot: this.spot, light: colour, softness: this.softness }));
   }
 
@@ -153,6 +160,7 @@ export class BodiesLayer implements Layer {
     const own = body.kind === 'star' ? this.drift : body.kind === 'world' ? Number(body.locked ?? false) : character(place);
     this.ball.value.set(distance, Math.asin(Math.min(1, 1 / distance)), disc, own);
     if (body.surface) this.describe(body.surface);
+    if (body.storm) this.brew(body.storm); else this.storm.value.set(0, 0, 0, 0);
     const [inner, outer] = body.rings ?? [0, 0];
     this.rings.value.set(body.ownRings ? -inner : inner, outer); // below 0: drawn by RingsLayer
     this.render(this.discs[body.kind], box);
@@ -165,6 +173,11 @@ export class BodiesLayer implements Layer {
     this.look.value.set(heat, ice, sea, dunes);
     this.more.value.set(haze, craters, pale, cracks);
     this.rough.value = roughness;
+  }
+
+  private brew({ latitude, longitude, size, colour, turn }: Storm): void {
+    this.storm.value.set((longitude * Math.PI) / 180, (latitude * Math.PI) / 180, ...size);
+    this.tint.value.set(...colour, turnAt(turn, this.clock));
   }
 
   private drawPoint({ light, spot, softness }: Shown, box: Box): void {

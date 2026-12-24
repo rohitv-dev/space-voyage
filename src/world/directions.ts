@@ -38,3 +38,9 @@ export function sidesOf(axis: Vec3): [Vec3, Vec3] {
   const first = normalize(cross(axis, Math.abs(axis[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
   return [first, cross(axis, first)];
 }
+
+/** A body's own axes before it turns, from its pole, which is the second of them. */
+export function axesOf(pole: Vec3): [Vec3, Vec3, Vec3] {
+  const [x] = sidesOf(pole);
+  return [x, pole, cross(x, pole)];
+}

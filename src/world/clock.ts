@@ -5,10 +5,11 @@
 import { displacement, type Position } from '../space/frames';
 import { KM } from '../space/units';
 import { add, length, scale, sub, type Vec3 } from '../space/vec3';
+import { axesOf } from './directions';
 import { smooth } from './galaxyShape';
 import { ORBITS_MOVE } from './orbiting';
 import { kmToRings } from './saturnRings';
-import type { Place } from './types';
+import { UP, type Place } from './types';
 
 /** Times faster than really that the solar system and TRAPPIST-1 run at full pace. */
 export const FASTER = 1000;
@@ -42,4 +43,11 @@ export function turnAt(day: number, time: number): number {
 export function turnedAxes([x, y, z]: readonly [Vec3, Vec3, Vec3], day: number, time: number): [Vec3, Vec3, Vec3] {
   const angle = turnAt(day, time), c = Math.cos(angle), s = Math.sin(angle);
   return [sub(scale(x, c), scale(z, s)), y, add(scale(z, c), scale(x, s))];
+}
+
+/** The way from the middle of a turning body to a point on it at this time of the clock, in degrees as for Storm. */
+export function wayTo({ axis = UP, body }: Place, latitude: number, longitude: number, time: number): Vec3 {
+  const [x, y, z] = body?.day ? turnedAxes(axesOf(axis), body.day, time) : axesOf(axis);
+  const a = (latitude * Math.PI) / 180, b = (longitude * Math.PI) / 180;
+  return add(add(scale(x, Math.cos(a) * Math.cos(b)), scale(y, Math.sin(a))), scale(z, -Math.cos(a) * Math.sin(b)));
 }

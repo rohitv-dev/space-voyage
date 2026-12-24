@@ -80,7 +80,7 @@ export function readOptions(address: string): Options {
     move: pick<Record<MoveName, (view: View, seconds: number) => View>>(moves, 'move', 'still'),
     truth: query.has('truth'),
     time: number('time'),
-    clock: number('clock') ?? 0,
+    clock: number('clock') ?? shot.clock ?? 0,
     turning: query.has('turning'),
     quality: {
       fixed: (['clean', 'repeat', 'frames', 'scale', 'steps', 'ground'] as const).some((name) => query.has(name)),
