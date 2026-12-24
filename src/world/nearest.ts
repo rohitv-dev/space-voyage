@@ -1,5 +1,6 @@
 import { displacement, type Position } from '../space/frames';
 import { length } from '../space/vec3';
+import { PLANET_SEEN } from './orbiting';
 import { trailRoom } from './runaway';
 import type { Place } from './types';
 
@@ -13,7 +14,8 @@ export function room({ position, radius, closest, trail }: Place, at: Position):
 export function nearest(places: readonly Place[], at: Position): Place {
   let best = places[0], least = Infinity;
   for (const place of places) {
-    if (place.empty) continue;
+    // A planet too far away to be seen leaves its star to speak for it.
+    if (place.empty || (place.orbit && length(displacement(place.position, at)) > PLANET_SEEN)) continue;
     const gap = room(place, at);
     if (gap < least) { least = gap; best = place; }
   }

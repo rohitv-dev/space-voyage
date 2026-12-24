@@ -16,7 +16,7 @@ const INPUTS = `(
 const wgslNumber = (value: number) => value.toFixed(4);
 
 /** Where a ray meets the ball, and noise that suits the size of a pixel there. */
-const common = wgsl(/* wgsl */ `
+export const common = wgsl(/* wgsl */ `
 struct Meeting {
   normal: vec3f,
   facing: f32,  // 1 where the surface faces the camera, 0 at the edge
@@ -204,7 +204,7 @@ fn earthLight${INPUTS} {
   return vec4f(mix(beyond, light, m.cover), m.cover) * ball.z;
 }`, [air]);
 
-const craters = wgsl(/* wgsl */ `
+export const craters = wgsl(/* wgsl */ `
 const CRATER_DENSITY = 1.0;       // chance of each of the two places in a cell holding a crater, on crowded ground
 const CRATER_CLUMPS = 0.85;       // and the share of that on worlds crowded all over
 const CRATER_FRESH = 0.1;         // share of craters that are young, with a sharp rim and a bright apron

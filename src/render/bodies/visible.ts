@@ -68,7 +68,7 @@ const brightest = (light: Vec3) => Math.max(...light);
 
 /** How far its rings, air or glow reach. */
 export const extent = (body: Body): number =>
-  body.kind === 'star' ? CORONA : body.kind === 'earth' ? AIR : Math.max(1, body.rings?.[1] ?? 1);
+  body.kind === 'star' ? CORONA : body.kind === 'earth' || body.surface?.haze ? AIR : Math.max(1, body.rings?.[1] ?? 1);
 
 /** Share of a full disc's light left when only part of the lit side shows. Angle between star and camera, seen from the body. */
 export function phase(cosine: number): number {

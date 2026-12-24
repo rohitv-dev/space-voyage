@@ -9,6 +9,7 @@ import { runawayPlaces } from './runaway';
 import { solarSystem } from './solarSystem';
 import type { GalaxyAxes } from './starCells';
 import type { Survey } from './surveys';
+import { trappist } from './trappist';
 import type { Place, Provider } from './types';
 import { sunOffset, universe } from './universe';
 
@@ -44,6 +45,7 @@ export const sagittariusA = {
 export const sunPosition: Position = { frame: milkyWayFrame, offset: sunOffset };
 export const solar = solarSystem(sunPosition);
 export const { sun, earth, moon } = solar;
+export const trappist1 = trappist(sunPosition);
 
 const GALAXY_RADIUS = 52000; // light-years
 const shape: GalaxyShape = { seed: 3, arms: 4, pitch: 0.22, turn: 0.55, disc: 0.2, thickness: 0.012, bulge: 0.045, bar: 0.16 };
@@ -76,9 +78,10 @@ export const surveys: readonly Survey[] = [
   { name: boötesVoid.name, of: 'galaxies', centre: boötesVoid.position, radius: boötesVoid.radius, source: 'Kirshner et al. 1987', dark: true },
   { name: 'The Local Group', of: 'galaxies', centre: milkyWay.position, radius: 1.2 * MEGAPARSEC, source: 'Its real galaxies come from the catalogue' },
   { name: 'The nearest stars', of: 'stars', centre: sunPosition, radius: 4.2 * LIGHT_YEAR, source: 'No star lies closer than Proxima Centauri' },
+  { name: trappist1.star.name, of: 'stars', centre: trappist1.star.position, radius: 0.5 * LIGHT_YEAR, source: 'It is placed by hand' },
   { name: 'The galactic centre', of: 'stars', centre: sagittariusA.position, radius: 40 * LIGHT_YEAR, source: 'It has stars of its own, see stars.ts' },
   { name: quasar.name, of: 'galaxies', centre: quasar.position, radius: 0.4 * MEGAPARSEC, source: 'Its galaxy is placed by hand' },
 ];
 
-const places: readonly Place[] = [earth, ...solar.places.filter((p) => p !== earth), sagittariusA, milkyWay, boötesVoid, ...runawayPlaces, ...quasarPlaces];
+const places: readonly Place[] = [earth, ...solar.places.filter((p) => p !== earth), sagittariusA, milkyWay, boötesVoid, ...runawayPlaces, ...quasarPlaces, ...trappist1.places];
 export const handcrafted: Provider = { places: () => places };

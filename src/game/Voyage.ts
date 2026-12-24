@@ -9,10 +9,14 @@ import { sameObject, type Found, type Identity, type Score } from '../world/cell
 import { smooth, VOLUME_FROM, type GalaxyShape } from '../world/galaxyShape';
 import { galaxyPlace, starPlace } from '../world/imagined';
 import { handcrafted, milkyWay, milkyWayFrame, universe } from '../world/handcrafted';
-import { homeOf, milkyWayHome, type Home } from '../world/home';
+import { homeOf, milkyWayHome, WORLD_SEED, type Home } from '../world/home';
 import { nearest, room } from '../world/nearest';
+import { orbitTo, PLANET_SEEN } from '../world/orbiting';
+import { imaginedPlanets } from '../world/planets';
+import { mixSeed } from '../world/random';
 import type { Space } from '../world/space';
 import { isPlace, type Destination, type Place } from '../world/types';
+import { Carry } from './carry';
 import type { Spot } from './spot';
 
 /** Megaparsecs per second at most, so that the emptiest places stay under control. */
@@ -65,6 +69,8 @@ const LOOK_EVERY = 1 / 8;
 class Visit implements Visited {
   /** 0..1, how far the hand-over has gone. */
   progress = 0;
+  /** An imagined star's planets and their moons. */
+  planets: readonly Place[] = [];
   /** 0..1, how far it has taken over the pace of flight: share, or behind it where that would be too sudden. */
   paced = 0;
   /** Set when it has to make room for another. */
@@ -101,15 +107,22 @@ export class Voyage {
   /** Seconds since the last look for something to visit. */
   private unlooked = 0;
   private readonly real = handcrafted.places();
+  /** Seconds the game has run, which the planets move by. */
+  private time = 0;
+  private readonly carry = new Carry();
 
   constructor(readonly space: Space, opening: View, beside: Place) {
     space.visited.length = 0;
+    // Another game may have left them elsewhere.
+    for (const { orbit } of this.real) if (orbit) orbitTo(orbit, 0);
     this.flight = startFlight(opening, beside);
     this.room = this.measureRoom();
   }
 
   get visited(): readonly Visited[] { return this.visits; }
-  get places(): readonly Place[] { return this.visits.length ? [...this.real, ...this.visits.map((visit) => visit.place)] : this.real; }
+  get places(): readonly Place[] {
+    return this.visits.length ? [...this.real, ...this.visits.flatMap((visit) => [visit.place, ...visit.planets])] : this.real;
+  }
   get near(): Place { return nearest(this.places, this.flight.position); }
 
   /**
@@ -136,10 +149,10 @@ export class Voyage {
 
   /** The room with the visited places counted. Each counts by how far it has taken over, evenly in ratios. */
   private slowed(pace: number): number {
-    return this.visits.reduce((least, { place, paced }) => {
-      const own = room(place, this.flight.position);
-      return own < pace ? Math.min(least, pace * (own / pace) ** paced) : least;
-    }, pace);
+    return this.visits.reduce((least, { place, planets, paced }) => [place, ...planets].reduce((low, one) => {
+      const own = room(one, this.flight.position);
+      return own < pace ? Math.min(low, pace * (own / pace) ** paced) : low;
+    }, least), pace);
   }
 
   /** The room, following with a short delay, so that passing galaxies cause no jerks. Real places count at once. */
@@ -152,6 +165,7 @@ export class Voyage {
   /** Moves on by one frame. Movement takes back control from an automatic flight. Turning only looks around. */
   step(input: FlightInput, seconds: number): void {
     if (this.trip && input.move.some(Boolean)) this.stop();
+    this.moveWorld(seconds);
     if (this.trip) this.fly(input.turn, seconds);
     else {
       this.updateRoom(seconds);
@@ -164,6 +178,16 @@ export class Voyage {
       this.reach();
     }
     this.handOver(seconds);
+  }
+
+  /** Moves the planets on, and the camera with the one it is by. */
+  private moveWorld(seconds: number): void {
+    this.time += seconds;
+    const moved = this.carry.step(this.places, this.flight.position, this.trip?.goal, seconds, this.time);
+    if (!moved.some(Boolean)) return;
+    const along = (flight: Flight): Flight => ({ ...flight, position: rebase(move(flight.position, moved)) });
+    this.flight = along(this.flight);
+    if (this.ship) this.ship = along(this.ship);
   }
 
   /** One frame of an automatic flight. */
@@ -208,8 +232,11 @@ export class Voyage {
     let goal = isPlace(destination) ? destination
       : this.visit(this.space.realOf(destination.catalogue.kind)!.blocks.found(destination.catalogue.key)!, destination.catalogue.kind);
     const before = this.forgotten.get(goal);
-    if (before) goal = this.revisit(before);
-    const visit = this.visits.find((one) => one.place === goal);
+    if (before) {
+      const star = this.revisit(before), { name } = goal;
+      goal = goal === before.place ? star : this.visitOf(star).planets.find((one) => one.name === name)!;
+    }
+    const visit = this.ofPlace(goal);
     if (visit) {
       visit.evicted = false;
       if (visit.host) visit.host.evicted = false;
@@ -226,6 +253,11 @@ export class Voyage {
   }
 
   private visitOf(place: Place): Visit { return this.visits.find((one) => one.place === place)!; }
+
+  /** The visit a place belongs to, if any: as its star or galaxy, or as one of its planets. */
+  private ofPlace(place: Place | undefined): Visit | undefined {
+    return place && this.visits.find((one) => one.place === place || one.planets.includes(place));
+  }
 
   /** Puts the camera where an automatic flight to the goal would end, at rest. The cells there are not made yet: see settle. */
   jumpTo(destination: Destination): void {
@@ -245,9 +277,10 @@ export class Voyage {
 
   /** After a jump, only the goal is still visited, and shows exactly at once. */
   private arriveAt(goal: Place): void {
-    const host = this.visits.find((visit) => visit.place === goal)?.host; // and a star's galaxy
+    this.carry.snap(goal);
+    const own = this.ofPlace(goal), host = own?.host; // and a star's galaxy
     for (let i = this.visits.length - 1; i >= 0; i--) {
-      if (this.visits[i].place !== goal && this.visits[i] !== host) this.remove(i);
+      if (this.visits[i] !== own && this.visits[i] !== host) this.remove(i);
       else this.visits[i].progress = this.visits[i].paced = 1;
     }
   }
@@ -260,7 +293,7 @@ export class Voyage {
 
   /** Where the player is, to come back to. */
   get spot(): Spot {
-    const near = this.near, visit = this.visits.find((one) => one.place === near);
+    const near = this.near, visit = this.ofPlace(near);
     const { position, forward, up, fov } = this.flight;
     const spot: Spot = { near: near.name, offset: displacement(near.position, position), forward, up, fov };
     if (!visit) return spot;
@@ -282,7 +315,8 @@ export class Voyage {
       const host: Host | undefined = galaxyVisit ? { home: galaxyVisit.home!, host: galaxyVisit } : fixed && { home: fixed };
       // A star of another home than the Milky Way is told apart by whose it is.
       const id: Identity = host && own.found.id.from === 'cells' ? { ...own.found.id, of: host.home.key } : own.found.id;
-      place = this.visit({ ...own.found, id }, own.kind, host);
+      const visited = this.visit({ ...own.found, id }, own.kind, host);
+      place = this.visitOf(visited).planets.find((one) => one.name === near) ?? visited;
     }
     const position = place && rebase(move(place.position, offset));
     // A little inside the limit is rounding: the camera is held exactly on it.
@@ -332,7 +366,7 @@ export class Voyage {
     const inside = !!own.galaxy && length(displacement(position, own.position)) < own.radius;
     for (const place of this.places) {
       const way = displacement(position, place.position), distance = length(way);
-      if (distance < place.radius * Math.max(1, place.closest)) continue;
+      if (distance < place.radius * Math.max(1, place.closest) || (place.orbit && distance > PLANET_SEEN)) continue;
       // One visited from its sprite is picked as that sprite would be: a small one, or a galaxy seen from inside one.
       if ((place.radius / distance < SMALL || (inside && place.galaxy)) && this.visits.some((visit) => visit.place === place)) continue;
       // Anything large counts from its edge.
@@ -412,9 +446,22 @@ export class Voyage {
     const forgetBeyond = kind === 'galaxy' ? 60 * place.radius : Math.max(5, STAR_FAR * found.reach) * LIGHT_YEAR;
     const visit = new Visit(place, frame, found, kind, forgetBeyond);
     if (kind === 'galaxy') this.space.visited.push(visit.home = homeOf(place as Place & { galaxy: GalaxyShape }, found.id));
-    else if (imagined) { visit.home = own; visit.host = host?.host; }
+    else if (imagined) {
+      visit.home = own;
+      visit.host = host?.host;
+      visit.planets = this.planetsOf(place, found);
+    }
     this.visits.push(visit);
     return place;
+  }
+
+  /** An imagined star's planets, from its own lasting numbers, so always the same. Where they are by now. */
+  private planetsOf(star: Place, { id, values }: Found): Place[] {
+    if (id.from !== 'cells') return [];
+    const seed = mixSeed(WORLD_SEED, id.level, id.x, id.y, id.z, id.index, ...[...(id.of ?? '')].map((letter) => letter.charCodeAt(0)));
+    const planets = imaginedPlanets(seed, star.name, star.position, star.radius, values[4]);
+    for (const { orbit } of planets) orbitTo(orbit!, this.time);
+    return planets;
   }
 
   /**
@@ -443,20 +490,20 @@ export class Voyage {
    * while it is the home and its stars can be seen.
    */
   private mayGo(visit: Visit): boolean {
-    const { place, frame, kind, home } = visit, { position } = this.flight;
+    const { frame, kind, home } = visit, { position } = this.flight;
     for (let f: Frame | null = position.frame; f; f = f.parent) if (f === frame) return false;
     if (kind === 'galaxy') {
       if (home!.key === this.space.home.key && home!.inReach(position)) return false;
       for (const one of this.visits) if (one.host === visit) return false;
     }
-    return this.trip?.goal !== place;
+    return this.ofPlace(this.trip?.goal) !== visit;
   }
 
   private remove(index: number): void {
     const [gone] = this.visits.splice(index, 1);
     removeFrame(gone.frame);
     if (gone.kind === 'galaxy') this.space.visited.splice(this.space.visited.indexOf(gone.home!), 1);
-    this.forgotten.set(gone.place, gone);
+    for (const place of [gone.place, ...gone.planets]) this.forgotten.set(place, gone);
   }
 
   /** Moves every share on, and forgets the places that are far behind once their sprites have them back. */
@@ -465,7 +512,7 @@ export class Voyage {
     const open = Math.min(room(nearest(this.real, this.flight.position), this.flight.position), LIMIT * MEGAPARSEC);
     for (let i = 0; i < this.visits.length; i++) {
       const visit = this.visits[i];
-      const leaving = this.trip?.goal !== visit.place
+      const leaving = this.ofPlace(this.trip?.goal) !== visit
         && (visit.evicted || length(displacement(visit.place.position, this.flight.position)) > visit.forgetBeyond);
       if (!leaving) {
         if (i < MOST_VISITED) visit.progress = Math.min(1, visit.progress + seconds / HAND_OVER);

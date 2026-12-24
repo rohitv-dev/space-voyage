@@ -120,6 +120,8 @@ function lightsNear(voyage: Voyage, spot: Position): Light[] {
 
   const shares = new Map<Place, number>(voyage.visited.map((one) => [one.place, one.share]));
   for (const one of visibleBodies(voyage.places, pose, lens, shares)) {
+    // Planets move, and lie too close to their star to be told apart here: this watches stars.
+    if (one.place.orbit) continue;
     const exact = displacement(flight.position, one.place.position);
     if (pixelsBetween(exact, pose.forward) > 60) continue;
     const visit = voyage.visited.find((v) => v.place === one.place);

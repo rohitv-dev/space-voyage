@@ -46,6 +46,8 @@
 
 **Planets.** `physics/kepler.ts` puts each on its oval, tilted orbit from the elements in `world/solarSystem.ts` (JPL's table for 1800 to 2050), all at one fixed date.
 
+**Worlds of other stars.** `world/planets.ts` makes a world from a seed and a few facts by rules, and the planets of an imagined star, which `Voyage` makes and forgets with the star. `world/trappist.ts` is TRAPPIST-1. They move, sped up, as `world/orbiting.ts` says (`ORBITS_MOVE` stops them all). A planet has no frame: its offset in its system's frame is written anew each step, and `game/carry.ts` takes the camera along with the one it is by or flying to. From beyond `PLANET_SEEN`, neither the label, F nor the pace of flight takes a planet.
+
 **Search.** `matchNames` in `ui/search.ts` scores names already made plain, so that a long list can keep them ready.
 
 **Surveyed regions.** Sources ask `surveys.ts` before placing anything. Add a region there to keep it free of imagined objects. A region marked `dark` is also known to be nearly empty: inside it the sky of galaxies beyond it fades to a trace of the walls, while those that really lie within keep their light (`render/cells/voidSky.ts`), and the label gives the nearest galaxy. The label names places by `world/whereabouts.ts`, not by `nearest`, which sets the pace of flight.

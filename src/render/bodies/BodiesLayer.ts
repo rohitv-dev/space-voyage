@@ -3,14 +3,15 @@ import {
   ZeroFactor, type Data3DTexture, type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
 import { mix, positionGeometry, sampler, screenCoordinate, texture3D, uniform, vec4 } from 'three/tsl';
-import { cross, dot, type Vec3 } from '../../space/vec3';
+import { cross, dot, normalize, scale, sub, type Vec3 } from '../../space/vec3';
 import { sidesOf } from '../../world/directions';
 import { seededRandom } from '../../world/random';
-import { UP, type Body, type Place } from '../../world/types';
+import { UP, type Body, type Place, type Surface } from '../../world/types';
 import { cameraRay, type Camera } from '../Camera';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
 import { ease, type Detail } from '../quality';
 import { earth, gas, point, rock, star } from './bodies.wgsl';
+import { world } from './worlds.wgsl';
 import { character, hidingDisc, visibleBodies, type Box, type Disc, type Shown } from './visible';
 
 /** Seconds for the detail of rocky ground to go from all to none, so that nothing appears or vanishes at once. */
@@ -39,6 +40,11 @@ export class BodiesLayer implements Layer {
   private readonly rings = uniform(new Vector2());
   private readonly spot = uniform(new Vector2());
   private readonly softness = uniform(1);
+  /** For the rocky worlds of other stars alone: see Surface. */
+  private readonly starlight = uniform(new Vector3());
+  private readonly look = uniform(new Vector4());
+  private readonly more = uniform(new Vector4());
+  private readonly rough = uniform(0);
   /** Bumps and pairs, as in Detail: what is drawn now, and what it is easing towards. */
   private readonly ground = uniform(new Vector2(1, 1));
   private readonly goal = new Vector2(1, 1);
@@ -71,7 +77,12 @@ export class BodiesLayer implements Layer {
       noise, s: sampler(noise), ray: cameraRay({ screen: screenCoordinate.xy.div(size), ...aim, scale }), forward: aim.forward,
       toward, sun, colour, seed, ball, pixelAngle, rings, groundDetail: this.ground,
     }));
-    this.discs = { star: disc(star), earth: disc(earth), rock: disc(rock), gas: disc(gas) };
+    const other = mesh(world({
+      noise, s: sampler(noise), ray: cameraRay({ screen: screenCoordinate.xy.div(size), ...aim, scale }), forward: aim.forward,
+      toward, sun, colour, seed, ball, pixelAngle, groundDetail: this.ground,
+      starlight: this.starlight, look: this.look, more: this.more, rough: this.rough,
+    }));
+    this.discs = { star: disc(star), earth: disc(earth), rock: disc(rock), gas: disc(gas), world: other };
     this.point = mesh(point({ pixel: screenCoordinate.xy, spot: this.spot, light: colour, softness: this.softness }));
   }
 
@@ -119,15 +130,33 @@ export class BodiesLayer implements Layer {
     let nature = this.natures.get(place);
     if (!nature) this.natures.set(place, (nature = natureOf(place)));
     // Everything is turned to the body's own axes here, so the shader never needs to.
-    const { axes, seed } = nature, local = (v: Vec3): Vec3 => [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])];
+    const { seed } = nature;
+    let { axes } = nature;
+    // A world that faces its star turns with it: x stays under the star.
+    if (body.locked) {
+      const y = axes[1], x = normalize(sub(sun, scale(y, dot(sun, y))));
+      axes = [x, y, cross(x, y)];
+    }
+    const local = (v: Vec3): Vec3 => [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])];
     for (const key of ['right', 'up', 'forward'] as const) this.aim[key].value.set(...local(this.camera.now[key].value.toArray()));
     this.toward.value.set(...local(toward));
     this.sun.value.set(...local(sun));
     this.colour.value.set(...body.colour);
     this.seed.value.set(...seed);
-    this.ball.value.set(distance, Math.asin(Math.min(1, 1 / distance)), disc, body.kind === 'star' ? this.drift : character(place));
+    const own = body.kind === 'star' ? this.drift : body.kind === 'world' ? Number(body.locked ?? false) : character(place);
+    this.ball.value.set(distance, Math.asin(Math.min(1, 1 / distance)), disc, own);
+    if (body.surface) this.describe(body.surface);
     this.rings.value.set(...(body.rings ?? [0, 0]));
     this.render(this.discs[body.kind], box);
+  }
+
+  /** The shader takes the ground's own colour, not that of the soft point, which has the starlight in it. */
+  private describe({ ground, starlight, heat, ice, sea, dunes, haze, craters, pale, cracks, roughness }: Surface): void {
+    this.colour.value.set(...ground);
+    this.starlight.value.set(...starlight);
+    this.look.value.set(heat, ice, sea, dunes);
+    this.more.value.set(haze, craters, pale, cracks);
+    this.rough.value = roughness;
   }
 
   private drawPoint({ light, spot, softness }: Shown, box: Box): void {

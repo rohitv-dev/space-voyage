@@ -3,7 +3,7 @@ import { displacement } from '../space/frames';
 import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { ECLIPTIC_POLE } from '../world/solarSystem';
 import { celestial } from '../world/directions';
-import { boötesVoid, earth, milkyWay, moon, sagittariusA, solar, sun, sunInUniverse, universe } from '../world/handcrafted';
+import { boötesVoid, earth, milkyWay, moon, sagittariusA, solar, sun, sunInUniverse, trappist1, universe } from '../world/handcrafted';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { leftGalaxy, rbh1, runawayTrail, trailLine, trailShape } from '../world/runaway';
 import type { Place } from '../world/types';
@@ -28,6 +28,11 @@ export interface Shot {
    * if the distance is beyond them. Elevation and round do nothing then.
    */
   readonly toward?: Vec3;
+  /**
+   * Or stand over the place this way from its middle, and look `ahead`, level with the ground below. Elevation and
+   * round do nothing then.
+   */
+  readonly over?: { readonly up: Vec3; readonly ahead: Vec3 };
 }
 
 /** A patch of the sky seen from beside the Sun. */
@@ -73,6 +78,54 @@ const besideJet = (along: number, aside: number) => ({
   place: quasar, distance: quasarRadii(Math.hypot(along, aside)), elevation: (Math.atan2(along, aside) * 180) / Math.PI,
   round: roundTo(quasar, sun, 75),
 });
+
+/** A world of TRAPPIST-1, the way to its star from it, and the pole of its orbit. */
+function trappistWorld(letter: string): { place: Place; star: Vec3; pole: Vec3 } {
+  const place = trappist1.places.find(({ name }) => name === `TRAPPIST-1 ${letter}`)!;
+  return { place, star: normalize(displacement(place.position, trappist1.star.position)), pole: place.axis! };
+}
+
+/** Beside a world of TRAPPIST-1, so many degrees round from its star, so that about two thirds of it are lit. */
+function byWorld(letter: string, round: number): Shot {
+  const { place, star, pole } = trappistWorld(letter), side = normalize(cross(pole, star)), a = (round * Math.PI) / 180;
+  const way = normalize(add(mix(star, Math.cos(a), side, Math.sin(a)), scale(pole, 0.2)));
+  const [up, out, across] = basis(place), degrees = 180 / Math.PI;
+  return {
+    place, distance: 3.2, elevation: Math.asin(dot(way, up)) * degrees, round: Math.atan2(dot(way, across), dot(way, out)) * degrees,
+    yaw: 0, pitch: 0, fov: 46,
+  };
+}
+
+/**
+ * Low over e, with its star a little above the edge to one side, and its neighbours b, c and d beside it, as they all
+ * stand at time 0.
+ */
+function overE(): Shot {
+  const { place, star, pole } = trappistWorld('e');
+  const flat = normalize(sub(pole, scale(star, dot(pole, star)))), along = cross(flat, star);
+  // Leaning the ground a little, so that the line of the orbits crosses the picture at a slant.
+  const side = mix(flat, Math.cos(0.1), along, Math.sin(0.1));
+  // The star stands 13 degrees above the edge of the ground.
+  const distance = 1.06, edge = Math.asin(1 / distance), a = Math.PI - edge - (13.5 * Math.PI) / 180;
+  const up = mix(star, Math.cos(a), side, Math.sin(a));
+  // Level, turned from the star towards d, the furthest of the three. Then down, to leave the edge a third up.
+  const level = (way: Vec3) => normalize(sub(way, scale(up, dot(way, up))));
+  const d = normalize(displacement(place.position, trappistWorld('d').place.position));
+  const turned = normalize(mix(level(star), 0.5, level(d), 0.5)), down = edge - Math.PI / 2 + (3.8 * Math.PI) / 180;
+  return { place, distance, elevation: 0, yaw: 0, pitch: 0, fov: 23, over: { up, ahead: mix(turned, Math.cos(down), up, Math.sin(down)) } };
+}
+
+/** Directions to measure a place from: its pole, the way to walk out from it, and the way round. */
+function basis(place?: Place): [Vec3, Vec3, Vec3] {
+  if (!place?.axis) return [[0, 1, 0], [0, 0, 1], [1, 0, 0]];
+  const pole = place.body ? ECLIPTIC_POLE : place.axis;
+  const { frame } = place.position;
+  // Planets are measured from the side facing the Sun. Their frames sit in the Sun's. Galaxies from their own axis.
+  const out = place.body?.sun ? normalize(sub(scale(pole, dot(frame.origin, pole)), frame.origin)) : normalize(cross(pole, [1, 0, 0]));
+  return [pole, out, cross(pole, out)];
+}
+
+const mix = (a: Vec3, s: number, b: Vec3, t: number): Vec3 => add(scale(a, s), scale(b, t));
 
 export const shots = {
   /** One light-year out. */
@@ -129,29 +182,22 @@ export const shots = {
   'quasar-along': { ...besideJet(148000, 9000), yaw: 0, pitch: 18, fov: 64 },
   'quasar-galaxy': { place: quasar, distance: quasarRadii(150000), elevation: 16, round: roundTo(quasar, sun, 60), yaw: 0, pitch: 0, fov: 60 },
   'quasar-disc': { place: quasar, distance: 36, elevation: 14, yaw: 0, pitch: 0, fov: 56 },
+  trappist: overE(),
+  'trappist-b': byWorld('b', 62),
+  'trappist-e': byWorld('e', 44),
+  'trappist-f': byWorld('f', 46),
 } satisfies Record<string, Shot>;
 
 export type ShotName = keyof typeof shots;
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
-const mix = (a: Vec3, s: number, b: Vec3, t: number): Vec3 => add(scale(a, s), scale(b, t));
-
-/** Directions to measure a place from: its pole, the way to walk out from it, and the way round. */
-function basis(place?: Place): [Vec3, Vec3, Vec3] {
-  if (!place?.axis) return [[0, 1, 0], [0, 0, 1], [1, 0, 0]];
-  const pole = place.body ? ECLIPTIC_POLE : place.axis;
-  const { frame } = place.position;
-  // Planets are measured from the side facing the Sun. Their frames sit in the Sun's. Galaxies from their own axis.
-  const out = place.body?.sun ? normalize(sub(scale(pole, dot(frame.origin, pole)), frame.origin)) : normalize(cross(pole, [1, 0, 0]));
-  return [pole, out, cross(pole, out)];
-}
-
 /** For the black hole, the disc lies in the xz plane. */
 export function viewFromShot(shot: Shot): View {
   const e = radians(shot.elevation), y = radians(shot.yaw), p = radians(shot.pitch), r = radians(shot.round ?? 0);
   const [pole, out, side] = basis(shot.place);
   const around = shot.round ? mix(out, Math.cos(r), side, Math.sin(r)) : out;
-  const position = shot.toward ? scale(shot.toward, shot.distance) : mix(pole, Math.sin(e) * shot.distance, around, Math.cos(e) * shot.distance);
+  const stand = shot.over?.up ?? shot.toward;
+  const position = stand ? scale(stand, shot.distance) : mix(pole, Math.sin(e) * shot.distance, around, Math.cos(e) * shot.distance);
   let inward = mix(pole, -Math.sin(e), around, -Math.cos(e));
   let right0 = shot.round ? mix(side, Math.cos(r), out, -Math.sin(r)) : side;
   if (shot.look) {
@@ -162,6 +208,10 @@ export function viewFromShot(shot: Shot): View {
   if (shot.toward) {
     inward = shot.toward;
     right0 = normalize(cross(inward, celestial(0, 90)));
+  }
+  if (shot.over) {
+    inward = shot.over.ahead;
+    right0 = normalize(cross(inward, shot.over.up));
   }
   const up0 = cross(right0, inward);
   const level = mix(inward, Math.cos(y), right0, Math.sin(y));

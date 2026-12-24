@@ -1,6 +1,7 @@
 import type { Position } from '../space/frames';
 import type { Vec3 } from '../space/vec3';
 import type { GalaxyShape } from './galaxyShape';
+import type { Orbiting } from './orbiting';
 import type { TrailShape } from './runaway';
 
 /** Where an object comes from. "imagined" objects are always labelled as such to the player. */
@@ -24,9 +25,34 @@ export interface BlackHole {
   readonly bare?: true;
 }
 
+/** What a rocky world of another star is like. Every number is 0..1. */
+export interface Surface {
+  /** The colour of the ground by itself. */
+  readonly ground: Vec3;
+  /** The colour of its star's light. */
+  readonly starlight: Vec3;
+  /** Molten rock: from a few glowing cracks to seas of lava. */
+  readonly heat: number;
+  /** Frozen: from the poles, or from the night side if it faces its star. 1: all over. */
+  readonly ice: number;
+  /** Open water round the point under the star, of a world that faces it. */
+  readonly sea: number;
+  readonly dunes: number;
+  /** Thin air, seen as haze at the edge. */
+  readonly haze: number;
+  readonly craters: number;
+  /** Pale plains of old lava. */
+  readonly pale: number;
+  /** Long cracks in the ice. */
+  readonly cracks: number;
+  readonly roughness: number;
+}
+
 /** Look of one star, planet or moon. */
 export interface Body {
-  readonly kind: 'star' | 'earth' | 'rock' | 'gas';
+  /** 'world': a rocky world of another star, which surface describes. */
+  readonly kind: 'star' | 'earth' | 'rock' | 'gas' | 'world';
+  readonly surface?: Surface;
   /** Main colour, 0..1. For a star, the colour of its light. */
   readonly colour: Vec3;
   readonly seed: number;
@@ -34,6 +60,8 @@ export interface Body {
   readonly rings?: readonly [number, number];
   /** The star that lights it. */
   readonly sun?: Position;
+  /** It shows that star the same face always. */
+  readonly locked?: true;
   /** A star's light from afar: brightness at one light-year, and how far it is seen in light-years (see Found.reach). */
   readonly glow?: { readonly luminosity: number; readonly reach: number };
 }
@@ -58,6 +86,8 @@ export interface Place {
   // What it is. At most one of these.
   readonly blackHole?: BlackHole;
   readonly body?: Body;
+  /** How it goes round its star, if it does while the game runs. */
+  readonly orbit?: Orbiting;
   readonly galaxy?: GalaxyShape;
   /** A thin line of young stars, with its centre halfway along. */
   readonly trail?: TrailShape;

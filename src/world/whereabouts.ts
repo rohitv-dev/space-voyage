@@ -2,6 +2,7 @@ import { displacement, type Position } from '../space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { length } from '../space/vec3';
 import { room } from './nearest';
+import { PLANET_SEEN } from './orbiting';
 import type { Space } from './space';
 import type { Place } from './types';
 
@@ -39,7 +40,7 @@ export function whereabouts(places: readonly Place[], at: Position, before?: Pla
     for (const place of places) {
       if (!is(place)) continue;
       const distance = length(displacement(place.position, at)), held = place === before;
-      if (distance > limit(place) * (held ? HOLD : 1)) continue;
+      if (distance > limit(place) * (held ? HOLD : 1) || (place.orbit && distance > PLANET_SEEN)) continue;
       const value = rank(place, at, distance) / (held ? HOLD : 1);
       if (value < least) { least = value; best = place; }
     }
