@@ -41,6 +41,14 @@ export type GalaxyKind = 'spiral' | 'round' | 'small';
 /** Most galaxies of the web are discs. Its shader makes the same choice. */
 export const galaxyKind = (own: number): GalaxyKind => (own < 0.6 ? 'spiral' : own < 0.85 ? 'round' : 'small');
 
+/** A random number in 0..1 for each whole step of a flat grid. The same as galaxyHash in render/cells/web.wgsl.ts. */
+export function galaxyHash(x: number, y: number, own: number): number {
+  let h = (Math.imul(Math.floor(x), 0x8da6b343) ^ Math.imul(Math.floor(y), 0xd8163841) ^ Math.imul(Math.floor(own * 256), 0xcb1ab31f)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return ((h ^ (h >>> 16)) & 65535) / 65535;
+}
+
 /** The axis of a galaxy, from the two numbers stored for it. */
 export function galaxyAxis(height: number, turn: number): Vec3 {
   const flat = Math.sqrt(1 - height * height), a = turn * 2 * Math.PI;
@@ -58,12 +66,19 @@ export function galaxyShape(own: number): GalaxyShape {
   };
 }
 
+/** A frame for a galaxy that becomes a destination. radius: in megaparsecs. */
+export function galaxyFrame(at: Position, radius: number): Position {
+  return { frame: createFrame('galaxy', LIGHT_YEAR, (radius * 20 * MEGAPARSEC) / LIGHT_YEAR, at), offset: [0, 0, 0] };
+}
+
+/** Where an automatic flight to a galaxy ends. */
+export const GALAXY_ARRIVAL = { distance: 2.6, elevation: 0.6 } as const;
+
 /** Turns an imagined galaxy into a place that can be visited. */
 export function galaxyPlace(at: Position, found: Found): Place {
   const [, , , , radius, height, turn, own] = found.values;
-  const frame = createFrame('galaxy', LIGHT_YEAR, (radius * 20 * MEGAPARSEC) / LIGHT_YEAR, at);
   return {
-    name: `Galaxy ${code(found)}`, origin: 'imagined', position: { frame, offset: [0, 0, 0] }, radius: radius * MEGAPARSEC, closest: 0,
-    axis: galaxyAxis(height, turn), arrival: { distance: 2.6, elevation: 0.6 }, galaxy: galaxyShape(own),
+    name: `Galaxy ${code(found)}`, origin: 'imagined', position: galaxyFrame(at, radius), radius: radius * MEGAPARSEC, closest: 0,
+    axis: galaxyAxis(height, turn), arrival: GALAXY_ARRIVAL, galaxy: galaxyShape(own),
   };
 }

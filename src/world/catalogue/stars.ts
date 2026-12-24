@@ -1,6 +1,5 @@
 import { starRadius } from '../../physics/stars';
 import { add, type Vec3 } from '../../space/vec3';
-import { plain, type Searchable } from '../../ui/search';
 import { heatOf, luminosityOf } from '../brightness';
 import { milkyWayFrame, sunPosition } from '../handcrafted';
 import { starTint } from '../imagined';
@@ -8,30 +7,39 @@ import { starFrame } from '../solarSystem';
 import { STAR_SIZES } from '../starCells';
 import type { CatalogueEntry, Place } from '../types';
 import { CatalogueBlocks } from './blocks';
-import { NameIndex } from './names';
+import { NameIndex, type Reading } from './names';
 import type { StarCatalogue } from './read';
+import { RealObjects } from './real';
 
 const SOLAR_RADIUS = 6.957e8; // metres
 /** Always in the list of destinations. */
 const FEATURED = ['Sirius', 'Betelgeuse', 'Rigel', 'Polaris', 'Alcyone'];
+/** A catalogue number, as typed: HD, HIP or the source's own. */
+const NUMBER = /^(hd|hip|hyg) ?(\d+)$/;
 
-/** The real stars: in blocks to draw and search, with their names, and as places once chosen. */
-export class RealStars implements Searchable {
-  readonly blocks: CatalogueBlocks;
-  private readonly names: NameIndex;
-  readonly featured: readonly CatalogueEntry[];
+const numbered = (stars: StarCatalogue): Reading => (query) => {
+  const number = NUMBER.exec(query);
+  if (!number) return { words: query };
+  const list = { hd: stars.hd, hip: stars.hip, hyg: stars.id }[number[1] as 'hd' | 'hip' | 'hyg'];
+  const value = Number(number[2]), row = value > 0 ? list.indexOf(value) : -1;
+  return row < 0 ? [] : [{ index: row, score: 0 }];
+};
+
+/** The real stars. */
+export class RealStars extends RealObjects {
   private readonly luminosity: Float32Array;
 
   constructor(readonly catalogue: StarCatalogue) {
-    const { count, at, magnitude, colour, id } = catalogue;
-    const luminosity = this.luminosity = new Float32Array(count);
+    const { count, at, magnitude, colour, id, names } = catalogue;
+    const luminosity = new Float32Array(count);
     for (let i = 0; i < count; i++) luminosity[i] = luminosityOf(magnitude[i]);
-    this.blocks = new CatalogueBlocks({
+    const blocks = new CatalogueBlocks({
       count, at, origin: sunPosition.offset, brightness: luminosity, keys: id,
       kind: (i, into, start) => { into[start] = heatOf(colour[i]); },
     }, STAR_SIZES);
-    this.names = new NameIndex(catalogue, (i) => luminosity[i] / (at[3 * i] ** 2 + at[3 * i + 1] ** 2 + at[3 * i + 2] ** 2));
-    this.featured = FEATURED.map((name) => this.byName(name)).filter((one) => !!one);
+    const seen = (i: number) => luminosity[i] / (at[3 * i] ** 2 + at[3 * i + 1] ** 2 + at[3 * i + 2] ** 2);
+    super(blocks, new NameIndex(count, (i) => names.get(id[i]), seen, numbered(catalogue)), FEATURED);
+    this.luminosity = luminosity;
   }
 
   /** The best name of a star, then the rest. */
@@ -41,7 +49,7 @@ export class RealStars implements Searchable {
     return [...(names.get(id[i]) ?? []), ...numbers, `HYG ${id[i]}`];
   }
 
-  private entry(i: number): CatalogueEntry {
+  protected entry(i: number): CatalogueEntry {
     const { at, magnitude, colour, id } = this.catalogue;
     const [name, ...aliases] = this.namesOf(i);
     const from: Vec3 = [at[3 * i], at[3 * i + 1], at[3 * i + 2]];
@@ -51,7 +59,6 @@ export class RealStars implements Searchable {
     };
   }
 
-  /** A star as a place to visit, with frames of its own. */
   place(key: number | string): Place {
     const i = this.blocks.indexOf(key), entry = this.entry(i), found = this.blocks.found(key)!;
     const guessed = this.catalogue.uncertain[i];
@@ -63,15 +70,5 @@ export class RealStars implements Searchable {
         glow: { luminosity: this.luminosity[i], reach: found.reach },
       },
     };
-  }
-
-  /** The star of just this name or number, if any. */
-  byName(name: string): CatalogueEntry | undefined {
-    const [best] = this.names.find(plain(name), 1);
-    return best?.score === 0 ? this.entry(best.index) : undefined;
-  }
-
-  find(query: string, most: number) {
-    return this.names.find(query, most).map(({ index, score }) => ({ entry: this.entry(index), score }));
   }
 }

@@ -8,7 +8,7 @@ export interface Group<T> { readonly title: string; readonly places: readonly T[
 const TITLES = ['Near Earth and the Sun', 'In our galaxy', 'Far away'] as const;
 
 function titleOf(place: Destination): (typeof TITLES)[number] {
-  if (place.galaxy || place.empty) return 'Far away';
+  if (place.galaxy || place.empty || place.catalogue?.kind === 'galaxy') return 'Far away';
   // The Sun, and what it lights.
   return place === sun || place.body?.sun ? 'Near Earth and the Sun' : 'In our galaxy';
 }

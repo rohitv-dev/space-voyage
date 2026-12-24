@@ -15,9 +15,10 @@ fn galaxyShows(radius: f32) -> f32 { return smoothstep(1.5, 5.0, radius); }
 `);
 
 /**
- * Places one imagined galaxy. one.w: brightness. two: radius, height and turn of its axis, its own number.
+ * Places one galaxy, imagined or real. one.w: brightness. two: radius, height and turn of its axis, its own number.
  * clearness: how much of their light gets through to the camera. perSecond: frames per second, as moved is per frame.
- * voidDepth: how far the sky has gone dark, 0..1. voidRadius: of the void, in megaparsecs.
+ * voidDepth: how far the sky has gone dark, 0..1. voidRadius: of the void, in megaparsecs. voidWay: from the camera to
+ * its middle. veil: the share of its light that a picture with a shape keeps (GALAXY_SKY in world/brightness.ts).
  * Leaves for the shade function, in spriteExtra: x, the share of the length that is streak, in thousandths, plus the own
  * number as a fraction; y, the radius in pixels, negative if the axis points away; zw, the axis as seen on screen.
  * And in spriteLight: x, brightness of the small picture; y, the angle from the disc's own zero to its long side on
@@ -27,7 +28,7 @@ export const placeGalaxy = wgslFn(/* wgsl */ `
 fn placeCellGalaxy(
   way: vec3f, moved: vec3f, one: vec4f, two: vec4f, size: f32, shows: f32, density: f32,
   right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, screen: vec2f, clearness: f32, perSecond: f32,
-  voidDepth: f32, voidRadius: f32,
+  voidDepth: f32, voidRadius: f32, voidWay: vec3f, veil: f32,
 ) -> vec4f {
   let nothing = vec4f(0.0);
   let d = length(way);
@@ -61,11 +62,13 @@ fn placeCellGalaxy(
   let width = max(POINT, 0.3 * radius);
   // Its light spreads along the streak, so speed never brightens the picture. As for stars, much is given back.
   let spread = pow(width / sqrt(width * width + 0.6 * long * long), 0.45);
-  // Inside a known void only a faint trace of its walls is left (voidSky.ts). Sizes stay as they are.
+  // Inside a known void only a faint trace of its walls is left (voidSky.ts). Sizes stay as they are. What really lies
+  // inside the void is not dimmed.
   let wall = ${VOID_SKY.trace.toFixed(4)} * (1.0 - smoothstep(${VOID_SKY.behind[0].toFixed(4)} * voidRadius, ${VOID_SKY.behind[1].toFixed(4)} * voidRadius, d));
-  let hush = mix(1.0, wall, voidDepth);
-  let light = mix(point, surface, galaxyShows(radius)) * presence * spread * (1.0 - near) * hush;
-  let volume = presence * spread * near * hush;
+  let within = 1.0 - smoothstep(${VOID_SKY.within[0].toFixed(4)} * voidRadius, ${VOID_SKY.within[1].toFixed(4)} * voidRadius, length(way - voidWay));
+  let hush = mix(mix(1.0, wall, voidDepth), 1.0, within);
+  let light = mix(point, surface * veil, galaxyShows(radius)) * presence * spread * (1.0 - near) * hush;
+  let volume = presence * spread * near * hush * veil;
   if (light + volume < 0.0015) { return nothing; }
 
   // The axis as seen from here: across, up, and towards the camera. Same axis as galaxyAxis in world/imagined.ts.
@@ -97,7 +100,7 @@ fn placeCellGalaxy(
 }`, [sprite, shared]);
 
 const parts = wgsl(/* wgsl */ `
-// A random number in 0..1 for each whole step of a flat grid.
+// A random number in 0..1 for each whole step of a flat grid. The same as galaxyHash in world/imagined.ts.
 fn galaxyHash(p: vec2f, seed: f32) -> f32 {
   let q = vec2u(vec2i(floor(p)));
   var h = (q.x * 0x8da6b343u) ^ (q.y * 0xd8163841u) ^ (u32(seed * 256.0) * 0xcb1ab31fu);
@@ -115,7 +118,8 @@ fn galaxyNoise(p: vec2f, seed: f32) -> f32 {
   return mix(low, high, t.y);
 }
 
-// The colour of a whole galaxy: mostly cream and white, some orange, a few pale blue.
+// The colour of a whole galaxy: mostly cream and white, some orange, a few pale blue. Real ones have their own number
+// chosen to suit their type: tintSuits in world/catalogue/galaxies.ts follows this.
 fn galaxyTint(own: f32) -> vec3f {
   let pick = galaxyHash(vec2f(3.0, 7.0), own);
   let pale = mix(vec3f(1.0, 0.72, 0.46), vec3f(1.0, 0.90, 0.76), fract(pick * 7.0));

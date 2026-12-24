@@ -65,7 +65,7 @@ export async function captureShaders(): Promise<Shader[]> {
     count: 1, capacity: 8, data: new Float32Array(64), cells: new Float32Array(8), changed: [], showing: true, objectAt: () => -1,
   });
   const space = {
-    stars: stream(), galaxies: stream(), realStars: { blocks: stream() }, starsAt: TO_CENTRE, starsMoved: [0, 0, 0], galaxiesMoved: [0, 0, 0],
+    stars: stream(), galaxies: stream(), realStars: { blocks: stream() }, realGalaxies: { blocks: stream() }, starsAt: TO_CENTRE, starsMoved: [0, 0, 0], galaxiesMoved: [0, 0, 0],
   };
   const stars = { origin: 'imagined', count: 4, data: new Float32Array(16) };
 

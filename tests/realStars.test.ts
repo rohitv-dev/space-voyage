@@ -8,27 +8,30 @@ import { Voyage } from '../src/game/Voyage';
 import { bolometricCorrection, starRadius, starTemperature } from '../src/physics/stars';
 import { pointLight, STARLIGHT, visibleBodies, type Lens } from '../src/render/bodies/visible';
 import { placeStar } from '../src/render/cells/StarLayer';
+import { OUTSIDE } from '../src/render/cells/streak.wgsl';
 import type { Pose } from '../src/render/view';
 import { displacement, move, rebase, type Position } from '../src/space/frames';
 import { LIGHT_YEAR } from '../src/space/units';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../src/space/vec3';
-import { FADE_OUT, FAINT, GLOW, HEATS, heatOf, knownShare, luminosityOf, magnitudeOf, seenOf, STARS_KNOWN, SUN, TINT } from '../src/world/brightness';
+import { FADE_OUT, FAINT, GLOW, HEATS, heatOf, knownShare, luminosityOf, magnitudeOf, POINT, seenOf, STARS_KNOWN, SUN, TINT, WIDEST_REACH, widthOf } from '../src/world/brightness';
 import { BLOCK } from '../src/world/catalogue/blocks';
 import { readStars } from '../src/world/catalogue/read';
 import { CELL_STRIDE, fillCells, STRIDE, type Cell, type CellSource } from '../src/world/cells';
 import { cook } from '../src/world/cells.worker';
 import { celestial } from '../src/world/directions';
-import { earth, milkyWayFrame, sun, sunPosition } from '../src/world/handcrafted';
+import { smooth } from '../src/world/galaxyShape';
+import { earth, milkyWayFrame, solar, sun, sunPosition } from '../src/world/handcrafted';
 import { starGlow, starTint } from '../src/world/imagined';
 import { RULES, Space, starRecipe } from '../src/world/space';
 import { STAR_SIZES } from '../src/world/starCells';
-import { isPlace, type CatalogueEntry, type Place } from '../src/world/types';
+import { type CatalogueEntry, type Place } from '../src/world/types';
 import { whereabouts } from '../src/world/whereabouts';
-import { listed, searchAll } from '../src/ui/search';
+import { cachedCells } from './cachedCells';
 
 const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
 const catalogue = readStars(new Uint8Array(file('stars.bin')).buffer, JSON.parse(String(file('star-names.json'))) as unknown);
-const newSpace = () => new Space((recipe) => { const source = cook(recipe); return (cells) => Promise.resolve(fillCells(source, cells)); }, { stars: catalogue });
+const cells = cachedCells();
+const newSpace = () => new Space(cells, { stars: catalogue });
 const space = newSpace(), real = space.realStars!, blocks = real.blocks;
 const sunAt = sunPosition.offset;
 
@@ -161,6 +164,24 @@ describe('one rule of brightness', () => {
     expect(numbers(/tint = mix\(tint, vec3f\(([\d.]+), ([\d.]+), ([\d.]+)\), smoothstep\(([\d.]+), ([\d.]+), heat\)/)).toEqual([...TINT.blue, ...TINT.toBlue]);
     expect(starTint(0)).toEqual([...TINT.orange]);
     expect(starTint(1)).toEqual([...TINT.blue]);
+    expect(numbers(/smoothstep\(([\d.]+), ([\d.]+), s\.long\)/)).toEqual([...POINT.streaking]);
+    expect(numbers(/mix\(whole, min\(whole, ([\d.]+)\), moving\)/)).toEqual([POINT.streakMost]);
+    expect(numbers(/let sharp = ([\d.]+) \+ ([\d.]+) \* smoothstep\(([\d.]+), ([\d.]+), light\)\s+\+ ([\d.]+) \* log2\(max\(light \/ ([\d.]+), 1\.0\)\) \* \(1\.0 - moving\)/))
+      .toEqual([POINT.width, POINT.grow, ...POINT.from, POINT.bloom, POINT.knee]);
+    expect(numbers(/let reach = ([\d.]+) \* sharp/)).toEqual([POINT.reach]);
+    expect(OUTSIDE).toBeGreaterThanOrEqual(WIDEST_REACH);
+  });
+
+  it('adds little light to a streak beyond what its point or the old cap gave', () => {
+    // All the light of a streak, as placeCellStar spreads it. long: half its length in pixels.
+    const total = (whole: number, long: number) => {
+      const moving = smooth(...POINT.streaking, long), light = whole + (Math.min(whole, POINT.streakMost) - whole) * moving;
+      const sharp = widthOf(light, 1 - moving), drawn = Math.sqrt(sharp * sharp + long * long * 0.6);
+      return (light / (sharp * sharp)) * (sharp / drawn) ** 0.45 * sharp * drawn;
+    };
+    for (let long = 0; long < 400; long += 0.5) {
+      expect(total(GLOW.most, long)).toBeLessThan(1.2 * Math.max(total(GLOW.most, 0), total(POINT.streakMost, long)));
+    }
   });
 
   it('shows the Sun from 10 light-years as a sprite of magnitude 4.83', () => {
@@ -273,31 +294,17 @@ describe('imagined stars make way for real ones', () => {
   }, 300000);
 });
 
-const FEATURED = ['Sirius', 'Betelgeuse', 'Rigel', 'Polaris', 'Alcyone'];
-
-describe('searching the real stars', () => {
-  it('lists five of them without visiting any', async () => {
-    const voyage = await begin();
-    expect(listed(voyage.places, real).map((one) => one.name).filter((name) => FEATURED.includes(name))).toEqual(FEATURED);
-    expect(voyage.places.some((place) => FEATURED.includes(place.name))).toBe(false);
-  });
-
-  it('finds them by name, number and despite a typo, and never twice', async () => {
-    const voyage = await begin();
-    const find = (query: string) => searchAll(query, voyage.places, real);
-    for (const [query, name] of [
-      ['Sirius', 'Sirius'], ['hd 48915', 'Sirius'], ['HIP 32349', 'Sirius'], ['betelgeuse', 'Betelgeuse'], ['alcyone', 'Alcyone'],
-      ['betelguese', 'Betelgeuse'], ['Vega', 'Vega'], ['proxima', 'Proxima Centauri'],
-    ]) expect(find(query)[0]?.name, query).toBe(name);
-    expect(find('star').length).toBeLessThanOrEqual(30);
-    voyage.jumpTo(find('sirius')[0]);
-    await voyage.settle();
-    for (const query of ['Sirius', 'hd 48915', 'dog star']) {
-      const found = find(query).filter((one) => one.name === 'Sirius');
-      expect(found).toHaveLength(1);
-      expect(isPlace(found[0])).toBe(true);
+describe('the shots of the sky', () => {
+  it('have the Sun and every planet behind the camera', () => {
+    const skies = Object.entries(shots).filter(([, shot]) => 'toward' in shot);
+    expect(skies.length).toBeGreaterThan(5);
+    for (const [name, shot] of skies) {
+      const view = viewFromShot(shot), eye = move(sun.position, scale(view.position, sun.radius));
+      for (const place of solar.places) {
+        const way = normalize(displacement(eye, place.position));
+        expect(dot(way, view.forward), `${place.name} in ${name}`).toBeLessThan(0);
+      }
     }
-    expect(listed(voyage.places, real).filter((one) => one.name === 'Sirius')).toHaveLength(1);
   });
 });
 

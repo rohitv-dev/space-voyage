@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { BLUE_SIZE, blueNoise } from '../src/render/blueNoise';
 import type { Vec3 } from '../src/space/vec3';
-import { smooth, VOLUME_FROM } from '../src/world/galaxyShape';
+import { BULGE_END, smooth, VOLUME_FROM } from '../src/world/galaxyShape';
 import { galaxyShape } from '../src/world/imagined';
 import { measure } from './measure';
 import { volumePicture } from './volumeModel';
@@ -77,6 +78,22 @@ describe('the picture of a large sprite', () => {
   }
 });
 
+describe('the bulge of a volume', () => {
+  it('has ended before the walls of what is traced, and leaves a small one as it was', () => {
+    const faded = (r: number, y: number, top: number) => 1 - smooth(BULGE_END.from, BULGE_END.to, Math.hypot(r / BULGE_END.radius, y / top));
+    for (const top of [0.084, 0.6, 0.86]) {
+      for (let y = 0; y <= top; y += top / 20) expect(faded(1.05, y, top)).toBe(0);
+      for (let r = 0; r <= 1.05; r += 0.05) expect(faded(r, top, top)).toBe(0);
+    }
+    // The Milky Way's: wherever it keeps a thousandth of its middle.
+    const bulge = 0.045, top = bulge * 3.6;
+    for (let r = 0; r < 0.4; r += 0.01) for (let y = 0; y < top; y += 0.005) {
+      const light = Math.exp(-Math.hypot(r, y * 1.5) / bulge);
+      expect(light * Math.abs(faded(r, y, top) - (1 - smooth(0.55 * top, top, y)))).toBeLessThan(0.001);
+    }
+  });
+});
+
 describe('the picture of a volume on what moves', () => {
   /** As in placeCellGalaxy. moved: per frame. solid: true radius in pixels. */
   const near = (solid: number, moved: number, d: number, seconds: number) =>
@@ -94,5 +111,28 @@ describe('the picture of a volume on what moves', () => {
       expect(at(3)).toBeGreaterThan(0);
       expect(at(3)).toBeLessThan(1);
     }
+  });
+});
+
+describe('the starting offsets of the galaxy\'s rays', () => {
+  it('are blue noise, across the edges of the repeated tile too', () => {
+    const table = blueNoise(), count = BLUE_SIZE * BLUE_SIZE;
+    expect([...table].map((v) => Math.floor(v * count)).sort((a, b) => a - b)).toEqual(Array.from({ length: count }, (_, i) => i));
+
+    // Averages over small squares keep only the coarse part, of which blue noise has far less than random values.
+    const side = 4, random = 1 / 12 / side ** 2;
+    const spread = (crossing: boolean) => {
+      let sum = 0, squares = 0;
+      for (let y = 0; y < BLUE_SIZE; y++) for (let x = 0; x < BLUE_SIZE; x++) {
+        if (crossing && x <= BLUE_SIZE - side && y <= BLUE_SIZE - side) continue;
+        let mean = 0;
+        for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) mean += table[((y + j) % BLUE_SIZE) * BLUE_SIZE + ((x + i) % BLUE_SIZE)] / side ** 2;
+        sum += (mean - 0.5) ** 2;
+        squares++;
+      }
+      return sum / squares;
+    };
+    expect(spread(false)).toBeLessThan(random / 4);
+    expect(spread(true)).toBeLessThan(random / 4);
   });
 });

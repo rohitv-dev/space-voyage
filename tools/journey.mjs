@@ -134,6 +134,12 @@ const flights = {
     await drag(page, 300, 80, 60);
     await press(page, ['KeyW'], 5);
   } },
+  /** From Earth to real stars and galaxies, by themselves. */
+  ...Object.fromEntries([['sirius', 'Sirius'], ['betelgeuse', 'Betelgeuse'], ['andromeda', 'Andromeda Galaxy'], ['whirlpool', 'Whirlpool Galaxy']]
+    .map(([name, goal]) => [name, { query: '', fly: async (page) => {
+      await page.evaluate((to) => window.voyage.flyTo(to), goal);
+      await landed(page, 120);
+    } }])),
 };
 const names = (chosen || Object.keys(flights).join(',')).split(',');
 

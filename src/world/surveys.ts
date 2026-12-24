@@ -20,14 +20,14 @@ const WELL_INSIDE = 0.5;
  * How deep a position lies inside a region known to be empty: 0 at its edge and outside, 1 well inside. It follows the
  * logarithm of the distance, as an approach slows down evenly in that. radius: of the region, in metres.
  */
-export function depthAt(surveys: readonly Survey[], at: Position): { depth: number; radius: number } {
-  let depth = 0, radius = 0;
+export function depthAt(surveys: readonly Survey[], at: Position): { depth: number; radius: number; centre?: Position } {
+  let depth = 0, radius = 0, centre: Position | undefined;
   for (const survey of surveys) {
     if (!survey.dark) continue;
     const inside = Math.log(survey.radius / length(displacement(survey.centre, at))) / Math.log(1 / WELL_INSIDE);
-    if (inside > depth) { depth = Math.min(1, inside); radius = survey.radius; }
+    if (inside > depth) { depth = Math.min(1, inside); radius = survey.radius; centre = survey.centre; }
   }
-  return { depth, radius };
+  return { depth, radius, centre };
 }
 
 /** The same region in the units of a cell grid, ready to be sent to a worker. */

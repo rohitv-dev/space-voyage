@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | `src/physics` | Light bending and orbits | No Three.js. Tested against known answers |
 | `src/space` | Nested frames, positions, vectors | No Three.js. All 64-bit |
-| `src/world` | Places, the solar system, cells of imagined stars and galaxies, the catalogue of real stars, surveyed regions | No Three.js. Everything made up has the origin `imagined` |
+| `src/world` | Places, the solar system, cells of imagined stars and galaxies, the catalogues of real ones, surveyed regions | No Three.js. Everything made up has the origin `imagined` |
 | `src/flight` | Steering, warp speed and automatic flight, to any `Place` | No Three.js |
 | `src/game` | `Voyage.ts`: where the camera is, where it is going, and what is there | No Three.js |
 | `src/ui` | The list of destinations and its search, the label and the help | Plain page elements, apart from `search.ts` |
@@ -20,9 +20,9 @@
 
 **Cells.** `CellStream` keeps cubes of cells filled around the camera, on several levels. Each level has cells twice as large, holding brighter objects. A `CellSource` decides what is in a cell, from its coordinates and the world seed alone. A worker runs it. `CellSprites` draws the result: `StarLayer` for stars, and `WebLayer` for galaxies, placed by the cosmic web of `world/web.ts`. `CellStream.find` can leave cells unread that are too far away to win: give it the lowest score a distance allows. The pace of flight does this every frame.
 
-**Real stars.** `world/catalogue/blocks.ts` cuts the catalogue once, at start, into blocks of at most 256 stars of one level of brightness that lie close together. `CellSprites` draws a block and `find` searches it as they do a cell: both are an `ObjectStream`. A star is seen as far as an imagined one of its brightness (`Found.reach`, in `cells[o + 5]` for the shader). What an object is for good is its `Identity`: cell and number, or catalogue key. Visits, hidden sprites and saved spots go by it. A star becomes a `Place` only once picked, reached or chosen in the search (`world/catalogue/stars.ts`); the list holds light entries until then. Its size is estimated in `physics/stars.ts`.
+**Real stars and galaxies.** `world/catalogue/blocks.ts` cuts the catalogue once, at start, into blocks of at most 256 stars of one level of brightness that lie close together. `CellSprites` draws a block and `find` searches it as they do a cell: both are an `ObjectStream`. A star is seen as far as an imagined one of its brightness (`Found.reach`, in `cells[o + 5]` for the shader). What an object is for good is its `Identity`: cell and number, or catalogue key. Visits, hidden sprites and saved spots go by it. A star or galaxy becomes a `Place` only once picked, reached or chosen in the search (`world/catalogue/real.ts`, with `stars.ts` and `galaxies.ts`); the list holds light entries until then, and both catalogues are searched as one. A star's size is estimated in `physics/stars.ts`. Real galaxies are blocks in the universe's frame, in megaparsecs from the Sun. A galaxy's kind comes from its Hubble stage, and its own number, which the sprite shader turns into colour and arms, is chosen from its key to suit that stage (`ownOf`). A real galaxy place carries its key, radius, axis and `GalaxyShape`.
 
-**Brightness.** `world/brightness.ts` holds the one rule for the imagined stars, the real ones and the Sun, with every number to tune: the Sun's brightness, the light of a point, its fade, the tints and the heat of a colour. The star shader is built from them. Imagined stars make way for real ones by how complete the catalogue is at their brightness as seen from the Sun (`STARS_KNOWN`: all are left out up to magnitude 6.8, none from 9.8), so that both together are as many as there should be. Change `RULES` in `world/space.ts` when the rules for imagined things change, so that saved spots are dropped.
+**Brightness.** `world/brightness.ts` holds the one rule for the imagined stars, the real ones and the Sun, with every number to tune: the Sun's brightness, the light of a point, its fade, the tints and the heat of a colour. The star shader is built from them. Imagined stars make way for real ones by how complete the catalogue is at their brightness as seen from the Sun (`STARS_KNOWN`: all are left out up to magnitude 6.8, none from 9.8), so that both together are as many as there should be. Imagined galaxies make way the same way, in blue magnitudes (`GALAXIES_KNOWN`), except near the plane of the Milky Way, where its dust hides the real ones (`DUST`). The same file says how much the Milky Way's stars outshine other galaxies (`GALAXY_SKY`). Change `RULES` in `world/space.ts` when the rules for imagined things change, so that saved spots are dropped.
 
 **When things fail.** `world/worker.ts` replaces a worker that fails or does not answer. `CellStream` asks again, and gives up after three failures in a row: start-up then says so, and during play a quiet notice does, until a jump tries afresh. A lost graphics card stops the game with a message (`render/deviceLoss.ts`, `ui/Message.ts`). A `PlayerError` carries words meant for the player.
 
@@ -42,11 +42,11 @@
 
 **Search.** `matchNames` in `ui/search.ts` scores names already made plain, so that a long list can keep them ready.
 
-**Surveyed regions.** Sources ask `surveys.ts` before placing anything. Add a region there to keep it free of imagined objects. A region marked `dark` is also known to be empty: inside it the sky of imagined galaxies fades to a trace of the walls (`render/cells/voidSky.ts`), and the label gives the nearest galaxy. The label names places by `world/whereabouts.ts`, not by `nearest`, which sets the pace of flight.
+**Surveyed regions.** Sources ask `surveys.ts` before placing anything. Add a region there to keep it free of imagined objects. A region marked `dark` is also known to be nearly empty: inside it the sky of galaxies beyond it fades to a trace of the walls, while those that really lie within keep their light (`render/cells/voidSky.ts`), and the label gives the nearest galaxy. The label names places by `world/whereabouts.ts`, not by `nearest`, which sets the pace of flight.
 
 **Looking during a flight.** `Voyage` keeps the automatic flight apart from what the player sees, so dragging cannot change its path or speed. A view the player turned swings back only for the arrival.
 
-**Visiting.** An imagined star or galaxy becomes a `Place` with its own frames when the player picks it, or comes slowly near it. `Voyage` keeps a few at once. Each takes over from its sprite over half a second, sets the pace of flight by as much, and gives it back before its frames are removed.
+**Visiting.** An imagined star or galaxy becomes a `Place` with its own frames when the player picks it, or comes slowly near it. `Voyage` keeps a few at once. Each takes over from its sprite over half a second, sets the pace of flight by as much (slower where that would change the pace too fast, see `PACE_STEEPEST`), and gives it back before its frames are removed.
 
 ## Checks
 
@@ -60,13 +60,17 @@
 | `node tools/shots.mjs folder` | Saves the review shots. `sh tools/compare.sh folder` puts them beside the references |
 | `node tools/truth.mjs "shot=tilted&move=orbit"` | Compares the fast picture with a perfect one |
 
-The tools need Chrome. Sheets and comparisons also need ImageMagick, and timings need `nvidia-smi`. Pictures go to `captures/`, which Git ignores. Add options such as `?shot=tilted&distance=20` to the page address to open a view directly; `src/debug/options.ts` lists them all. `beside=Sirius` starts beside a real star, at the shot's distance in its radii. The shots `orion`, `orion-wide`, `big-dipper` and `southern-cross` look at the sky from beside the Sun. A new option must be added to its list of names: only those turn off saving the player's place.
+The tools need Chrome. Sheets and comparisons also need ImageMagick, and timings need `nvidia-smi`. Pictures go to `captures/`, which Git ignores. Add options such as `?shot=tilted&distance=20` to the page address to open a view directly; `src/debug/options.ts` lists them all. `beside=Sirius` starts beside a real star, at the shot's distance in its radii; `beside=Andromeda` beside a real galaxy, as a flight there ends. The shots `orion`, `orion-wide`, `big-dipper` and `southern-cross` look at the sky from beside the Sun, as do `andromeda-from-earth` and `magellanic`. `virgo` looks at the Virgo cluster from outside it. A new option must be added to its list of names: only those turn off saving the player's place.
 
 **Before and after a refactor,** capture the same shots and compare them. Scripted shots repeat almost exactly: a few pixels differ, because overlapping stars are added in a varying order.
 
 **Publishing:** each push to `main` tests, builds and publishes the game to GitHub Pages, using `.github/workflows/pages.yml`.
 
 **Shaders without the card.** `tools/shader-check.mjs` has Three.js write every shader into a device that does nothing, and checks each with naga (`naga-wasm`). It fails too if a function written in WGSL is in none of them: build what uses it in `tools/shader-capture.ts`. naga is not Chrome's compiler. It lets through some things Chrome refuses, such as a derivative or `textureSample` where pixels may take different branches, `&&` mixed with `||` without brackets, and a loop with no way out. So a pass does not replace running the game.
+
+- Keep `naga-wasm` at exactly 31.1.0.
+- Use it only in `tools/`, never in `src/`.
+- If it is abandoned or changes hands, switch to the official `naga-cli`.
 
 **Planets** are also tested against `astronomy-engine`, a development dependency, within the errors JPL states for its elements (`tests/planets.test.ts`).
 

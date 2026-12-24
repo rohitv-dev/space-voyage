@@ -44,7 +44,7 @@ interface Inside {
   measureRoom(stopping?: boolean): number;
   slowed(pace: number): number;
   visit(found: Found, kind: 'galaxy'): unknown;
-  visits: { progress: number }[];
+  visits: { progress: number; paced: number }[];
 }
 
 // Copied from Voyage.
@@ -148,7 +148,7 @@ describe('searching only the cells that can win', () => {
       const around = galaxies.find(base, true, (_x, _y, _z, distance) => distance);
       if (around) {
         inside.visit(around, 'galaxy');
-        for (const visit of inside.visits) visit.progress = random();
+        for (const visit of inside.visits) visit.progress = visit.paced = random();
         for (let i = 0; i < 50; i++) { place(base.map((v) => v + (random() - 0.5) * 2) as unknown as Vec3); counts.visited++; check(); }
         inside.visits.length = 0;
       }

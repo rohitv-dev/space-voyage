@@ -129,6 +129,27 @@ export function searchPlaces<T extends Named>(query: string, places: readonly T[
   return matchNames(wanted, namesOf(places), most).map(({ index }) => places[index]);
 }
 
+/** A catalogue that also gives an object by just its name. */
+export interface Catalogue extends Searchable {
+  byName(name: string): CatalogueEntry | undefined;
+}
+
+/**
+ * Several catalogues as one, in one ranking. Of equally good matches those of the earlier one come first. As within one
+ * catalogue, typos are only forgiven when nothing matches as typed.
+ */
+export function together(...parts: readonly Catalogue[]): Catalogue {
+  return {
+    get featured() { return parts.flatMap((part) => part.featured); },
+    byName: (name) => parts.map((part) => part.byName(name)).find((entry) => entry),
+    find(query, most) {
+      const all = parts.flatMap((part) => part.find(query, most)).sort((a, b) => a.score - b.score);
+      const typed = all.filter(({ score }) => score < TYPO);
+      return (typed.length ? typed : all).slice(0, most);
+    },
+  };
+}
+
 const keyOf = ({ catalogue }: Destination) => catalogue && `${catalogue.kind}:${catalogue.key}`;
 
 /** The list as it stands before anything is typed: the places, and the featured objects not among them. */
@@ -146,7 +167,10 @@ export function searchAll(query: string, places: readonly Destination[], catalog
   if (!wanted) return listed(places, catalogue);
   const short = listed(places, catalogue);
   const all = matchNames(wanted, namesOf(short), most).map(({ index, score }) => ({ entry: short[index], score }));
-  all.push(...(catalogue?.find(wanted, most) ?? []));
+  // One that is listed is given as it is listed, even where the catalogue matched it better.
+  const known = new Map(short.map((one) => [keyOf(one), one]));
+  known.delete(undefined);
+  all.push(...(catalogue?.find(wanted, most) ?? []).map(({ entry, score }) => ({ entry: known.get(keyOf(entry)) ?? entry, score })));
   all.sort((a, b) => a.score - b.score); // stable, so the listed stay first
   const given = new Set<string>();
   return all.map(({ entry }) => entry).filter((entry) => {

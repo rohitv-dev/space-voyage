@@ -1,5 +1,6 @@
 import { displacement } from '../../space/frames';
 import { LIGHT_YEAR } from '../../space/units';
+import { POINT, widthOf } from '../../world/brightness';
 import { starGlow } from '../../world/imagined';
 import { add, dot, length, normalize, scale, type Vec3 } from '../../space/vec3';
 import { UP, type Body, type Place } from '../../world/types';
@@ -123,11 +124,11 @@ export function coversScreen(toward: Vec3, distance: number, aim: Pose, lens: Le
   });
 }
 
-/** The screen box around a ball, or nothing if it is out of sight. sine: of its apparent radius. */
-export function boxAround(toward: Vec3, sine: number, aim: Pose, lens: Lens): Box | undefined {
+/** The screen box around a ball, or nothing if it is out of sight. sine: of its apparent radius. room: drawn pixels beyond. */
+export function boxAround(toward: Vec3, sine: number, aim: Pose, lens: Lens, room = MARGIN): Box | undefined {
   const ahead = dot(toward, aim.forward);
-  const across = reach(dot(toward, aim.right), ahead, sine, lens.scale[0], (2 * MARGIN) / lens.size[0]);
-  const upright = reach(dot(toward, aim.up), ahead, sine, lens.scale[1], (2 * MARGIN) / lens.size[1]);
+  const across = reach(dot(toward, aim.right), ahead, sine, lens.scale[0], (2 * room) / lens.size[0]);
+  const upright = reach(dot(toward, aim.up), ahead, sine, lens.scale[1], (2 * room) / lens.size[1]);
   return across && upright && [across[0], upright[0], across[1], upright[1]];
 }
 
@@ -141,14 +142,19 @@ function show(place: Place, body: Body, pose: Pose, lens: Lens, share: number): 
   const resolved = smoothstep(DISC_FROM, DISC_FULL, window), disc = resolved * share;
   const discBox = disc > 0 ? boxAround(toward, extent(body) / distance, pose, lens) : undefined;
 
-  const light = scale(pointLight(body, window, distance * place.radius, phase(-dot(sun, toward))), (1 - resolved) * share);
-  const pointBox = brightest(light) > 0 ? boxAround(toward, 0, pose, lens) : undefined;
+  const point = pointLight(body, window, distance * place.radius, phase(-dot(sun, toward)));
+  // The disc takes over the point's light. A bright star's small disc gives less than its point did, so the point keeps the rest.
+  const given = body.glow ? scale(surface(body, 1), resolved * window * window) : scale(point, resolved);
+  const light = scale([0, 1, 2].map((i) => Math.max(0, point[i] - given[i])) as unknown as Vec3, share);
+  // As wide as the star sprite of the same light, which is reckoned before the tint.
+  const softness = widthOf(brightest(light) / (body.glow ? brightest(body.colour) : 1));
+  const pointBox = brightest(light) > 0 ? boxAround(toward, 0, pose, lens, Math.max(MARGIN, POINT.reach * softness)) : undefined;
   if (!discBox && !pointBox) return undefined;
   const ahead = Math.max(1e-3, dot(toward, pose.forward));
   return {
     place, body, toward, distance, pixels, sun, disc, discBox, light, pointBox,
     covers: disc === 1 && coversScreen(toward, distance, pose, lens),
-    softness: 0.62 + 0.5 * smoothstep(0.6, 6, brightest(light)),
+    softness,
     spot: [
       (0.5 + (0.5 * dot(toward, pose.right)) / (ahead * lens.scale[0])) * lens.size[0],
       (0.5 - (0.5 * dot(toward, pose.up)) / (ahead * lens.scale[1])) * lens.size[1],

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { matchNames, plain, searchPlaces, TYPO } from '../src/ui/search';
+import { matchNames, TYPO } from '../src/ui/search';
 import { seededRandom } from '../src/world/random';
-import type { Place } from '../src/world/types';
 
 /** Edits from a typed word to a word or a beginning of one, over the whole table: what the quick search must agree with. */
 function slowEdits(typed: string, word: string): number {
@@ -40,13 +39,6 @@ describe('matching plain names', () => {
     expect(matchNames('', names, 30)).toEqual([]);
   });
 
-  it('gives 30 places unless asked for another number', () => {
-    const places = Array.from({ length: 50 }, (_, i) => ({ name: `Star ${i}` }) as Place);
-    expect(searchPlaces('star', places)).toHaveLength(30);
-    expect(searchPlaces('star', places, 5)).toEqual(places.slice(0, 5));
-    expect(searchPlaces('', places)).toHaveLength(50);
-  });
-
   it('forgives exactly the typos that the whole table allows', () => {
     // Few letters, so that near misses are common.
     const names = Array.from({ length: 400 }, () => [Array.from({ length: 1 + upTo(2) }, () => word('abcde1', 1, 12)).join(' ')]);
@@ -61,18 +53,5 @@ describe('matching plain names', () => {
       forgiven += found.length;
     }
     expect(forgiven).toBeGreaterThan(200);
-  });
-
-  it('says how long a search of 25,000 names takes', () => {
-    const catalogues = ['HD', 'HIP', 'Gliese', 'Kepler'], letters = 'abcdefghijklmnopqrstuvwxyz';
-    const names = Array.from({ length: 25000 }, (_, i) => [
-      plain(i % 2 ? `${catalogues[upTo(4)]} ${upTo(100000)}` : `${word(letters, 3, 9)} ${word(letters, 4, 11)}`),
-    ]);
-    const times = ['gliese 12', 'gleise', 'keplar 4421', 'betelguese', 'andromrda galaxy', 'xqzvwk'].map((query) => {
-      matchNames(query, names, 30); // warm up
-      const before = performance.now(), found = matchNames(query, names, 30);
-      return `"${query}" ${(performance.now() - before).toFixed(1)} ms, ${found.length} found${found[0]?.score >= TYPO ? ' with typos' : ''}`;
-    });
-    console.log(`25,000 names:\n${times.join('\n')}`);
   });
 });

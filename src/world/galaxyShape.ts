@@ -17,6 +17,12 @@ export interface GalaxyShape {
   readonly bar: number;
 }
 
+/**
+ * The drawn bulge ends softly, from the first to the second share of an oval this wide, in galaxy radii, and as high as
+ * the slab that is traced, so that even a large one never shows the walls of that box. Small ones are long gone there.
+ */
+export const BULGE_END = { from: 0.55, to: 1, radius: 1 } as const;
+
 /** 0 between the arms, 1 along their middle. */
 export function armStrength(shape: GalaxyShape, x: number, z: number): number {
   const r = Math.hypot(x, z);

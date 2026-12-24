@@ -27,6 +27,13 @@ const EXTRA = {
   NGC4486: ['Virgo A'], NGC5194: ['Whirlpool'], NGC5457: ['Pinwheel Galaxy'],
 };
 
+/** The name people use, where the source puts another one first or lacks it. The others stay as aliases. */
+const FIRST = {
+  NGC0253: 'Sculptor Galaxy', NGC4194: 'Medusa Merger', NGC4486: 'M87', 'ESO351-030': 'Sculptor Dwarf Galaxy',
+  // "Eyes" names the pair, and "Browning" nothing that people know.
+  NGC4435: 'NGC 4435', NGC4438: 'NGC 4438', 'IC2431 NED02': 'IC 2431 B',
+};
+
 const radians = (degrees) => (degrees * Math.PI) / 180;
 const chart = (ra, dec) => [Math.cos(dec) * Math.cos(ra), Math.cos(dec) * Math.sin(ra), Math.sin(dec)];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -64,7 +71,7 @@ function readable(name) {
 
 function namesOf(row) {
   const common = row['Common names'].split(',').map((one) => one.trim()).filter(Boolean);
-  const names = [...common, ...(EXTRA[row.Name] ?? [])];
+  const names = [...(FIRST[row.Name] ? [FIRST[row.Name]] : []), ...common, ...(EXTRA[row.Name] ?? [])];
   if (row.M) names.push(`M${Number(row.M)}`);
   names.push(readable(row.Name));
   for (const ic of row.IC.split(',').filter(Boolean)) names.push(readable(`IC${ic.trim()}`));

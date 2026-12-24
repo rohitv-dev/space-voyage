@@ -1,7 +1,7 @@
 import { horizonRadiusMetres, INNERMOST_STABLE_ORBIT } from '../physics/orbits';
 import { createFrame, type Position } from '../space/frames';
 import { AU, KM, LIGHT_YEAR, MEGAPARSEC } from '../space/units';
-import { add, cross, dot, scale } from '../space/vec3';
+import { add, cross, dot, scale, type Vec3 } from '../space/vec3';
 import { celestial, GALACTIC_POLE, TO_CENTRE } from './directions';
 import { starDensity, type GalaxyShape } from './galaxyShape';
 import { solarSystem } from './solarSystem';
@@ -42,6 +42,8 @@ const SUN_DISTANCE = 26670, SUN_HEIGHT = 55;
 export const sunPosition: Position = {
   frame: milkyWayFrame, offset: add(scale(TO_CENTRE, -SUN_DISTANCE), scale(GALACTIC_POLE, SUN_HEIGHT)),
 };
+/** The same in the frame of the universe, in megaparsecs: the real galaxies are measured from there. */
+export const sunInUniverse: Vec3 = scale(sunPosition.offset, LIGHT_YEAR / MEGAPARSEC);
 export const solar = solarSystem(sunPosition);
 export const { sun, earth, moon } = solar;
 
@@ -68,13 +70,13 @@ const VOID_RADIUS = (62 * 50) / HUBBLE; // 44 Mpc, or 144 million light-years
 export const boötesVoid: Place = {
   name: 'The Boötes Void', origin: 'catalogue', position: { frame: universe, offset: scale(celestial(222.5, 46), VOID_DISTANCE) },
   radius: VOID_RADIUS * MEGAPARSEC, closest: 0, arrival: { distance: 0.12, elevation: 0 }, empty: true,
-  about: 'A real void, 290 million light-years across. Its few dozen real galaxies are not shown yet.',
+  about: 'A real void, 290 million light-years across. A few dozen galaxies are known in it, and the brightest of them in our catalogue are shown.',
 };
 
 /** Where nothing imagined may be put. */
 export const surveys: readonly Survey[] = [
   { name: boötesVoid.name, of: 'galaxies', centre: boötesVoid.position, radius: boötesVoid.radius, source: 'Kirshner et al. 1987', dark: true },
-  { name: 'The Local Group', of: 'galaxies', centre: milkyWay.position, radius: 1.2 * MEGAPARSEC, source: 'Its real galaxies wait for the catalogues' },
+  { name: 'The Local Group', of: 'galaxies', centre: milkyWay.position, radius: 1.2 * MEGAPARSEC, source: 'Its real galaxies come from the catalogue' },
   { name: 'The nearest stars', of: 'stars', centre: sunPosition, radius: 4.2 * LIGHT_YEAR, source: 'No star lies closer than Proxima Centauri' },
   { name: 'The galactic centre', of: 'stars', centre: sagittariusA.position, radius: 40 * LIGHT_YEAR, source: 'It has stars of its own, see stars.ts' },
 ];

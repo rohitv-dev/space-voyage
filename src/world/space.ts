@@ -1,12 +1,15 @@
 import { displacement, type Position } from '../space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { length, sub, type Vec3 } from '../space/vec3';
-import { STARS_KNOWN } from './brightness';
+import { together, type Catalogue } from '../ui/search';
+import { GALAXIES_KNOWN, STARS_KNOWN } from './brightness';
+import { RealGalaxies } from './catalogue/galaxies';
+import type { RealObjects } from './catalogue/real';
 import { RealStars } from './catalogue/stars';
-import type { StarCatalogue } from './catalogue/read';
-import { CellStream, type Cell, type MakeCells } from './cells';
+import type { GalaxyCatalogue, StarCatalogue } from './catalogue/read';
+import { CellStream, type Cell, type MakeCells, type ObjectStream } from './cells';
 import { cook, type Recipe } from './cells.worker';
-import { crowdNearSun, milkyWay, milkyWayAxes, sunPosition, surveys, universe } from './handcrafted';
+import { crowdNearSun, milkyWay, milkyWayAxes, sunInUniverse, sunPosition, surveys, universe } from './handcrafted';
 import { gapsFor } from './surveys';
 import { askable, type Thread } from './worker';
 
@@ -20,7 +23,10 @@ export const starRecipe: Recipe = {
   kind: 'stars',
   settings: [WORLD_SEED, milkyWay.galaxy, milkyWayAxes, crowdNearSun, gapsFor(surveys, 'stars', centre), sunPosition.offset, STARS_KNOWN],
 };
-export const galaxyRecipe: Recipe = { kind: 'galaxies', settings: [WORLD_SEED, gapsFor(surveys, 'galaxies', { frame: universe, offset: [0, 0, 0] })] };
+export const galaxyRecipe: Recipe = {
+  kind: 'galaxies',
+  settings: [WORLD_SEED, gapsFor(surveys, 'galaxies', { frame: universe, offset: [0, 0, 0] }), { sun: sunInUniverse, known: GALAXIES_KNOWN }],
+};
 
 const cellsThread = (): Thread => new Worker(new URL('./cells.worker.ts', import.meta.url), { type: 'module' });
 
@@ -30,11 +36,14 @@ export function cellWorker(recipe: Recipe, spawn = cellsThread): MakeCells {
   return (cells: readonly Cell[]) => worker.ask({ cells });
 }
 
-/** The stars and galaxies around the camera, wherever it goes: imagined ones, and real ones if their catalogue is given. */
+/** The stars and galaxies around the camera, wherever it goes: imagined ones, and real ones if their catalogues are given. */
 export class Space {
   readonly stars: CellStream;
   readonly galaxies: CellStream;
   readonly realStars?: RealStars;
+  readonly realGalaxies?: RealGalaxies;
+  /** Both catalogues, to search as one. */
+  readonly catalogue?: Catalogue;
   /** The camera, in light-years from the galaxy's centre and in megaparsecs. */
   starsAt: Vec3 = [0, 0, 0];
   galaxiesAt: Vec3 = [0, 0, 0];
@@ -44,11 +53,23 @@ export class Space {
   /** Counts updates, as CellStream does. */
   private updates = 0;
 
-  constructor(make: (recipe: Recipe) => MakeCells = cellWorker, catalogues?: { readonly stars?: StarCatalogue }) {
+  constructor(make: (recipe: Recipe) => MakeCells = cellWorker, catalogues?: { readonly stars?: StarCatalogue; readonly galaxies?: GalaxyCatalogue }) {
     if (catalogues?.stars) this.realStars = new RealStars(catalogues.stars);
+    if (catalogues?.galaxies) this.realGalaxies = new RealGalaxies(catalogues.galaxies);
+    const real = [this.realStars, this.realGalaxies].filter((one) => !!one);
+    if (real.length) this.catalogue = together(...real);
     const stars = cook(starRecipe), galaxies = cook(galaxyRecipe);
     this.stars = new CellStream(stars.sizes, stars.capacity, make(starRecipe));
     this.galaxies = new CellStream(galaxies.sizes, galaxies.capacity, make(galaxyRecipe));
+  }
+
+  /** The catalogue of a kind, if it was given. */
+  realOf(kind: 'star' | 'galaxy'): RealObjects | undefined { return kind === 'star' ? this.realStars : this.realGalaxies; }
+
+  /** Where objects of a kind come from: the imagined cells, and the real ones' blocks. */
+  streamsOf(kind: 'star' | 'galaxy'): ObjectStream[] {
+    const cells = kind === 'star' ? this.stars : this.galaxies, real = this.realOf(kind);
+    return real ? [cells, real.blocks] : [cells];
   }
 
   /** seconds: since the last frame, or negative after a jump. */
@@ -63,6 +84,7 @@ export class Space {
     this.stars.update(stars, pace(this.starsMoved), seconds);
     this.galaxies.update(galaxies, pace(this.galaxiesMoved), seconds);
     this.realStars?.blocks.update(stars, pace(this.starsMoved), seconds);
+    this.realGalaxies?.blocks.update(galaxies, pace(this.galaxiesMoved), seconds);
   }
 
   async full(): Promise<void> { await Promise.all([this.stars.full(), this.galaxies.full()]); }

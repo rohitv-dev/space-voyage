@@ -16,7 +16,8 @@ What is real, and what is not:
 - Distances and sizes are true. The planets stand where they were on 23 December 2026, on their oval, tilted orbits, and do not move.
 - The planets, Earth included, have the right size and general look, but their land, clouds and craters are made up.
 - About 110,000 stars are real ones from a catalogue, with their places, brightness and colours. You can fly to them, and find them by name or by HD or HIP number. Their surfaces are imagined, and so are their sizes, which are estimates. Some distances are uncertain, and the label says which.
-- The other stars, mostly fainter or further ones, and all the galaxies are imagined, and the game says so. They never fill the known void.
+- About 10,000 galaxies are real ones too, with their places, brightness, sizes and tilts. Andromeda, the Magellanic Clouds and many more can be found by name or by Messier, NGC or IC number. Their arms and other details are imagined, and some distances are uncertain or estimated from redshifts.
+- The other stars and galaxies, mostly fainter or further ones, are imagined, and the game says so. None of them fill the known void.
 - The black hole is at its true size, and its gravity bends the light of the disc and stars around it.
 - The disc's colour and brightness are artistic, since the real one is dim. Its gas also moves much faster than in reality.
 
@@ -57,6 +58,6 @@ It is tuned for 60 fps at 1080p on a GTX 1660 Super. Quality drops automatically
 
 Built with [Three.js](https://threejs.org). The look was guided by images from NASA's Goddard Space Flight Center, the NASA Scientific Visualization Studio, the NASA/ESA Hubble Space Telescope, NASA's EPIC camera, photos from Apollo 8, Artemis II and the Lunar Reconnaissance Orbiter, ESO, the NASA/ESA/CSA Webb telescope and the TNG simulations. They are not part of the game. Full credits are in [references/notes.md](references/notes.md).
 
-The real stars come from the [HYG database](https://codeberg.org/astronexus/hyg) by David Nash (astronexus), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The converted data files keep that licence; [public/catalogue/LICENSE.md](public/catalogue/LICENSE.md) lists the sources and what was changed.
+The real stars come from the [HYG database](https://codeberg.org/astronexus/hyg) by David Nash (astronexus), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The real galaxies come from [OpenNGC](https://github.com/mattiaverga/OpenNGC) by Mattia Verga, under the same licence. The converted data files keep that licence; [public/catalogue/LICENSE.md](public/catalogue/LICENSE.md) lists the sources and what was changed.
 
 Just for fun, built with Claude.

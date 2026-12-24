@@ -1,7 +1,7 @@
 /** The arithmetic of galaxy.wgsl.ts, copied, with the real noise, to measure what a volume looks like. */
 import { createNoise } from '../src/render/blackhole/noise';
 import { cross, dot, length, normalize, type Vec3 } from '../src/space/vec3';
-import { smooth, type GalaxyShape } from '../src/world/galaxyShape';
+import { BULGE_END, smooth, type GalaxyShape } from '../src/world/galaxyShape';
 
 const SIZE = 64;
 const data = createNoise(7).image.data as Uint8Array;
@@ -50,7 +50,7 @@ function matter(p: Vec3, apart: number, top: number, g: GalaxyShape): { light: V
   const finer = fitting([turned[0] * 15 + offset[1], turned[1] * 15 + offset[2], turned[2] * 15 + offset[0]], detail);
 
   const disc = Math.exp(-r / g.disc - height) * rim;
-  const bulge = Math.exp(-Math.hypot(r, p[1] * 1.5) / g.bulge) * (1 - smooth(0.55 * top, top, Math.abs(p[1])));
+  const bulge = Math.exp(-Math.hypot(r, p[1] * 1.5) / g.bulge) * (1 - smooth(BULGE_END.from, BULGE_END.to, Math.hypot(r / BULGE_END.radius, p[1] / top)));
   const warm: Vec3 = [1, 0.56, 0.32], cream: Vec3 = [1, 0.78, 0.56], blue: Vec3 = [0.36, 0.56, 1];
   const young = smooth(0.08, 0.4, r + 0.1 * arm);
   const old = mix3(warm, [0.8, 0.74, 0.78], smooth(0.15, 0.6, r)).map((c) => c * disc * (0.5 + 0.4 * mid[0]));

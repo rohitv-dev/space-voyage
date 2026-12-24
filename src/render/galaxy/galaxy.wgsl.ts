@@ -1,4 +1,7 @@
 import { wgsl, wgslFn } from 'three/tsl';
+import { BULGE_END } from '../../world/galaxyShape';
+
+const float = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 
 /**
  * The light and dust of a galaxy at a point. Lengths are in galaxy radii, y along the axis. The arms follow
@@ -52,7 +55,8 @@ fn matterAt(noise: texture_3d<f32>, s: sampler, p: vec3f, apart: f32, top: f32, 
   let finer = fittingNoise(noise, s, turned * 15.0 + offset.yzx, detail);
 
   let disc = exp(-r / build.x - height) * rim;
-  let bulge = exp(-length(vec2f(r, p.y * 1.5)) / build.z) * (1.0 - smoothstep(0.55 * top, top, abs(p.y)));
+  let end = length(vec2f(r / ${float(BULGE_END.radius)}, p.y / top));
+  let bulge = exp(-length(vec2f(r, p.y * 1.5)) / build.z) * (1.0 - smoothstep(${float(BULGE_END.from)}, ${float(BULGE_END.to)}, end));
   let warm = vec3f(1.0, 0.56, 0.32);
   let cream = vec3f(1.0, 0.78, 0.56);
   let blue = vec3f(0.36, 0.56, 1.0);

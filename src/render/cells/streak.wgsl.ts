@@ -1,4 +1,8 @@
 import { wgsl } from 'three/tsl';
+import { WIDEST_REACH } from '../../world/brightness';
+
+/** Pixels beyond the edge of the screen at which a light may still show: the widest star reaches that far. */
+export const OUTSIDE = Math.ceil(WIDEST_REACH);
 
 /** What the camera sees with, and what a sprite is made of. Shared by everything drawn from cells. */
 export const sprite = wgsl(/* wgsl */ `
@@ -31,6 +35,6 @@ fn streakOf(way: vec3f, moved: vec3f, eye: Lookout, longest: f32) -> Streak {
   out.long = 0.5 * min(long, longest);
   out.angle = select(0.0, atan2(path.y, path.x), long > 1e-3);
   out.middle = now + path / eye.size;
-  out.seen = all(abs(out.middle) < vec2f(1.0) + 2.0 * (out.long + 4.0) / eye.size);
+  out.seen = all(abs(out.middle) < vec2f(1.0) + 2.0 * (out.long + ${OUTSIDE}.0) / eye.size);
   return out;
 }`);

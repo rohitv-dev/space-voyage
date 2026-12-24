@@ -1,33 +1,35 @@
-import { matchNames, plain, type Match } from '../../ui/search';
-import type { StarCatalogue } from './read';
+import { matchNames, plain, TYPO, type Match } from '../../ui/search';
 
-/** A catalogue number, as typed: HD, HIP or the source's own. */
-const NUMBER = /^(hd|hip|hyg) ?(\d+)$/;
+/** What a plain query asks for: the rows of a catalogue number, or words to look for in the names. */
+export type Reading = (query: string) => Match[] | { readonly words: string; readonly exactly?: boolean };
 
-/** Finds real stars by name or number. */
+/** Finds the objects of a catalogue by name or number. */
 export class NameIndex {
   private readonly rows: number[] = [];
   /** The names of each of those, made plain once. */
   private readonly names: string[][] = [];
 
-  /** brightness: as seen from the Sun. Of equally good matches, the brighter come first. */
-  constructor(private readonly stars: StarCatalogue, brightness: (row: number) => number) {
+  /**
+   * namesOf: of a row, if it has any. brightness: as seen from the Sun. Of equally good matches, the brighter come first.
+   * read: says what a query means. exactly: typos are not forgiven, as in a number.
+   */
+  constructor(
+    count: number, namesOf: (row: number) => readonly string[] | undefined, brightness: (row: number) => number,
+    private readonly read: Reading,
+  ) {
     const named: number[] = [];
-    for (let row = 0; row < stars.count; row++) if (stars.names.has(stars.id[row])) named.push(row);
+    for (let row = 0; row < count; row++) if (namesOf(row)) named.push(row);
     for (const row of named.sort((a, b) => brightness(b) - brightness(a))) {
       this.rows.push(row);
-      this.names.push(stars.names.get(stars.id[row])!.map(plain));
+      this.names.push(namesOf(row)!.map(plain));
     }
   }
 
-  /** The stars that a plain query may mean, best first, at most `most`. index: in the catalogue. */
+  /** The objects that a plain query may mean, best first, at most `most`. index: in the catalogue. */
   find(query: string, most: number): Match[] {
-    const number = NUMBER.exec(query);
-    if (number) {
-      const list = { hd: this.stars.hd, hip: this.stars.hip, hyg: this.stars.id }[number[1] as 'hd' | 'hip' | 'hyg'];
-      const value = Number(number[2]), row = value > 0 ? list.indexOf(value) : -1;
-      return row < 0 ? [] : [{ index: row, score: 0 }];
-    }
-    return matchNames(query, this.names, most).map(({ index, score }) => ({ index: this.rows[index], score }));
+    const asked = this.read(query);
+    if (Array.isArray(asked)) return asked;
+    const found = matchNames(asked.words, this.names, most).map(({ index, score }) => ({ index: this.rows[index], score }));
+    return asked.exactly ? found.filter(({ score }) => score < TYPO) : found;
   }
 }

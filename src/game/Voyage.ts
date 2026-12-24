@@ -5,7 +5,7 @@ import type { View } from '../render/view';
 import { displacement, move, rebase, removeFrame, type Frame, type Position } from '../space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { cross, dot, length, normalize, type Vec3 } from '../space/vec3';
-import { sameObject, type Found, type ObjectStream } from '../world/cells';
+import { sameObject, type Found, type Score } from '../world/cells';
 import { smooth, VOLUME_FROM } from '../world/galaxyShape';
 import { galaxyPlace, starPlace } from '../world/imagined';
 import { handcrafted, milkyWay, milkyWayFrame, universe } from '../world/handcrafted';
@@ -38,6 +38,13 @@ const WAIT = 1.5;
 const MOST_VISITED = 4;
 /** Seconds for an exact body or volume to take over from its sprite, or to give back. */
 const HAND_OVER = 0.5;
+/**
+ * The most that taking over or giving back changes the logarithm of the pace of flight in a second: 1.22 times a frame
+ * at 60. A star far from any named place leaves many thousand times less room than the open, too much to take over as
+ * fast as the drawing. A visit starts at least SLOW seconds of flight away, so that braking at this rate covers at most
+ * 1 / (SLOW * PACE_STEEPEST), a sixth, of the way there.
+ */
+const PACE_STEEPEST = 12;
 /** Radians: a place from the sprites that looks smaller is picked by looking as the sprite it came from, not as a named place. */
 const SMALL = 0.01;
 /** A star is visited by itself within this share of how far it is seen, where its sprite is still exact to a small part of a pixel. */
@@ -57,6 +64,8 @@ const LOOK_EVERY = 1 / 8;
 class Visit implements Visited {
   /** 0..1, how far the hand-over has gone. */
   progress = 0;
+  /** 0..1, how far it has taken over the pace of flight: share, or behind it where that would be too sudden. */
+  paced = 0;
   /** Set when it has to make room for another. */
   evicted = false;
   constructor(readonly place: Place, readonly frame: Frame, readonly found: Found, readonly kind: 'star' | 'galaxy', readonly forgetBeyond: number) {}
@@ -103,20 +112,24 @@ export class Voyage {
     const around = Math.min(room(nearest(this.real, position), position), LIMIT * MEGAPARSEC);
     const moving = stopping ? length(velocity) > 0 : length(drive) > 0.05;
     const [a, b, c] = moving ? normalize(velocity) : forward;
-    const score = (x: number, y: number, z: number, distance: number, data: Float32Array, start: number) => {
+    const score: Score = (x, y, z, distance, data, start) => {
       const ahead = smooth(...CONE, (x * a + y * b + z * c) / distance);
       return Math.max(distance, data[start + 4]) * Math.exp(Math.log(ASIDE) + Math.log(AHEAD / ASIDE) * ahead);
     };
     // Only a galaxy that leaves less room than the real places do matters. A hair over, so that rounding loses none.
-    const galaxy = this.space.galaxies.find(this.space.galaxiesAt, true, score, leastRoom, (around / MEGAPARSEC) * (1 + 1e-6));
-    return this.slowed(galaxy ? Math.min(around, score(...galaxy.offset, galaxy.distance, galaxy.values, 0) * MEGAPARSEC) : around);
+    let pace = around;
+    for (const galaxies of this.space.streamsOf('galaxy')) {
+      const galaxy = galaxies.find(this.space.galaxiesAt, true, score, leastRoom, (pace / MEGAPARSEC) * (1 + 1e-6));
+      if (galaxy) pace = Math.min(pace, score(...galaxy.offset, galaxy.distance, galaxy.values, 0) * MEGAPARSEC);
+    }
+    return this.slowed(pace);
   }
 
-  /** The room with the visited places counted. Each counts by its share, evenly in ratios, so that joining never brakes with a jolt. */
+  /** The room with the visited places counted. Each counts by how far it has taken over, evenly in ratios. */
   private slowed(pace: number): number {
-    return this.visits.reduce((least, { place, share }) => {
+    return this.visits.reduce((least, { place, paced }) => {
       const own = room(place, this.flight.position);
-      return own < pace ? Math.min(least, pace * (own / pace) ** share) : least;
+      return own < pace ? Math.min(least, pace * (own / pace) ** paced) : least;
     }, pace);
   }
 
@@ -182,7 +195,7 @@ export class Voyage {
   private recall(destination: Destination): Place {
     // An object of a catalogue that was only listed becomes a place now.
     let goal = isPlace(destination) ? destination
-      : this.visit(this.space.realStars!.blocks.found(destination.catalogue.key)!, destination.catalogue.kind);
+      : this.visit(this.space.realOf(destination.catalogue.kind)!.blocks.found(destination.catalogue.key)!, destination.catalogue.kind);
     const before = this.forgotten.get(goal);
     if (before) goal = this.visit(before.found, before.kind);
     const visit = this.visits.find((one) => one.place === goal);
@@ -210,7 +223,7 @@ export class Voyage {
   private arriveAt(goal: Place): void {
     for (let i = this.visits.length - 1; i >= 0; i--) {
       if (this.visits[i].place !== goal) this.remove(i);
-      else this.visits[i].progress = 1;
+      else this.visits[i].progress = this.visits[i].paced = 1;
     }
   }
 
@@ -244,7 +257,7 @@ export class Voyage {
       place = this.visit({ id, at, reach: size, values: Float32Array.from(values), offset: [0, 0, 0], distance: 0 }, kind);
     }
     if (real) {
-      const found = real.kind === 'star' ? this.space.realStars?.blocks.found(real.key) : undefined;
+      const found = this.space.realOf(real.kind)?.blocks.found(real.key);
       if (!found) return false;
       place = this.visit(found, real.kind);
     }
@@ -277,11 +290,13 @@ export class Voyage {
   lookedAt(): Place | undefined {
     const { position, forward } = this.flight;
     let best: Place | undefined, least = 0.12; // radians from the middle of the view
+    // From inside the Milky Way its stars stand in front of every other galaxy, however large that one looks.
+    const home = length(displacement(position, milkyWay.position)) < milkyWay.radius;
     for (const place of this.places) {
       const way = displacement(position, place.position), distance = length(way);
       if (distance < place.radius * Math.max(1, place.closest)) continue;
-      // One visited from its sprite is picked as that sprite would be.
-      if (place.radius / distance < SMALL && this.visits.some((visit) => visit.place === place)) continue;
+      // One visited from its sprite is picked as that sprite would be: a small one, or a galaxy seen from inside ours.
+      if ((place.radius / distance < SMALL || (home && place.galaxy)) && this.visits.some((visit) => visit.place === place)) continue;
       // Anything large counts from its edge.
       const angle = Math.max(0, Math.acos(Math.min(1, Math.max(-1, dot(way, forward) / distance))) - place.radius / distance);
       if (angle < least) { least = angle; best = place; }
@@ -294,38 +309,31 @@ export class Voyage {
       return Math.acos(Math.min(1, cosine)) + 0.004 * Math.log(1 + (distance * distance) / data[start + 3]);
     };
     const value = (found?: Found) => (found ? score(...found.offset, found.distance, found.values, 0) : Infinity);
-    const galaxy = this.space.galaxies.find(this.space.galaxiesAt, false, score);
-    let star: Found | undefined;
-    for (const stream of this.starStreams()) {
-      const found = stream.find(this.space.starsAt, false, score);
-      if (value(found) < value(star)) star = found;
-    }
+    const bestOf = (kind: 'star' | 'galaxy', at: Vec3) => this.space.streamsOf(kind).map((stream) => stream.find(at, false, score))
+      .reduce((least, found) => (value(found) < value(least) ? found : least));
+    const galaxy = bestOf('galaxy', this.space.galaxiesAt), star = bestOf('star', this.space.starsAt);
     if (!galaxy && !star) return undefined;
     return value(star) <= value(galaxy) ? this.visit(star!, 'star') : this.visit(galaxy!, 'galaxy');
   }
 
-  /** Where stars come from: the imagined cells, and the real ones' blocks. */
-  private starStreams(): ObjectStream[] {
-    const { stars, realStars } = this.space;
-    return realStars ? [stars, realStars.blocks] : [stars];
-  }
-
   /** Visits by itself a star or galaxy that the camera has come slowly near. */
   private reach(): void {
-    const { galaxies } = this.space, speed = length(this.flight.velocity);
-    // The nearest of each kind, so that neither keeps the other waiting.
-    for (const stars of this.starStreams()) {
+    const speed = length(this.flight.velocity);
+    // The nearest of each kind, imagined and real, so that none keeps another waiting.
+    for (const stars of this.space.streamsOf('star')) {
       const star = stars.find(this.space.starsAt, true, (_x, _y, _z, distance, _data, start) => {
         const share = distance / stars.reachAt(start);
         return share < STAR_NEAR ? share : Infinity;
       });
       if (star && star.distance * LIGHT_YEAR > speed * SLOW) this.visit(star, 'star');
     }
-    const galaxy = galaxies.find(this.space.galaxiesAt, true, (_x, _y, _z, distance, data, start) => {
-      const radii = distance / data[start + 4];
-      return radii < GALAXY_NEAR ? radii : Infinity;
-    });
-    if (galaxy && galaxy.distance * MEGAPARSEC > speed * SLOW) this.visit(galaxy, 'galaxy');
+    for (const galaxies of this.space.streamsOf('galaxy')) {
+      const galaxy = galaxies.find(this.space.galaxiesAt, true, (_x, _y, _z, distance, data, start) => {
+        const radii = distance / data[start + 4];
+        return radii < GALAXY_NEAR ? radii : Infinity;
+      });
+      if (galaxy && galaxy.distance * MEGAPARSEC > speed * SLOW) this.visit(galaxy, 'galaxy');
+    }
   }
 
   /** Gives a star or galaxy a frame of its own, or finds the one it has. */
@@ -338,7 +346,7 @@ export class Voyage {
     this.makeRoom();
     const parent = kind === 'star' ? milkyWayFrame : universe;
     const at: Position = { frame: parent, offset: found.at };
-    const place = found.id.from === 'catalogue' ? this.space.realStars!.place(found.id.key)
+    const place = found.id.from === 'catalogue' ? this.space.realOf(kind)!.place(found.id.key)
       : kind === 'star' ? starPlace(at, found) : galaxyPlace(at, found);
     let frame = place.position.frame;
     while (frame.parent !== parent) frame = frame.parent!;
@@ -353,7 +361,8 @@ export class Voyage {
    */
   private makeRoom(): void {
     for (let i = this.visits.length - 1; i >= 0 && this.visits.length >= MOST_VISITED; i--) {
-      if (!this.visits[i].progress && this.mayGo(this.visits[i])) this.remove(i);
+      const { progress, paced } = this.visits[i];
+      if (!progress && !paced && this.mayGo(this.visits[i])) this.remove(i);
     }
     this.keep(MOST_VISITED - 1);
   }
@@ -382,6 +391,7 @@ export class Voyage {
   /** Moves every share on, and forgets the places that are far behind once their sprites have them back. */
   private handOver(seconds: number): void {
     this.keep(MOST_VISITED); // one that was leaving may have been asked for again
+    const open = Math.min(room(nearest(this.real, this.flight.position), this.flight.position), LIMIT * MEGAPARSEC);
     for (let i = 0; i < this.visits.length; i++) {
       const visit = this.visits[i];
       const leaving = this.trip?.goal !== visit.place
@@ -390,8 +400,11 @@ export class Voyage {
         if (i < MOST_VISITED) visit.progress = Math.min(1, visit.progress + seconds / HAND_OVER);
       } else {
         visit.progress = Math.max(0, visit.progress - seconds / HAND_OVER);
-        if (!visit.progress && this.mayGo(visit)) this.remove(i--);
       }
+      // The pace follows, but no faster in ratios than PACE_STEEPEST. Where the place leaves no less room, at once.
+      const folds = Math.max(1e-6, Math.log(open / room(visit.place, this.flight.position))), most = (PACE_STEEPEST * seconds) / folds;
+      visit.paced += Math.max(-most, Math.min(most, visit.share - visit.paced));
+      if (leaving && !visit.progress && !visit.paced && this.mayGo(visit)) this.remove(i--);
     }
   }
 

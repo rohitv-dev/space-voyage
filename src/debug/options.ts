@@ -10,8 +10,8 @@ export interface Options {
   readonly opening: View;
   /** What the opening is measured from. */
   readonly beside: Place;
-  /** A catalogue star to start beside instead, by name, and the view of it once it is a place. */
-  readonly star?: { readonly name: string; view(place: Place): View };
+  /** A catalogue star or galaxy to start beside instead, by name, and the view of it once it is a place. */
+  readonly named?: { readonly name: string; view(place: Place): View };
   readonly stars: number;
   /** Hides the text on screen. */
   readonly clean: boolean;
@@ -59,8 +59,16 @@ export function readOptions(address: string): Options {
   return {
     opening: viewFromShot({ ...shot, ...adjusted }), beside: placeOf(shot),
     // Nothing of the shot that looks elsewhere applies to it.
-    star: beside === null ? undefined
-      : { name: beside, view: (place) => viewFromShot({ ...shot, ...adjusted, place, look: undefined, toward: undefined }) },
+    named: beside === null ? undefined : {
+      name: beside,
+      view: (place) => {
+        // A galaxy is seen as a flight to it ends, above its disc and in the middle.
+        const usual = place.galaxy
+          ? { ...shot, distance: place.arrival.distance, elevation: (place.arrival.elevation * 180) / Math.PI, round: 0, yaw: 0, pitch: 0 }
+          : shot;
+        return viewFromShot({ ...usual, ...adjusted, place, look: undefined, toward: undefined });
+      },
+    },
     stars: number('stars') ?? 400000,
     clean: query.has('clean'),
     repeat: number('repeat') ?? 1,

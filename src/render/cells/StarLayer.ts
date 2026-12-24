@@ -1,6 +1,6 @@
 import { wgslFn } from 'three/tsl';
 import type { RenderTarget, WebGPURenderer } from 'three/webgpu';
-import { FADE_OUT, GLOW, TINT } from '../../world/brightness';
+import { FADE_OUT, GLOW, POINT, TINT } from '../../world/brightness';
 import type { Space } from '../../world/space';
 import type { Camera } from '../Camera';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
@@ -26,8 +26,12 @@ fn placeCellStar(
 
   // Compressed, as eyes do: true brightness would leave a few blinding stars and nothing else.
   // A visited star's body keeps the same light and tint: starGlow and starTint in world/imagined.ts.
-  let light = min(${float(GLOW.scale)} * pow(one.w / (d * d), ${float(GLOW.power)}), ${float(GLOW.most)}) * edge * shows;
-  let sharp = 0.62 + 0.5 * smoothstep(0.6, 6.0, light);
+  let whole = min(${float(GLOW.scale)} * pow(one.w / (d * d), ${float(GLOW.power)}), ${float(GLOW.most)}) * edge * shows;
+  // The same width as widthOf in world/brightness.ts. In flight, bright ones give up what they gained as points.
+  let moving = smoothstep(${range(POINT.streaking)}, s.long);
+  let light = mix(whole, min(whole, ${float(POINT.streakMost)}), moving);
+  let sharp = ${float(POINT.width)} + ${float(POINT.grow)} * smoothstep(${range(POINT.from)}, light)
+    + ${float(POINT.bloom)} * log2(max(light / ${float(POINT.knee)}, 1.0)) * (1.0 - moving);
   let long = sqrt(sharp * sharp + s.long * s.long * 0.6);
   // Its light spreads along the streak, so speed never brightens the picture. Much is given back, though, or streaks would be too faint to see.
   let spread = light * density * 0.5 / (sharp * sharp) * pow(sharp / long, 0.45);
@@ -37,7 +41,7 @@ fn placeCellStar(
   var tint = mix(${colour(TINT.orange)}, ${colour(TINT.white)}, smoothstep(${range(TINT.toWhite)}, heat));
   tint = mix(tint, ${colour(TINT.blue)}, smoothstep(${range(TINT.toBlue)}, heat));
   spriteLight = vec4f(tint * spread, s.angle);
-  let reach = 3.0 * sharp;
+  let reach = ${float(POINT.reach)} * sharp;
   spriteExtra = vec4f(s.long / (s.long + reach), 0.0, 0.0, 0.0);
   return vec4f(s.middle, s.long + reach, reach);
 }`, [sprite]);

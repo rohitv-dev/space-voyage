@@ -52,15 +52,15 @@ async function start(): Promise<void> {
     throw new PlayerError('The stars could not be made. Refresh to try again.');
   };
   const [catalogue, stars] = await Promise.all([loadCatalogue(), loadStars(options.stars, 11).catch(failed)]);
-  const space = new Space(undefined, { stars: catalogue.stars }), voyage = new Voyage(space, options.opening, options.beside);
-  /** A catalogue star by its name, or a listed place. */
-  const destination = (name: string) => voyage.places.find((place) => place.name === name) ?? space.realStars!.byName(name);
+  const space = new Space(undefined, catalogue), voyage = new Voyage(space, options.opening, options.beside);
+  /** A listed place by its name, or a catalogue object. */
+  const destination = (name: string) => voyage.places.find((place) => place.name === name) ?? space.catalogue!.byName(name);
   let { opening, beside } = options;
-  if (options.star) {
-    const entry = space.realStars!.byName(options.star.name);
-    if (!entry) throw new Error(`Unknown star "${options.star.name}"`);
-    beside = voyage.standBeside(entry, options.star.view);
-    opening = options.star.view(beside);
+  if (options.named) {
+    const entry = space.catalogue!.byName(options.named.name);
+    if (!entry) throw new Error(`Unknown star or galaxy "${options.named.name}"`);
+    beside = voyage.standBeside(entry, options.named.view);
+    opening = options.named.view(beside);
   }
   // An address with options of the game's, as every tool has, neither comes back to where the player was nor saves it.
   const store = asksForAnything(location.search) ? undefined : spotStore(() => sessionStorage);
@@ -71,7 +71,7 @@ async function start(): Promise<void> {
   scene.hole.pass.truth = options.truth;
   const overlay = new Overlay(renderer, element('#overlay'), gpuName);
   const label = new Label(element('#label'));
-  const destinations = new Destinations(element('#destinations'), (place) => voyage.flyTo(place), (place) => void jump.to(place), space.realStars);
+  const destinations = new Destinations(element('#destinations'), (place) => voyage.flyTo(place), (place) => void jump.to(place), space.catalogue);
   element('#find').addEventListener('click', () => { if (!jump.busy) destinations.open(voyage.places, voyage.flight.position); });
 
   const render = (moment: Moment) => scene.render(moment,

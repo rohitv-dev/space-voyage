@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { boxAround, character, extent, hidingDisc, phase, pointLight, STARLIGHT, visibleBodies, type Lens, type Shown } from '../src/render/bodies/visible';
 import type { Pose } from '../src/render/view';
-import { SUN } from '../src/world/brightness';
+import { GLOW, POINT, SUN, widthOf } from '../src/world/brightness';
 import { displacement, move, type Position } from '../src/space/frames';
 import { AU, LIGHT_YEAR } from '../src/space/units';
 import { add, cross, dot, length, normalize, scale, type Vec3 } from '../src/space/vec3';
@@ -26,7 +26,10 @@ const only = (place: Place, pose: Pose, view = lens): Shown | undefined => visib
 const total = (one: Shown | undefined, place: Place): number => {
   if (!one) return 0;
   const lit = phase(-dot(one.sun, one.toward));
-  return Math.max(...one.light) + one.disc * Math.max(...pointLight(place.body!, one.pixels, 0.001 * LIGHT_YEAR, lit));
+  // A star's small disc is dimmer than its point, so pointLight does not tell it.
+  const disc = place.body!.kind === 'star'
+    ? STARLIGHT * Math.max(...place.body!.colour) * one.pixels ** 2 : Math.max(...pointLight(place.body!, one.pixels, 0.001 * LIGHT_YEAR, lit));
+  return Math.max(...one.light) + one.disc * disc;
 };
 const planet = (name: string) => solar.places.find((place) => place.name === name)!;
 
@@ -142,10 +145,18 @@ describe('bodies too small to resolve', () => {
   it('show the Sun as one of the stars, by their rule, until it is lost among them', () => {
     const light = (years: number) => Math.max(0, ...(only(sun, facing(sun, (years * LIGHT_YEAR) / sun.radius))?.light ?? []));
     expect(sun.body!.glow).toEqual({ luminosity: SUN, reach: 64 });
-    expect(light(0.01)).toBeCloseTo(9, 1);
+    expect(light(0.01)).toBeCloseTo(40, 1);
     expect(light(50)).toBeCloseTo(0.13 * (SUN / 2500) ** 0.75, 2);
     expect(light(100)).toBeGreaterThan(0.001);
     expect(light(130)).toBe(0);
+  });
+
+  it('have room in their box for the widest point', () => {
+    const one = only(sun, facing(sun, (0.01 * LIGHT_YEAR) / sun.radius))!;
+    expect(one.softness).toBeCloseTo(widthOf(GLOW.most), 9);
+    const [left, bottom, right, top] = one.pointBox!;
+    expect(((right - left) / 4) * lens.size[0]).toBeGreaterThanOrEqual(POINT.reach * one.softness);
+    expect(((top - bottom) / 4) * lens.size[1]).toBeGreaterThanOrEqual(POINT.reach * one.softness);
   });
 
   it('show planets across the solar system, but not from the stars', () => {

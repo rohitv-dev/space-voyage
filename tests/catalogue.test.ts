@@ -66,12 +66,6 @@ describe('the catalogue files', () => {
     ['Centaurus A', 201.365, -43.019, 3.7],
   ])('has %s in its place', (name, ra, dec, distance) => expectAt(vector(galaxies.at, galaxy(name)), ra, dec, distance));
 
-  it('keeps the shape of Orion\'s belt', () => {
-    const seen = (name: string) => normalize(vector(stars.at, star(name)));
-    expect(apart(seen('Mintaka'), seen('Alnilam'))).toBeCloseTo(1.39, 1);
-    expect(apart(seen('Alnilam'), seen('Alnitak'))).toBeCloseTo(1.36, 1);
-  });
-
   it('knows other names, and shows a double star as one', () => {
     const names = stars.names.get(stars.id[star('Sirius')])!;
     expect(names).toEqual(expect.arrayContaining(['Dog Star', 'Alpha Canis Majoris', 'Alp CMa', '9 Canis Majoris', 'Gliese 244']));

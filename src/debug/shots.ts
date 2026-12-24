@@ -2,8 +2,9 @@ import type { View } from '../render/view';
 import { displacement } from '../space/frames';
 import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { ECLIPTIC_POLE } from '../world/solarSystem';
-import { celestial, GALACTIC_POLE } from '../world/directions';
-import { boötesVoid, earth, milkyWay, moon, sagittariusA, solar, sun } from '../world/handcrafted';
+import { celestial } from '../world/directions';
+import { boötesVoid, earth, milkyWay, moon, sagittariusA, solar, sun, sunInUniverse, universe } from '../world/handcrafted';
+import { MEGAPARSEC } from '../space/units';
 import type { Place } from '../world/types';
 
 /** A fixed view of a place. Distance is in its radii, angles in degrees. */
@@ -20,15 +21,24 @@ export interface Shot {
   readonly round?: number;
   /** Look at this place instead, level with it. yaw and pitch still turn away from there. */
   readonly look?: Place;
-  /** Or look this way, with celestial north up. */
+  /**
+   * Or look this way, with celestial north up, from that side of the place: it is then behind, and so are its planets
+   * if the distance is beyond them. Elevation and round do nothing then.
+   */
   readonly toward?: Vec3;
 }
 
 /** A patch of the sky seen from beside the Sun. */
 const sky = (rightAscension: number, declination: number, fov: number): Shot =>
-  ({ place: sun, distance: 12000, elevation: 30, toward: celestial(rightAscension, declination), yaw: 0, pitch: 0, fov });
+  ({ place: sun, distance: 12000, elevation: 0, toward: celestial(rightAscension, declination), yaw: 0, pitch: 0, fov });
 
 const planet = (wanted: string) => solar.places.find(({ name }) => name === wanted)!;
+
+/** Around M87, at the middle of the Virgo cluster: 16.5 million parsecs from the Sun. Only to look at. */
+const virgoCluster: Place = {
+  name: 'The Virgo cluster', origin: 'catalogue', position: { frame: universe, offset: add(sunInUniverse, scale(celestial(187.706, 12.391), 16.5)) },
+  radius: MEGAPARSEC, closest: 0, arrival: { distance: 15, elevation: 0 },
+};
 
 export const shots = {
   /** One light-year out. */
@@ -60,6 +70,10 @@ export const shots = {
   'orion-wide': sky(80, 5, 80),
   'big-dipper': sky(185, 56, 50),
   'southern-cross': sky(190, -60, 50),
+  'andromeda-from-earth': sky(10.68, 41.27, 20),
+  /** The two Magellanic Clouds. */
+  magellanic: sky(60, -70, 50),
+  virgo: { place: virgoCluster, distance: 15, elevation: 0, yaw: 0, pitch: 0, fov: 50 },
   'milky-way': { place: milkyWay, distance: 2.4, elevation: 43, yaw: 0, pitch: 0, fov: 50 },
   'milky-way-side': { place: milkyWay, distance: 2.4, elevation: 4, round: 40, yaw: 0, pitch: 0, fov: 50 },
   void: { place: boötesVoid, distance: 0.12, elevation: 0, yaw: 0, pitch: 0, fov: 50 },
@@ -73,9 +87,9 @@ const mix = (a: Vec3, s: number, b: Vec3, t: number): Vec3 => add(scale(a, s), s
 /** Directions to measure a place from: its pole, the way to walk out from it, and the way round. */
 function basis(place?: Place): [Vec3, Vec3, Vec3] {
   if (!place?.axis) return [[0, 1, 0], [0, 0, 1], [1, 0, 0]];
-  const pole = place.body ? ECLIPTIC_POLE : GALACTIC_POLE;
+  const pole = place.body ? ECLIPTIC_POLE : place.axis;
   const { frame } = place.position;
-  // Planets are measured from the side facing the Sun. Their frames sit in the Sun's.
+  // Planets are measured from the side facing the Sun. Their frames sit in the Sun's. Galaxies from their own axis.
   const out = place.body?.sun ? normalize(sub(scale(pole, dot(frame.origin, pole)), frame.origin)) : normalize(cross(pole, [1, 0, 0]));
   return [pole, out, cross(pole, out)];
 }
@@ -85,7 +99,7 @@ export function viewFromShot(shot: Shot): View {
   const e = radians(shot.elevation), y = radians(shot.yaw), p = radians(shot.pitch), r = radians(shot.round ?? 0);
   const [pole, out, side] = basis(shot.place);
   const around = shot.round ? mix(out, Math.cos(r), side, Math.sin(r)) : out;
-  const position = mix(pole, Math.sin(e) * shot.distance, around, Math.cos(e) * shot.distance);
+  const position = shot.toward ? scale(shot.toward, shot.distance) : mix(pole, Math.sin(e) * shot.distance, around, Math.cos(e) * shot.distance);
   let inward = mix(pole, -Math.sin(e), around, -Math.cos(e));
   let right0 = shot.round ? mix(side, Math.cos(r), out, -Math.sin(r)) : side;
   if (shot.look) {

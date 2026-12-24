@@ -6,7 +6,7 @@ import { listed, plain, searchAll, type Searchable } from './search';
 import { distanceText, nameInside, originMark } from './words';
 
 const VOID_NOTE = 'One unbroken flight, about 90 seconds from Earth';
-const NOTHING = 'Nothing found by that name. Search the places in this list, or a real star by name, HD or HIP number.';
+const NOTHING = 'Nothing found by that name. Search the places in this list, or a real star or galaxy by name or catalogue number.';
 
 function make(tag: string, className: string, text = ''): HTMLElement {
   const element = document.createElement(tag);

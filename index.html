@@ -56,7 +56,7 @@
       #destinations.open ~ #find { visibility: hidden; }
 
       /* In a narrow window the label moves above the help. */
-      @media (max-width: 1200px) { #label { bottom: 120px; } }
+      @media (max-width: 1200px) { #label { bottom: 136px; } }
       @media (prefers-reduced-motion: reduce) { #help, #label, #destinations, #destinations.open, #find { transition: none; } }
     </style>
   </head>
@@ -67,7 +67,7 @@
     <div id="label"></div>
     <nav id="destinations" aria-label="Destinations"></nav>
     <button id="find" type="button" hidden>Destinations <kbd>M</kbd></button>
-    <p id="help"><b>M</b> find a destination, <b>Shift+Enter</b> jumps there &nbsp;·&nbsp; <b>F</b> fly to what you look at, or stop (<b>Esc</b> also stops)<br>Drag to look, even on the way &nbsp;·&nbsp; W A S D to fly or take over &nbsp;·&nbsp; Space / C up and down &nbsp;·&nbsp; Q / E roll &nbsp;·&nbsp; Shift faster<br><b>G</b> quality: <span id="quality">automatic</span> &nbsp;·&nbsp; <b>P</b> performance &nbsp;·&nbsp; <b>H</b> this help<br><small>Places in the list are real, unless marked imagined. The stars in between are real or imagined, and the galaxies imagined.<br>Star data: HYG by David Nash (astronexus), CC BY-SA 4.0.</small></p>
+    <p id="help"><b>M</b> find a destination, <b>Shift+Enter</b> jumps there &nbsp;·&nbsp; <b>F</b> fly to what you look at, or stop (<b>Esc</b> also stops)<br>Drag to look, even on the way &nbsp;·&nbsp; W A S D to fly or take over &nbsp;·&nbsp; Space / C up and down &nbsp;·&nbsp; Q / E roll &nbsp;·&nbsp; Shift faster<br><b>G</b> quality: <span id="quality">automatic</span> &nbsp;·&nbsp; <b>P</b> performance &nbsp;·&nbsp; <b>H</b> this help<br><small>Places in the list are real, unless marked imagined. The stars and galaxies in between are real or imagined.<br>Data: HYG by David Nash (astronexus) and OpenNGC by Mattia Verga, CC BY-SA 4.0.</small></p>
     <p id="notice" role="status" hidden>New stars and galaxies could not be made. Refreshing the page may help.</p>
     <div id="message">Preparing the voyage…</div>
     <script type="module" src="/src/main.ts"></script>

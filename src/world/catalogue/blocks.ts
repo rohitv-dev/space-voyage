@@ -5,7 +5,7 @@ import { CELL_STRIDE, eased, ObjectStream, speedGoal, STRIDE, type Found, type I
 /** Most objects in one block. */
 export const BLOCK = 256;
 /** A block is cut until it is this many reaches across at most, so that places in it stay exact in 32 bits. */
-const TIGHT = 16;
+export const TIGHT = 16;
 
 /** What blocks are made from: stars or galaxies. */
 export interface Objects {
@@ -44,7 +44,7 @@ function select(order: Uint32Array, at: Float32Array, axis: number, from: number
 }
 
 /** Sorts the objects by level of brightness, then halves the space of each level until every block is small. */
-function cut({ count, at, brightness }: Objects, reaches: readonly number[]) {
+function cut({ count, at, brightness }: Objects, reaches: readonly number[], tight: number) {
   const levels = new Uint8Array(count), starts = new Array<number>(reaches.length + 1).fill(0);
   for (let i = 0; i < count; i++) {
     let level = 0;
@@ -65,7 +65,7 @@ function cut({ count, at, brightness }: Objects, reaches: readonly number[]) {
       if (v > high[k]) high[k] = v;
     }
     const sides = high.map((v, k) => v - low[k]), extent = Math.max(...sides), n = to - from;
-    if (n <= BLOCK && extent <= TIGHT * reaches[level]) { blocks.push({ from, to, level }); return; }
+    if (n <= BLOCK && extent <= tight * reaches[level]) { blocks.push({ from, to, level }); return; }
     // Halves, the first one filled up, so that few blocks have room to spare.
     const middle = from + (n > BLOCK ? Math.ceil(n / (2 * BLOCK)) * BLOCK : n >> 1);
     select(order, at, sides.indexOf(extent), from, to, middle);
@@ -89,9 +89,9 @@ export class CatalogueBlocks extends ObjectStream {
   /** Whether any block shows. */
   showing = false;
 
-  /** reaches: how far each level is seen, each twice the one before. */
-  constructor(private readonly objects: Objects, private readonly reaches: readonly number[]) {
-    const { order, blocks } = cut(objects, reaches);
+  /** reaches: how far each level is seen, each twice the one before. tight: see TIGHT. */
+  constructor(private readonly objects: Objects, private readonly reaches: readonly number[], tight = TIGHT) {
+    const { order, blocks } = cut(objects, reaches, tight);
     super(blocks.length, BLOCK);
     this.sorted = order;
     this.blocks = blocks;

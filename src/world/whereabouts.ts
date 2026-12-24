@@ -58,11 +58,16 @@ const leastDistance = (distance: number) => distance * (1 - 1e-6);
 
 /** The galaxy nearest to the camera, real or drawn from the cells around it. */
 export function nearestGalaxy(space: Space, places: readonly Place[], at: Position): NearestGalaxy {
-  let metres = Infinity;
+  let metres = Infinity, imagined = false;
   for (const place of places) {
     if (place.galaxy && place.origin !== 'imagined') metres = Math.min(metres, length(displacement(place.position, at)));
   }
-  const found = space.galaxies.find(space.galaxiesAt, false, (_x, _y, _z, distance) => distance, leastDistance);
-  const drawn = found ? found.distance * MEGAPARSEC : Infinity;
-  return drawn < metres ? { metres: drawn, imagined: true } : { metres, imagined: false };
+  for (const galaxies of space.streamsOf('galaxy')) {
+    const found = galaxies.find(space.galaxiesAt, false, (_x, _y, _z, distance) => distance, leastDistance);
+    if (found && found.distance * MEGAPARSEC < metres) {
+      metres = found.distance * MEGAPARSEC;
+      imagined = found.id.from === 'cells';
+    }
+  }
+  return { metres, imagined };
 }

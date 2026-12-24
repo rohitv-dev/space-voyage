@@ -3,15 +3,17 @@ import {
   type Data3DTexture, type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
 import { Fn, globalId, If, sampler, screenCoordinate, select, texture, texture3D, textureLoad, textureStore, uniform, uvec2, vec2, vec4 } from 'three/tsl';
-import { cross, dot, type Vec3 } from '../../space/vec3';
+import { cross, dot, length, type Vec3 } from '../../space/vec3';
+import { clearOf, GALAXY_SKY } from '../../world/brightness';
 import { sidesOf, TO_CENTRE } from '../../world/directions';
 import { milkyWay } from '../../world/handcrafted';
 import { smooth } from '../../world/galaxyShape';
 import { UP, type Place } from '../../world/types';
 import { accumulateLayer } from '../blackhole/accumulate.wgsl';
+import { BLUE_SIZE, blueNoiseTexture } from '../blueNoise';
 import { cameraRay, Eye, screenOf, type Camera } from '../Camera';
 import type { Layer, Moment, Presence, RunPass, StandIn } from '../Layer';
-import { haltonOffset, rayJitter } from '../jitter';
+import { haltonOffset, tableJitter } from '../jitter';
 import { storageTexture } from '../textures';
 import { from } from '../view';
 import type { Disc } from '../bodies/visible';
@@ -67,13 +69,15 @@ export class GalaxyLayer implements Layer {
 
   constructor(private readonly renderer: WebGPURenderer, private readonly camera: Camera, clouds: Data3DTexture) {
     const [direct, motion] = this.small, noise = texture3D(clouds), { scale, size } = camera;
+    // Where each ray starts within its step. Blue noise, as the formula of rayJitter shows as slanted lines in this smooth glow.
+    const starts = blueNoiseTexture();
     this.traceNode = Fn(() => {
       const pixel = vec2(globalId.xy);
       const screen = pixel.add(0.5).add(this.offset).div(this.traced).toVar();
       const ray = (cameraRay({ screen, ...this.aim, scale }) as unknown as Node<'vec3'>).toVar();
       textureStore(direct, uvec2(globalId.xy), (traceGalaxy({
         noise, s: sampler(noise), eye: this.eye.now, ray, plan: this.plan, build: this.build, brightness: this.brightness,
-        jitter: rayJitter({ pixel, frame: this.frame }), maxSteps: this.steps, hidden: this.untraced,
+        jitter: tableJitter({ still: textureLoad(starts, uvec2(globalId.xy).mod(BLUE_SIZE)).x, frame: this.frame }), maxSteps: this.steps, hidden: this.untraced,
       }) as unknown as Node<'vec4'>).toVar());
       textureStore(motion, uvec2(globalId.xy), galaxyMotion({ eye: this.eye.now, ray, screen, oldEye: this.eye.before, ...this.oldAim, scale }));
     })().computeKernel([8, 8]);
@@ -161,7 +165,9 @@ export class GalaxyLayer implements Layer {
       if (cut) this.oldAim[key].value.copy(this.aim[key].value);
     }
     // Eyes adapt to the crowded middle. Without this, the core would fill the whole sky with light.
-    this.brightness.value = 0.36 * (0.07 + 0.93 * smooth(0.02, 0.42, 1 / size));
+    // And from inside the Milky Way, its own stars outshine every other galaxy, as in WebLayer.
+    const clear = best === milkyWay ? 1 : clearOf(GALAXY_SKY.shapes, length(from(milkyWay, pose.position)));
+    this.brightness.value = 0.36 * (0.07 + 0.93 * smooth(0.02, 0.42, 1 / size)) * clear;
     const g = best.galaxy;
     this.plan.value.set(g.arms, 1 / Math.tan(g.pitch), g.turn, g.seed);
     this.build.value.set(g.disc, g.thickness, g.bulge, g.bar);
