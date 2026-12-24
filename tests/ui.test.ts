@@ -50,6 +50,10 @@ describe('the list of destinations', () => {
     expect(groups.flatMap((group) => group.places)).toHaveLength(all.length);
   });
 
+  it('puts a star of another galaxy far away', () => {
+    expect(groupPlaces([{ ...star, position: quasarPlaces[0].position }]).map((group) => group.title)).toEqual(['Far away']);
+  });
+
   it('leaves out empty groups', () => expect(groupPlaces([boötesVoid]).map((group) => group.title)).toEqual(['Far away']));
 
   it('measures to the surface of solid things only', () => {

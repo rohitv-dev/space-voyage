@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check:shaders": "node tools/shader-check.mjs",
-    "check": "npm test && npm run build",
+    "check": "npm test && npm run check:shaders && npm run build",
     "check:gpu": "node tools/table-check.mjs && node tools/play-check.mjs && node tools/slow-check.mjs && node tools/flicker-check.mjs && node tools/journey.mjs"
   },
   "dependencies": {

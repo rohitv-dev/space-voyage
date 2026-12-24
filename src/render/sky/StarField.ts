@@ -137,13 +137,6 @@ export class StarField {
     this.source.needsUpdate = true;
   }
 
-  /** Leaves no stars in the picture, for a hole that has none around it. */
-  clear(): void {
-    this.renderer.setRenderTarget(this.target);
-    this.renderer.clear();
-    this.renderer.setRenderTarget(null);
-  }
-
   place(): void { this.renderer.compute([this.lensNode, this.clearNode, this.placeNode]); }
 
   draw(): void {

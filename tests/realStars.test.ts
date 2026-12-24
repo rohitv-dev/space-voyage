@@ -308,6 +308,23 @@ describe('the shots of the sky', () => {
   });
 });
 
+describe('looking at a star', () => {
+  it('picks the Sun from Sirius, and Alkaid from Earth in front of the void', async () => {
+    const voyage = await begin();
+    const lookAlong = (way: Vec3) => {
+      voyage.flight = { ...voyage.flight, forward: normalize(way) };
+      return voyage.lookedAt()?.name;
+    };
+    expect(lookAlong(fromSun(rowOf('Alkaid')))).toBe('Alkaid');
+    voyage.jumpTo(real.byName('Sirius')!);
+    await voyage.settle();
+    // A degree off the Sun, where its planets are all as near the middle.
+    const way = normalize(displacement(voyage.flight.position, sun.position));
+    const aside = scale(normalize(cross(way, [0, 1, 0])), 0.017);
+    expect(lookAlong([way[0] + aside[0], way[1] + aside[1], way[2] + aside[2]])).toBe(sun.name);
+  });
+});
+
 describe('a spot beside a real star', () => {
   it('saves and restores', async () => {
     const voyage = await begin();

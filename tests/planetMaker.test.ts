@@ -123,6 +123,21 @@ describe('moving planets', () => {
     expect(voyage.near).toBe(goal);
   }, 20000);
 
+  it('are left without rushing at the camera', async () => {
+    const voyage = await begin();
+    const left = named('TRAPPIST-1 b'), goal = named('TRAPPIST-1 e');
+    voyage.jumpTo(left);
+    voyage.flyTo(goal);
+    let nearest = Infinity;
+    for (let i = 0; i < 90 * 60 && voyage.trip; i++) {
+      voyage.step(still, step);
+      nearest = Math.min(nearest, length(out(left, voyage)) / left.radius);
+    }
+    expect(nearest).toBeGreaterThan(3.4);
+    expect(voyage.trip).toBeUndefined();
+    expect(length(out(goal, voyage)) / goal.radius).toBeCloseTo(goal.arrival.distance, 0);
+  }, 20000);
+
   it('come back with a saved spot beside an imagined one', async () => {
     const voyage = await begin();
     voyage.jumpTo(trappist1.star);

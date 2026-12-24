@@ -158,14 +158,15 @@ export class Space {
   }
 
   /**
-   * The nearest home for its size among those in reach. The present one holds until another is clearly nearer, so that
-   * two cannot take turns, and stays while none is in reach.
+   * One that holds the camera, or else the nearest home for its size among those in reach. The present one holds until
+   * another is clearly nearer, so that two cannot take turns, and stays while none is in reach.
    */
   private choose(at: Position): Home {
     let present: Home | undefined, best: Home | undefined, own = Infinity, least = Infinity;
     for (let i = 0; i < this.fixed.length + this.visited.length; i++) {
       const home = i < this.fixed.length ? this.fixed[i] : this.visited[i - this.fixed.length];
       if (!home.inReach(at)) continue;
+      if (home.holds?.(at, home.key === this.home.key)) return home;
       const nearness = home.nearness(at);
       if (home.key === this.home.key) { present = home; own = nearness; } else if (nearness < least) { best = home; least = nearness; }
     }

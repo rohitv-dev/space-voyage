@@ -5,7 +5,7 @@ import { angleBetween, SETTLED, swingView } from '../src/flight/flyTo';
 import { turnView, type Axes } from '../src/flight/flight';
 import { Voyage } from '../src/game/Voyage';
 import { displacement } from '../src/space/frames';
-import { MEGAPARSEC } from '../src/space/units';
+import { AU, MEGAPARSEC } from '../src/space/units';
 import { dot, length, normalize } from '../src/space/vec3';
 import { fillCells } from '../src/world/cells';
 import { cook } from '../src/world/cells.worker';
@@ -59,6 +59,25 @@ describe('a voyage', () => {
       expect(frame.children.length).toBe(known);
     }, 20000);
   }
+
+  it('picks an imagined star looked at straight on, and not one of its planets beside it', async () => {
+    const voyage = await begin(shots['milky-way-inside'], shots['milky-way-inside'].place);
+    // Look around until an imagined star with planets is in the middle of the view.
+    const found = () => (voyage.visited as readonly { place: Place; planets?: readonly Place[] }[]).find((visit) => visit.planets?.length);
+    for (let i = 0; i < 2000 && !found(); i++) {
+      voyage.step({ ...still, turn: [0.05, 0.03, 0] }, step);
+      voyage.lookedAt();
+    }
+    const star = found()!.place, planets = found()!.planets!;
+    // From 20 astronomical units the star is a small dot, and its planets are within a few degrees of it.
+    voyage.standBeside(star, () => viewFromShot({ ...shots.earth, place: star, distance: (20 * AU) / star.radius, elevation: 0, yaw: 0, pitch: 0 }));
+    await voyage.settle();
+    expect(voyage.lookedAt()).toBe(star);
+
+    const way = displacement(voyage.flight.position, planets[0].position);
+    voyage.flight = { ...voyage.flight, forward: normalize(way) };
+    expect(voyage.lookedAt()).toBe(planets[0]);
+  });
 
   it('speeds up in the open between galaxies, without jerks', async () => {
     const voyage = await begin({ ...shots['milky-way'], distance: 300, yaw: 170 }, milkyWay);

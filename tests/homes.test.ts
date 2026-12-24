@@ -12,7 +12,8 @@ import { readGalaxies } from '../src/world/catalogue/read';
 import { CellStream, fillCells, sameObject, STRIDE, type Cell, type MakeCells } from '../src/world/cells';
 import { cook } from '../src/world/cells.worker';
 import { earth, milkyWay, milkyWayAxes, sunPosition, universe } from '../src/world/handcrafted';
-import { axesOf, homeOf, type Home } from '../src/world/home';
+import { axesOf, fixedHomes, homeOf, type Home } from '../src/world/home';
+import { leftGalaxy, rbh1, runawayTrail, TRAIL_LENGTH, trailLine, trailShape } from '../src/world/runaway';
 import { Space, starRecipe } from '../src/world/space';
 import { cachedCells } from './cachedCells';
 
@@ -184,6 +185,31 @@ describe('choosing the home', () => {
     go(35000);
     for (let i = 0; i < 6; i++) go(i % 2 ? 19000 : 21000);
     expect(homes).toEqual([one.key, other.key]);
+  });
+
+  it('takes the stars of the galaxy the black hole left inside it, and the trail\'s outside', () => {
+    const space = new Space(() => () => new Promise(() => {}), undefined, fixedHomes);
+    const homeAt = (at: Position) => { space.update(at, -1); return space.home.place.name; };
+    const inGalaxy = (radii: number, way: Vec3) => move(leftGalaxy.position, scale(normalize(way), radii * leftGalaxy.radius));
+    /** years: along the trail from the hole. */
+    const onTrail = (years: number) => {
+      const [y, z] = trailLine(trailShape.table, years), off = [years - TRAIL_LENGTH / 2, y, z];
+      const to = (i: number) => trailShape.axes.reduce((sum, axis, k) => sum + axis[i] * off[k] * LIGHT_YEAR, 0);
+      return move(runawayTrail.position, [to(0), to(1), to(2)]);
+    };
+    const trail = () => {
+      for (const at of [rbh1.position, onTrail(1000), onTrail(100000), onTrail(TRAIL_LENGTH - 10000)]) {
+        expect(homeAt(at)).toBe(runawayTrail.name);
+      }
+    };
+    trail();
+    const ways: Vec3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, -1], [...trailShape.axes[0]]];
+    for (const radii of [0, 0.5, 0.95]) for (const way of ways) expect(homeAt(inGalaxy(radii, way))).toBe(leftGalaxy.name);
+    // Just past its edge it holds on, so that the two cannot take turns, and then gives way.
+    expect(homeAt(inGalaxy(1.1, [0, 1, 0]))).toBe(leftGalaxy.name);
+    expect(homeAt(inGalaxy(1.5, [0, 1, 0]))).toBe(runawayTrail.name);
+    expect(homeAt(inGalaxy(1.1, [0, 1, 0]))).toBe(runawayTrail.name);
+    trail();
   });
 
   it('asks for no stars of a galaxy passed at speed', () => {

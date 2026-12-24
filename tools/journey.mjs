@@ -186,6 +186,22 @@ const flights = {
     await round;
     await page.waitForTimeout(1000);
   } },
+  /** From Earth to TRAPPIST-1, and on to the fourth of its planets. */
+  trappist: { query: '', most: 80, fly: async (page) => {
+    for (const goal of ['TRAPPIST-1', 'TRAPPIST-1 e']) {
+      await page.evaluate((to) => window.voyage.flyTo(to), goal);
+      await landed(page, 60);
+      await page.waitForTimeout(1000);
+    }
+  } },
+  /** From Earth to Daphnis, and slowly by hand along its gap. */
+  daphnis: { query: '', most: 80, fly: async (page) => {
+    await page.evaluate(() => window.voyage.flyTo('Daphnis'));
+    await landed(page, 60);
+    await page.waitForTimeout(1000);
+    await press(page, ['KeyD'], 4);
+    await press(page, ['KeyA'], 6);
+  } },
   /** From Earth to real stars and galaxies, by themselves. */
   ...Object.fromEntries([['sirius', 'Sirius'], ['betelgeuse', 'Betelgeuse'], ['andromeda', 'Andromeda Galaxy'], ['whirlpool', 'Whirlpool Galaxy'], ['quasar', '3C 273']]
     .map(([name, goal]) => [name, { query: '', fly: async (page) => {
@@ -211,7 +227,7 @@ await withGame(async (open) => {
       return result;
     };
     const [timed] = await run(time);
-    const [log, pictures] = await run(watch, name === 'void' ? 4000 : name === 'andromeda-stars' ? 2000 : name === 'runaway' ? 1800 : 1000);
+    const [log, pictures] = await run(watch, name === 'void' ? 4000 : name === 'andromeda-stars' ? 2000 : name === 'runaway' || name === 'daphnis' ? 1800 : name === 'trappist' ? 2500 : 1000);
 
     let pops = 0;
     for (let i = 4; i < log.length - 3; i++) {

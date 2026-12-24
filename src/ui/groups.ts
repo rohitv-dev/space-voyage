@@ -6,8 +6,9 @@ import { isPlace, type Destination } from '../world/types';
 
 export interface Group<T> { readonly title: string; readonly places: readonly T[] }
 
-/** Metres: beyond this, nothing is in our galaxy. */
-const FAR = 1e6 * LIGHT_YEAR;
+/** Metres: beyond this, nothing is in our galaxy. The Magellanic Clouds are further. */
+const FAR = 1.2e5 * LIGHT_YEAR;
+const far = (place: Destination) => length(displacement(sun.position, place.position)) > FAR;
 /** And within this, part of our own system. */
 const HOME = 0.1 * LIGHT_YEAR;
 const TITLES = ['Near Earth and the Sun', 'In our galaxy', 'Far away'] as const;
@@ -16,11 +17,13 @@ function titleOf(place: Destination): (typeof TITLES)[number] {
   if (place.galaxy || place.empty || place.catalogue?.kind === 'galaxy') return 'Far away';
   if (isPlace(place) && (place.trail || place.blackHole)) {
     // Every black hole but the galaxy's own.
-    return length(displacement(sun.position, place.position)) > FAR ? 'Far away' : 'In our galaxy';
+    return far(place) ? 'Far away' : 'In our galaxy';
   }
   // The Sun, and what it lights.
   const lit = (place.body?.sun || ('moonlet' in place && place.moonlet)) && length(displacement(sun.position, place.position)) < HOME;
-  return place === sun || lit ? 'Near Earth and the Sun' : 'In our galaxy';
+  if (place === sun || lit) return 'Near Earth and the Sun';
+  // Stars and planets of other galaxies too.
+  return far(place) ? 'Far away' : 'In our galaxy';
 }
 
 /** Sorts places into the groups of the list, nearest group first. Empty groups are left out. */

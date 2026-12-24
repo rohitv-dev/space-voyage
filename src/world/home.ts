@@ -9,6 +9,7 @@ import type { GalaxyShape } from './galaxyShape';
 import { crowdNearSun, milkyWay, milkyWayAxes, sunPosition, surveys } from './handcrafted';
 import { quasarGalaxy } from './quasar';
 import { mixSeed } from './random';
+import { leftGalaxy, runawayHome } from './runaway';
 import { STAR_SIZES, type GalaxyAxes } from './starCells';
 import { gapsFor } from './surveys';
 import { UP, type Place } from './types';
@@ -28,6 +29,8 @@ export interface Home {
   nearness(at: Position): number;
   /** Whether any of its stars could be seen from there. */
   inReach(at: Position): boolean;
+  /** Whether its stars come before any other's from there, however near those are. held: they are the ones shown. */
+  holds?(at: Position, held: boolean): boolean;
 }
 
 /** Metres past its edge from which stars can still be seen: the brightest, in the largest cells. */
@@ -69,3 +72,15 @@ export function homeOf(place: Galaxy, id: Identity): Home {
 
 /** The stars of the galaxy around 3C 273, which is always there to choose. */
 export const quasarHome = homeOf(quasarGalaxy, { from: 'catalogue', key: '3c273' });
+
+/** Radii from its centre within which a galaxy that holds its stars keeps them, so that the two cannot take turns. */
+const KEEPS = 1.3;
+
+/** The stars of the galaxy the runaway black hole left. The trail runs into it, and is so large that it would win there. */
+export const leftHome: Home = {
+  ...homeOf(leftGalaxy, { from: 'catalogue', key: 'rbh1-galaxy' }),
+  holds: (at, held) => distance(leftGalaxy, at) < leftGalaxy.radius * (held ? KEEPS : 1),
+};
+
+/** Every home that is always there to choose. */
+export const fixedHomes: readonly Home[] = [milkyWayHome, runawayHome, quasarHome, leftHome];

@@ -15,6 +15,8 @@ const EASE = 1;
 const RADII = 60, SECONDS = 3;
 /** And the goal of a flight from this many sizes of its orbit, while its motion still looks small. */
 const ORBITS = 4;
+/** During a flight, the planet being left carries the camera until it is this many of its radii away. */
+const LEAVING = 30;
 /** The one carrying holds on until this much further. */
 const HOLD = 1.25;
 
@@ -31,6 +33,12 @@ export class Carry {
   }
 
   private choose(places: readonly Place[], at: Position, goal?: Place): Place | undefined {
+    const { held } = this;
+    if (goal && held && held !== goal) {
+      // Not where the goal is that near to it too, as its moons are: the camera could never leave for them.
+      const near = LEAVING * held.radius;
+      if (length(displacement(held.position, at)) < near && length(displacement(held.position, goal.position)) > near) return held;
+    }
     let best: Place | undefined, least = Infinity;
     for (const place of goal ? [goal] : places) {
       const { orbit, radius, position } = place;

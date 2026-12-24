@@ -60,7 +60,7 @@
 
 | Command | What it does |
 | --- | --- |
-| `npm run check` | Types, tests and build |
+| `npm run check` | Types, tests, shaders and build |
 | `npm run check:shaders` | Every shader through a second compiler, without a browser or a graphics card. Takes seconds |
 | `npm run check:gpu` | Table accuracy, controls, quality scaling, flicker, and all the flights of `journey.mjs`. Takes about 8 minutes |
 | `node tools/sweep.mjs` | Times the slowest views. Fails above 12 ms at 1080p |

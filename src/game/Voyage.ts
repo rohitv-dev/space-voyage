@@ -52,6 +52,11 @@ const HAND_OVER = 0.5;
 const PACE_STEEPEST = 12;
 /** Radians: a place from the sprites that looks smaller is picked by looking as the sprite it came from, not as a named place. */
 const SMALL = 0.01;
+/**
+ * In lookedAt, a star this near the middle, in radians, and this bright, as its distance in light-years squared over its
+ * luminosity (about magnitude 4.5), wins over a named place further off the middle, or over an empty region.
+ */
+const CENTRAL = 0.02, PLAIN = 0.13;
 /** A star is visited by itself within this share of how far it is seen, where its sprite is still exact to a small part of a pixel. */
 const STAR_NEAR = 0.02;
 /** And forgotten no nearer than this share, so that its sprite is exact again when it comes back. */
@@ -361,19 +366,27 @@ export class Voyage {
   lookedAt(): Place | undefined {
     const { position, forward } = this.flight;
     let best: Place | undefined, least = 0.12; // radians from the middle of the view
+    // The visited star nearest the middle of those too small to be picked here: it is picked further down.
+    let small: Place | undefined, off = least;
     // From inside a galaxy its stars stand in front of every other one, however large that one looks.
     const own = this.space.home.place;
     const inside = !!own.galaxy && length(displacement(position, own.position)) < own.radius;
     for (const place of this.places) {
       const way = displacement(position, place.position), distance = length(way);
-      if (distance < place.radius * Math.max(1, place.closest) || (place.orbit && distance > PLANET_SEEN)) continue;
-      // One visited from its sprite is picked as that sprite would be: a small one, or a galaxy seen from inside one.
-      if ((place.radius / distance < SMALL || (inside && place.galaxy)) && this.visits.some((visit) => visit.place === place)) continue;
+      // A planet or moon too far to be seen is not looked at.
+      const world = place.orbit || place.moonlet || (place.body && place.body.kind !== 'star');
+      if (distance < place.radius * Math.max(1, place.closest) || (world && distance > PLANET_SEEN)) continue;
       // Anything large counts from its edge.
       const angle = Math.max(0, Math.acos(Math.min(1, Math.max(-1, dot(way, forward) / distance))) - place.radius / distance);
+      // One visited from its sprite is picked as that sprite would be: a small one, or a galaxy seen from inside one.
+      if ((place.radius / distance < SMALL || (inside && place.galaxy)) && this.visits.some((visit) => visit.place === place)) {
+        if (!place.galaxy && angle < off) { off = angle; small = place; }
+        continue;
+      }
       if (angle < least) { least = angle; best = place; }
     }
-    if (best) return best;
+    // A planet does not win over its own star, where that is nearer the middle.
+    if (best && off < least && this.ofPlace(small)!.planets.includes(best)) return small;
     // Bright and central wins.
     const score = (x: number, y: number, z: number, distance: number, data: Float32Array, start: number) => {
       const cosine = (x * forward[0] + y * forward[1] + z * forward[2]) / distance;
@@ -385,7 +398,14 @@ export class Voyage {
     const bestOf = (kind: 'star' | 'galaxy') => this.space.streamsOf(kind)
       .map(({ stream, at }) => (stream === this.space.stars && !host ? undefined : stream.find(at, false, score)))
       .reduce((least, found) => (value(found) < value(least) ? found : least));
-    const galaxy = bestOf('galaxy'), star = bestOf('star');
+    const star = bestOf('star');
+    if (best) {
+      // What is looked at straight on wins: a plain star, over an empty region or a place further off the middle.
+      if (!star || star.distance ** 2 / star.values[3] > PLAIN) return best;
+      const angle = Math.acos(Math.min(1, dot(star.offset, forward) / star.distance));
+      return angle < CENTRAL && (best.empty || angle < least) ? this.visit(star, 'star', host) : best;
+    }
+    const galaxy = bestOf('galaxy');
     if (!galaxy && !star) return undefined;
     // Inside another galaxy its stars come before every galaxy, which is most often the very one the camera is in.
     const first = inside && own !== milkyWay && !!star;
@@ -396,7 +416,7 @@ export class Voyage {
   private hosting(): Host | undefined {
     const { home, starsInReach, fixed } = this.space;
     if (!starsInReach) return undefined;
-    const host = this.visits.find((one) => one.home?.key === home.key);
+    const host = this.visits.find((one) => one.kind === 'galaxy' && one.home?.key === home.key);
     if (host) return { home: host.home!, host };
     return fixed.includes(home) ? { home } : undefined;
   }

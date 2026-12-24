@@ -18,6 +18,8 @@ export interface Position {
 
 /** Leaving needs more distance than entering, so the camera cannot flicker between frames. */
 const EXIT_FACTOR = 1.25;
+/** How much nearer for its size a frame beside the present one must be to take over, for the same reason. */
+const CLEARLY = 1.3;
 
 export function createFrame(name: string, unit: number, radius: number, at?: Position): Frame {
   const frame: Frame = {
@@ -64,19 +66,40 @@ export function rebase(position: Position): Position {
   }
   for (;;) {
     const child = childAround(position);
-    if (!child) return position;
-    position = toChild(position, child);
+    if (child) { position = toChild(position, child); continue; }
+    // Frames side by side may overlap, as those of neighbouring galaxies do. Staying in the old one would leave
+    // positions near the other to be worked out through their parent, which is far less exact.
+    const { frame, offset } = position;
+    if (!frame.parent || frame.parent.children.length < 2) return position;
+    const outer = toParent(position);
+    const beside = childAround(outer, (length(offset) / (frame.radius * CLEARLY)) ** 2, frame);
+    if (!beside) return position;
+    position = toChild(outer, beside);
   }
 }
 
-/** Runs for every child in every frame drawn, so it makes no garbage. */
-function childAround({ frame, offset: [x, y, z] }: Position): Frame | undefined {
+/**
+ * The frame inside this one to use: of those that reach the position, the nearest to it for its size. One with a frame
+ * of its own reaching there comes first, or a star in a small galaxy inside a large one's reach would not be entered.
+ * A frame is taken only if it ranks under `under`: the square of its distance in reaches, less 1 if it comes first.
+ * Runs for every child in every frame drawn, so it makes no garbage.
+ */
+function childAround({ frame, offset: [x, y, z] }: Position, under = 1, not?: Frame): Frame | undefined {
+  let best: Frame | undefined;
   for (const child of frame.children) {
-    const reach = child.radius * (child.unit / frame.unit);
-    const dx = x - child.origin[0], dy = y - child.origin[1], dz = z - child.origin[2];
-    if (dx * dx + dy * dy + dz * dz < reach * reach) return child;
+    if (child === not) continue;
+    const scaled = frame.unit / child.unit;
+    const cx = (x - child.origin[0]) * scaled, cy = (y - child.origin[1]) * scaled, cz = (z - child.origin[2]) * scaled;
+    let rank = (cx * cx + cy * cy + cz * cz) / (child.radius * child.radius);
+    if (!(rank < 1)) continue;
+    for (const inner of child.children) {
+      const reach = inner.radius * (inner.unit / child.unit);
+      const dx = cx - inner.origin[0], dy = cy - inner.origin[1], dz = cz - inner.origin[2];
+      if (dx * dx + dy * dy + dz * dz < reach * reach) { rank -= 1; break; }
+    }
+    if (rank < under) { best = child; under = rank; }
   }
-  return undefined;
+  return best;
 }
 
 /** Forgets a frame made while travelling. Nothing may be inside it any more. */

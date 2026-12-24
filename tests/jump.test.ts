@@ -249,6 +249,26 @@ describe('the saved spot', () => {
     expect(length(displacement(voyage.flight.position, next.flight.position))).toBeLessThan(0.001 * AU);
   });
 
+  it('comes back beside the second of two imagined stars', async () => {
+    const voyage = await begin();
+    voyage.jumpTo(sun);
+    voyage.flight = { ...voyage.flight, position: move(sun.position, [30 * LIGHT_YEAR, 0, 0]) };
+    await voyage.settle();
+    const lookAt = (nth: number) => {
+      // The nearest, then the nearest beyond it.
+      const found = voyage.space.stars.find(voyage.space.starsAt, true, (_x, _y, _z, distance) => (distance > nth ? distance : Infinity))!;
+      voyage.flight = { ...voyage.flight, forward: normalize(found.offset) };
+      return { star: voyage.lookedAt()!, distance: found.distance };
+    };
+    const first = lookAt(0), second = lookAt(first.distance * 1.001);
+    expect(second.star).not.toBe(first.star);
+    voyage.jumpTo(second.star);
+    await voyage.settle();
+    const next = await back(voyage);
+    expect(next.near.name).toBe(second.star.name);
+    expect(length(displacement(voyage.flight.position, next.flight.position))).toBeLessThan(0.001 * AU);
+  });
+
   it('comes back in the void and far out', async () => {
     const voyage = await begin();
     voyage.jumpTo(boötesVoid);
