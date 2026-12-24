@@ -51,11 +51,12 @@ export class VolumeChoice {
     places: readonly Place[], visited: readonly Visited[], pose: Pose, view: readonly [number, number], pixelAngle: number, seconds: number,
   ): Chosen | undefined {
     const look = (galaxy: Galaxy) => {
-      const eye = from(galaxy, pose.position), size = 1 / length(eye), imagined = galaxy.origin === 'imagined';
+      const eye = from(galaxy, pose.position), size = 1 / length(eye);
       const seen = inView(scale(eye, -size), size, pose, view);
       const visit = visited.find((one) => one.place === galaxy);
-      const [least, full] = imagined ? VOLUME_FROM : POINT_FROM;
-      const share = imagined ? visit?.share ?? 0 : 1;
+      // One visited from its sprite takes over from that.
+      const [least, full] = visit ? VOLUME_FROM : POINT_FROM;
+      const share = visit?.share ?? 1;
       return { galaxy, size, seen, visit, presence: smooth(least, full, size / pixelAngle) * share };
     };
     let best: ReturnType<typeof look> | undefined;

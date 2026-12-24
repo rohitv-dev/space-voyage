@@ -23,6 +23,7 @@ import { length } from './space/vec3';
 import { earth, moon, sagittariusA } from './world/handcrafted';
 import { nearestGalaxy, whereabouts, type NearestGalaxy } from './world/whereabouts';
 import type { Place } from './world/types';
+import { loadCatalogue } from './world/catalogue/load';
 import { loadStars } from './world/loadStars';
 import { Space } from './world/space';
 
@@ -46,21 +47,31 @@ async function start(): Promise<void> {
     // Nothing chosen from here may move the place that is saved for the refresh.
     element('#destinations').hidden = element('#find').hidden = true;
   });
-  const space = new Space(), voyage = new Voyage(space, options.opening, options.beside);
+  const failed = (error: unknown): never => {
+    console.error(error);
+    throw new PlayerError('The stars could not be made. Refresh to try again.');
+  };
+  const [catalogue, stars] = await Promise.all([loadCatalogue(), loadStars(options.stars, 11).catch(failed)]);
+  const space = new Space(undefined, { stars: catalogue.stars }), voyage = new Voyage(space, options.opening, options.beside);
+  /** A catalogue star by its name, or a listed place. */
+  const destination = (name: string) => voyage.places.find((place) => place.name === name) ?? space.realStars!.byName(name);
+  let { opening, beside } = options;
+  if (options.star) {
+    const entry = space.realStars!.byName(options.star.name);
+    if (!entry) throw new Error(`Unknown star "${options.star.name}"`);
+    beside = voyage.standBeside(entry, options.star.view);
+    opening = options.star.view(beside);
+  }
   // An address with options of the game's, as every tool has, neither comes back to where the player was nor saves it.
   const store = asksForAnything(location.search) ? undefined : spotStore(() => sessionStorage);
   const saved = store?.load(), restored = !!saved && voyage.restore(saved);
   if (saved && !restored) store!.forget();
-  const [stars] = await Promise.all([loadStars(options.stars, 11), restored ? voyage.settle() : space.settle(voyage.flight.position)])
-    .catch((error: unknown) => {
-      console.error(error);
-      throw new PlayerError('The stars could not be made. Refresh to try again.');
-    });
+  await (restored ? voyage.settle() : space.settle(voyage.flight.position)).catch(failed);
   const scene = new Scene(renderer, space, stars);
   scene.hole.pass.truth = options.truth;
   const overlay = new Overlay(renderer, element('#overlay'), gpuName);
   const label = new Label(element('#label'));
-  const destinations = new Destinations(element('#destinations'), (place) => voyage.flyTo(place), (place) => void jump.to(place));
+  const destinations = new Destinations(element('#destinations'), (place) => voyage.flyTo(place), (place) => void jump.to(place), space.realStars);
   element('#find').addEventListener('click', () => { if (!jump.busy) destinations.open(voyage.places, voyage.flight.position); });
 
   const render = (moment: Moment) => scene.render(moment,
@@ -164,12 +175,12 @@ async function start(): Promise<void> {
 
   // A scripted run plays a known camera move, then stops. A truth run averages many frames of its last moment.
   let played = 0, finished = false, filling = false;
-  const { frames, truth, move, opening, time = 0 } = options;
+  const { frames, truth, move, time = 0 } = options;
   const script = () => {
     if (filling) return;
     const at = (truth ? frames - 1 : played) / 60;
     if (played++ >= (truth ? 96 : frames)) { finished = true; return; }
-    voyage.flight = startFlight(move(opening, at), options.beside);
+    voyage.flight = startFlight(move(opening, at), beside);
     space.update(voyage.flight.position, 1 / 60);
     // Wait for new cells, so that the pictures always repeat.
     filling = true;
@@ -189,7 +200,8 @@ async function start(): Promise<void> {
     finished: () => finished,
     quality: () => ({ choice: quality.choice, best: quality.best, level: quality.level, speed: quality.speed, width: renderer.domElement.width, height: renderer.domElement.height }),
     flyingThere: () => !!voyage.trip,
-    flyTo: (name: string) => voyage.flyTo(voyage.places.find((place) => place.name === name)!),
+    flyTo: (name: string) => voyage.flyTo(destination(name)!),
+    jumpTo: (name: string) => jump.to(destination(name)!),
     place: () => ({ near: voyage.near.name, named: name().name, frame: voyage.flight.position.frame.name, fromEarth: length(displacement(earth.position, voyage.flight.position)) }),
     distance: () => voyage.distance(sagittariusA),
     exposure: () => scene.finish.reading(),

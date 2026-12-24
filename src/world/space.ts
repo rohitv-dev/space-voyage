@@ -1,18 +1,24 @@
 import { displacement, type Position } from '../space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { length, sub, type Vec3 } from '../space/vec3';
+import { STARS_KNOWN } from './brightness';
+import { RealStars } from './catalogue/stars';
+import type { StarCatalogue } from './catalogue/read';
 import { CellStream, type Cell, type MakeCells } from './cells';
 import { cook, type Recipe } from './cells.worker';
-import { crowdNearSun, milkyWay, milkyWayAxes, surveys, universe } from './handcrafted';
+import { crowdNearSun, milkyWay, milkyWayAxes, sunPosition, surveys, universe } from './handcrafted';
 import { gapsFor } from './surveys';
 import { askable, type Thread } from './worker';
 
 /** Change this, and every imagined thing changes. */
 export const WORLD_SEED = 20261223;
+/** Goes up when the rules for imagined stars or galaxies change, which changes them as a new seed would. */
+export const RULES = 2;
 
 const centre = milkyWay.position;
 export const starRecipe: Recipe = {
-  kind: 'stars', settings: [WORLD_SEED, milkyWay.galaxy, milkyWayAxes, crowdNearSun, gapsFor(surveys, 'stars', centre)],
+  kind: 'stars',
+  settings: [WORLD_SEED, milkyWay.galaxy, milkyWayAxes, crowdNearSun, gapsFor(surveys, 'stars', centre), sunPosition.offset, STARS_KNOWN],
 };
 export const galaxyRecipe: Recipe = { kind: 'galaxies', settings: [WORLD_SEED, gapsFor(surveys, 'galaxies', { frame: universe, offset: [0, 0, 0] })] };
 
@@ -24,10 +30,11 @@ export function cellWorker(recipe: Recipe, spawn = cellsThread): MakeCells {
   return (cells: readonly Cell[]) => worker.ask({ cells });
 }
 
-/** The imagined stars and galaxies around the camera, wherever it goes. */
+/** The stars and galaxies around the camera, wherever it goes: imagined ones, and real ones if their catalogue is given. */
 export class Space {
   readonly stars: CellStream;
   readonly galaxies: CellStream;
+  readonly realStars?: RealStars;
   /** The camera, in light-years from the galaxy's centre and in megaparsecs. */
   starsAt: Vec3 = [0, 0, 0];
   galaxiesAt: Vec3 = [0, 0, 0];
@@ -37,7 +44,8 @@ export class Space {
   /** Counts updates, as CellStream does. */
   private updates = 0;
 
-  constructor(make: (recipe: Recipe) => MakeCells = cellWorker) {
+  constructor(make: (recipe: Recipe) => MakeCells = cellWorker, catalogues?: { readonly stars?: StarCatalogue }) {
+    if (catalogues?.stars) this.realStars = new RealStars(catalogues.stars);
     const stars = cook(starRecipe), galaxies = cook(galaxyRecipe);
     this.stars = new CellStream(stars.sizes, stars.capacity, make(starRecipe));
     this.galaxies = new CellStream(galaxies.sizes, galaxies.capacity, make(galaxyRecipe));
@@ -54,6 +62,7 @@ export class Space {
     const pace = (moved: Vec3) => (seconds > 0 ? length(moved) / seconds : 0);
     this.stars.update(stars, pace(this.starsMoved), seconds);
     this.galaxies.update(galaxies, pace(this.galaxiesMoved), seconds);
+    this.realStars?.blocks.update(stars, pace(this.starsMoved), seconds);
   }
 
   async full(): Promise<void> { await Promise.all([this.stars.full(), this.galaxies.full()]); }

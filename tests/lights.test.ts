@@ -10,7 +10,7 @@ import { LIGHT_YEAR, MEGAPARSEC } from '../src/space/units';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../src/space/vec3';
 import { CELL_STRIDE, fillCells, PER_LEVEL, STRIDE, type Found } from '../src/world/cells';
 import { cook } from '../src/world/cells.worker';
-import { milkyWayFrame, sun, sunPosition, universe } from '../src/world/handcrafted';
+import { milkyWayFrame, sagittariusA, sun, sunPosition, universe } from '../src/world/handcrafted';
 import { starTint } from '../src/world/imagined';
 import { Space } from '../src/world/space';
 import type { Place } from '../src/world/types';
@@ -46,21 +46,23 @@ const turnTo = (voyage: Voyage, at: Position) => { voyage.flight = { ...voyage.f
 /** A star of the stream, and where it really is. */
 interface Target { readonly found: Found; readonly size: number; readonly at: Position }
 
-/** The stars of one level nearest to the Sun. */
-async function starsOf(space: Space, level: number, count: number): Promise<Target[]> {
-  await space.settle(sunPosition);
+/** Far enough from the Sun that bright imagined stars are about: near it, only the real ones are. */
+const AWAY: Position = { frame: milkyWayFrame, offset: scale(sunPosition.offset, 0.7) };
+
+/** The stars of one level nearest to there. */
+async function starsOf(space: Space, level: number, count: number, from = AWAY): Promise<Target[]> {
+  await space.settle(from);
   const stream = space.stars, perLevel = stream.capacity * STRIDE * PER_LEVEL, size = stream.sizes[level];
   const taken = new Set<number>(), found: Target[] = [];
   while (found.length < count) {
     const one = stream.find(space.starsAt, false, (_x, _y, _z, d, _data, start) => (Math.floor(start / perLevel) === level && !taken.has(start) && d > 3 ? d : Infinity))!;
-    const { cell: { x, y, z }, values } = one;
-    taken.add(stream.objectAt(one.cell, one.index) * STRIDE);
-    found.push({ found: one, size, at: { frame: milkyWayFrame, offset: [(x + values[0]) * size, (y + values[1]) * size, (z + values[2]) * size] } });
+    taken.add(stream.objectAt(one.id) * STRIDE);
+    found.push({ found: one, size, at: { frame: milkyWayFrame, offset: one.at } });
   }
   return found;
 }
 
-const nameOf = ({ cell, index }: Found) => `${cell.level}:${cell.x}:${cell.y}:${cell.z}:${index}`;
+const nameOf = ({ id }: Found) => (id.from === 'cells' ? `${id.level}:${id.x}:${id.y}:${id.z}:${id.index}` : `${id.key}`);
 /** The light of a point as both the sprite and the body should give it. d in light-years. */
 const glow = (luminosity: number, d: number, size: number) => {
   const t = Math.min(1, Math.max(0, (d / size - 1.5) / 0.5));
@@ -88,7 +90,7 @@ function lightsNear(voyage: Voyage, spot: Position): Light[] {
   // As CellSprites.hide.
   const hidden = new Map<number, number>();
   for (const { found, kind, share } of voyage.visited) {
-    const number = stream.objectAt(found.cell, found.index);
+    const number = stream.objectAt(found.id);
     if (kind === 'star' && number >= 0 && share > 0 && hidden.size < 4) hidden.set(number, share);
   }
 
@@ -302,7 +304,8 @@ describe('each imagined star is drawn once', () => {
   });
 
   it('joins the pace of free flight without a jolt', async () => {
-    const space = newSpace(), [target] = await starsOf(space, 6, 1);
+    // Near a named place, so that the open pace is not many thousand times what the star will leave.
+    const space = newSpace(), [target] = await starsOf(space, 6, 1, move(sagittariusA.position, scale(OUT, 300 * LIGHT_YEAR)));
     const voyage = await beside(space, target.at, 0.015 * target.size);
     const room = () => (voyage as unknown as { room: number }).room;
     const open = room(), d = away(voyage, target.at);
@@ -359,13 +362,13 @@ describe('each imagined star is drawn once', () => {
   });
 
   it('never hides the wrong star once a slot of the stream is filled anew', async () => {
-    const space = newSpace(), [target] = await starsOf(space, 0, 1), { cell, index } = target.found;
-    const number = space.stars.objectAt(cell, index);
+    const space = newSpace(), [target] = await starsOf(space, 0, 1), { id } = target.found;
+    const number = space.stars.objectAt(id);
     expect(number).toBeGreaterThanOrEqual(0);
     await space.settle(move(target.at, [40 * LIGHT_YEAR, 0, 0])); // the cell that takes its slot is five cells on
-    expect(space.stars.objectAt(cell, index)).toBe(-1);
+    expect(space.stars.objectAt(id)).toBe(-1);
     await space.settle(target.at);
-    expect(space.stars.objectAt(cell, index)).toBe(number);
+    expect(space.stars.objectAt(id)).toBe(number);
   });
 });
 
@@ -374,8 +377,7 @@ describe('imagined galaxies', () => {
     const space = newSpace(), start: Position = { frame: universe, offset: [30, 10, -20] };
     await space.settle(start);
     const one = space.galaxies.find(space.galaxiesAt, false, (_x, _y, _z, d, data, at) => (data[at + 4] < 0.01 ? Infinity : d))!;
-    const size = space.galaxies.sizes[one.cell.level], v = one.values;
-    const at: Position = { frame: universe, offset: [(one.cell.x + v[0]) * size, (one.cell.y + v[1]) * size, (one.cell.z + v[2]) * size] };
+    const v = one.values, at: Position = { frame: universe, offset: one.at };
     const voyage = await voyageAt(space, move(at, scale(OUT, 47 * v[4] * MEGAPARSEC)), at);
     await run(voyage, 60, still, () => undefined);
     const visit = voyage.visited.find((other) => nameOf(other.found) === nameOf(one))!;
@@ -398,7 +400,7 @@ describe('imagined galaxies', () => {
       arrival: { distance: 2.6, elevation: 0.6 }, galaxy: { seed: 1, arms: 2, pitch: 0.3, turn: 0, disc: 0.2, thickness: 0.01, bulge: 0.03, bar: 0 },
     });
     const places = [at(0, 'one'), at(0.3, 'two')], between: Position = { frame: universe, offset: [0.15, 0, 0] };
-    const visited = places.map((place, index): Visited => ({ place, kind: 'galaxy', share: 1, found: { index } as Found }));
+    const visited = places.map((place, index): Visited => ({ place, kind: 'galaxy', share: 1, found: { id: { from: 'catalogue', key: index } } as Found }));
     const choice = new VolumeChoice(), pose = (x: number) => aimed({ frame: universe, offset: [x, 0, 0.15] }, between);
     let last = choice.choose(places, visited, pose(0.1), view, pixelAngle, -1)!;
     let swaps = 0;
@@ -410,7 +412,7 @@ describe('imagined galaxies', () => {
         expect(last.presence).toBeLessThan(0.02);
         expect(now.presence).toBeLessThan(0.02);
       } else if (i) expect(Math.abs(now.presence - last.presence)).toBeLessThan(0.1);
-      expect(now.standIn[0].found.index).toBe(places.indexOf(now.galaxy));
+      expect(now.standIn[0].found.id).toEqual({ from: 'catalogue', key: places.indexOf(now.galaxy) });
       last = now;
     }
     expect(swaps).toBe(1);
@@ -424,7 +426,7 @@ describe('which galaxy gets the volume', () => {
     name, origin, position: { frame: universe, offset }, radius: radius * MEGAPARSEC, closest: 0,
     arrival: { distance: 2.6, elevation: 0.6 }, galaxy: { seed: 1, arms: 2, pitch: 0.3, turn: 0, disc: 0.2, thickness: 0.01, bulge: 0.03, bar: 0 },
   });
-  const visitsOf = (places: readonly Place[]) => places.map((place, index): Visited => ({ place, kind: 'galaxy', share: 1, found: { index } as Found }));
+  const visitsOf = (places: readonly Place[]) => places.map((place, index): Visited => ({ place, kind: 'galaxy', share: 1, found: { id: { from: 'catalogue', key: index } } as Found }));
   const eye: Position = { frame: universe, offset: [0, 0, 0] };
   /** A camera at the origin, turned by an angle from -z towards +x. */
   const turned = (angle: number) => aimed(eye, { frame: universe, offset: [Math.sin(angle), 0, -Math.cos(angle)] });

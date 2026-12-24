@@ -1,5 +1,6 @@
 import { dot, length, type Vec3 } from '../space/vec3';
-import { WORLD_SEED } from '../world/space';
+import { RULES, WORLD_SEED } from '../world/space';
+import type { CatalogueKey } from '../world/types';
 
 /** Where the player is, as it is saved: beside the nearest place, so that it stays exact deep inside a small frame. */
 export interface Spot {
@@ -18,14 +19,16 @@ export interface Spot {
     readonly index: number;
     readonly values: readonly number[];
   };
+  /** If that place is from a catalogue: its key there. */
+  readonly real?: CatalogueKey;
 }
 
 /** Goes up whenever the saved form changes, and then old ones are left alone. */
-const VERSION = 1;
+const VERSION = 2;
 /** Metres: nothing in the game is further from anything. */
 const FURTHEST = 1e27;
 
-export const writeSpot = (spot: Spot): string => JSON.stringify({ version: VERSION, seed: WORLD_SEED, ...spot });
+export const writeSpot = (spot: Spot): string => JSON.stringify({ version: VERSION, seed: WORLD_SEED, rules: RULES, ...spot });
 
 const numbers = (value: unknown, count: number): value is number[] =>
   Array.isArray(value) && value.length === count && value.every((n) => Number.isFinite(n));
@@ -46,17 +49,28 @@ function madeFrom(value: unknown): Spot['imagined'] | false {
   return { kind, cell: cell as [number, number, number, number], index: index as number, values };
 }
 
+function fromCatalogue(value: unknown): CatalogueKey | false {
+  if (typeof value !== 'object' || !value) return false;
+  const { kind, key } = value as Record<string, unknown>;
+  if (kind === 'star' ? !(Number.isInteger(key) && (key as number) >= 0) : !(kind === 'galaxy' && typeof key === 'string')) return false;
+  return { kind: kind as CatalogueKey['kind'], key: key as number | string };
+}
+
 /** Reads what writeSpot wrote. undefined if anything is wrong with it. */
 export function readSpot(text: string): Spot | undefined {
   let saved: Record<string, unknown>;
   try { saved = JSON.parse(text) as Record<string, unknown>; } catch { return undefined; }
   if (typeof saved !== 'object' || !saved) return undefined;
-  const { version, seed, near, offset, forward, up, fov, imagined } = saved;
-  if (version !== VERSION || seed !== WORLD_SEED || typeof near !== 'string') return undefined;
+  const { version, seed, rules, near, offset, forward, up, fov, imagined, real } = saved;
+  if (version !== VERSION || seed !== WORLD_SEED || rules !== RULES || typeof near !== 'string') return undefined;
   if (!numbers(offset, 3) || !(length(offset as unknown as Vec3) < FURTHEST)) return undefined;
   if (!unit(forward) || !unit(up) || Math.abs(dot(forward, up)) > 1e-6) return undefined;
   if (typeof fov !== 'number' || !(fov >= 1 && fov <= 170)) return undefined;
   const spot = { near, offset: offset as unknown as Vec3, forward, up, fov };
+  if (real !== undefined) {
+    const key = imagined === undefined && fromCatalogue(real);
+    return key ? { ...spot, real: key } : undefined;
+  }
   if (imagined === undefined) return spot;
   const made = madeFrom(imagined);
   return made ? { ...spot, imagined: made } : undefined;

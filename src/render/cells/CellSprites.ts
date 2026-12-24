@@ -6,7 +6,7 @@ import {
   Fn, If, abs, atomicAdd, atomicStore, cos, dot, float, instanceIndex, sin, storage, uint, uniform, varying, vec2, vec4, vertexIndex, wgslFn,
 } from 'three/tsl';
 import type { Vec3 } from '../../space/vec3';
-import { CELL_STRIDE, STRIDE, type CellStream } from '../../world/cells';
+import { CELL_STRIDE, STRIDE, type ObjectStream } from '../../world/cells';
 import type { Camera } from '../Camera';
 import type { StandIn } from '../Layer';
 import { sprite } from './streak.wgsl';
@@ -19,7 +19,7 @@ export interface SpriteLook {
   /**
    * WGSL with the parameters (way: vec3f, moved: vec3f, one: vec4f, two: vec4f, size: f32, shows: f32, density: f32,
    * right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, screen: vec2f). way leads from the camera to the object, one and
-   * two are its eight numbers, size is that of its cell and shows how strongly the cell shows. Returns the spot, and sets
+   * two are its eight numbers, size is how far it is seen (it fades out at 1.5 to 2 times that) and shows how strongly its cell shows. Returns the spot, and sets
    * spriteLight and spriteExtra. See streak.wgsl.ts.
    */
   readonly place: Shader;
@@ -33,7 +33,7 @@ const readLight = wgslFn('fn readSpriteLight() -> vec4f { return spriteLight; }'
 const readExtra = wgslFn('fn readSpriteExtra() -> vec4f { return spriteExtra; }', [sprite]);
 
 /**
- * Draws the objects of a stream of cells as soft lights. Compute places every object and keeps the visible ones; the
+ * Draws the objects of a stream as soft lights. Compute places every object and keeps the visible ones; the
  * card then draws exactly that many. New cells are sent over a few at a time.
  */
 export class CellSprites {
@@ -51,7 +51,7 @@ export class CellSprites {
   /** Three.js wants one, though the shader places everything itself. */
   private readonly unused = new OrthographicCamera();
 
-  constructor(private readonly renderer: WebGPURenderer, camera: Camera, private readonly stream: CellStream, look: SpriteLook) {
+  constructor(private readonly renderer: WebGPURenderer, camera: Camera, private readonly stream: ObjectStream, look: SpriteLook) {
     this.objects = new StorageBufferAttribute(stream.data, 4);
     this.cells = new StorageBufferAttribute(stream.cells, 4);
     const objects = storage(this.objects, 'vec4').toReadOnly(), cells = storage(this.cells, 'vec4').toReadOnly();
@@ -71,7 +71,7 @@ export class CellSprites {
         const corner = cells.element(cell).toVar();
         const spot = (look.place({
           way: corner.xyz.add(one.xyz.mul(corner.w)), moved: this.moved, one, two: objects.element(instanceIndex.mul(uint(STRIDE / 4)).add(uint(1))),
-          size: corner.w, shows, density: this.density, ...camera.now, scale: camera.scale, screen: camera.size, ...look.extras,
+          size: cells.element(cell.add(uint(1))).y, shows, density: this.density, ...camera.now, scale: camera.scale, screen: camera.size, ...look.extras,
         }) as unknown as Node<'vec4'>).toVar();
         If(spot.z.greaterThan(0), () => {
           const slot = atomicAdd(counter.element(uint(1)), uint(1)).toVar();
@@ -114,7 +114,7 @@ export class CellSprites {
     this.takenShare.value.set(0, 0, 0, 0);
     let used = 0;
     for (const { found, share } of standIns) {
-      const number = this.stream.objectAt(found.cell, found.index);
+      const number = this.stream.objectAt(found.id);
       if (number < 0 || share <= 0 || used === 4) continue;
       this.taken.value.setComponent(used, number);
       this.takenShare.value.setComponent(used++, share);

@@ -5,7 +5,7 @@ import { add, dot, length, normalize, scale, type Vec3 } from '../../space/vec3'
 import { UP, type Body, type Place } from '../../world/types';
 import { from, type Pose } from '../view';
 
-/** Most bodies drawn at once: the solar system, and the imagined stars being visited. */
+/** Most bodies drawn at once: the solar system, and the stars being visited. */
 export const MOST = 16;
 /** How far a star's glow and Earth's air reach, in radii. The shaders fade both to nothing there. */
 export const CORONA = 6, AIR = 1.03;
@@ -18,8 +18,6 @@ const DISC_FROM = 1, DISC_FULL = 2;
 const DIMMING = 0.8;
 /** Distances over which planets fade out, in light-years. */
 const PLANET_FADE = [0.02, 0.2] as const;
-/** The Sun as one of the stars of StarLayer: its brightness at one light-year, and where it fades out. */
-const SUN_AT_ONE = 200, STAR_FADE = [30, 60] as const, BRIGHTEST = 9;
 /** Fainter points cannot be seen. */
 const FAINTEST = 0.0015;
 /** Drawn pixels of room around everything, for soft edges. */
@@ -91,14 +89,10 @@ export function pointLight(body: Body, pixels: number, metres: number, lit: numb
   const disc = scale(whole, pixels * pixels);
   let light: Vec3;
   if (body.glow) {
-    // An imagined star: exactly its sprite's light at any distance, until the disc is brighter.
+    // A star: exactly its sprite's light at any distance, until the disc is brighter.
     const point = starGlow(body.colour, body.glow, metres);
-    return brightest(disc) > brightest(point) ? disc : point;
-  } else if (body.kind === 'star') {
-    // The same rule as in StarLayer.
-    const star = Math.min(0.055 * (SUN_AT_ONE / (years * years)) ** 0.62, BRIGHTEST);
-    const point = scale(body.colour, star * (1 - smoothstep(...STAR_FADE, years)));
-    light = brightest(disc) > brightest(point) ? disc : point;
+    // A disc too faint to see must not outlast the point.
+    return brightest(disc) > Math.max(brightest(point), FAINTEST) ? disc : point;
   } else {
     light = pixels > DISC_FROM ? disc : scale(whole, (pixels / DISC_FROM) ** DIMMING * DISC_FROM ** 2 * (1 - smoothstep(...PLANET_FADE, years)));
   }

@@ -11,7 +11,7 @@ import { dot, length, normalize, sub } from '../src/space/vec3';
 import { fillCells } from '../src/world/cells';
 import { cook } from '../src/world/cells.worker';
 import { boötesVoid, earth, handcrafted, sagittariusA, sun } from '../src/world/handcrafted';
-import { Space, WORLD_SEED } from '../src/world/space';
+import { RULES, Space, WORLD_SEED } from '../src/world/space';
 import { UP, type Place } from '../src/world/types';
 
 const step = 1 / 60;
@@ -262,7 +262,7 @@ describe('the saved spot', () => {
     const star = { kind: 'star', cell: [0, 1, 2, 3], index: 0, values: [0.5, 0.5, 0.5, 1, 0.5, 0.5, 0, 0] };
     expect(readSpot(JSON.stringify(good))).toBeDefined();
     const wrong: Record<string, unknown>[] = [
-      { version: 2 }, { seed: WORLD_SEED + 1 }, { near: 3 }, { offset: [1, 2] }, { offset: [1, 2, null] }, { offset: [1e40, 0, 0] },
+      { version: 1 }, { seed: WORLD_SEED + 1 }, { rules: RULES - 1 }, { real: { kind: 'star', key: 'x' } }, { real: 7 }, { near: 3 }, { offset: [1, 2] }, { offset: [1, 2, null] }, { offset: [1e40, 0, 0] },
       { forward: [2, 0, 0] }, { up: good.forward }, { fov: 0 }, { imagined: 'star' }, { imagined: { ...star, kind: 'moon' } },
       { imagined: { ...star, values: [1, 2, 3] } }, { imagined: { ...star, cell: [0, 1.5, 0, 0] } }, { imagined: { ...star, index: -1 } },
       { imagined: { ...star, kind: 'galaxy', values: [0.5, 0.5, 0.5, 1, -1, 0, 0, 0] } },

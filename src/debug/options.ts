@@ -10,6 +10,8 @@ export interface Options {
   readonly opening: View;
   /** What the opening is measured from. */
   readonly beside: Place;
+  /** A catalogue star to start beside instead, by name, and the view of it once it is a place. */
+  readonly star?: { readonly name: string; view(place: Place): View };
   readonly stars: number;
   /** Hides the text on screen. */
   readonly clean: boolean;
@@ -28,7 +30,7 @@ export interface Options {
 /** Every name that the game reads from the address. Nothing else can be asked for below. */
 const NAMES = [
   'shot', 'distance', 'elevation', 'round', 'yaw', 'pitch', 'fov', 'stars', 'clean', 'repeat', 'frames', 'move', 'truth', 'time',
-  'width', 'height', 'scale', 'steps', 'ground',
+  'width', 'height', 'scale', 'steps', 'ground', 'beside',
 ] as const;
 type Name = (typeof NAMES)[number];
 
@@ -53,8 +55,12 @@ export function readOptions(address: string): Options {
   };
   const adjusted = Object.fromEntries((['distance', 'elevation', 'round', 'yaw', 'pitch', 'fov'] as const).filter((k) => query.has(k)).map((k) => [k, number(k)]));
   const shot = pick<Record<ShotName, Shot>>(shots, 'shot', 'earth');
+  const beside = query.get('beside');
   return {
     opening: viewFromShot({ ...shot, ...adjusted }), beside: placeOf(shot),
+    // Nothing of the shot that looks elsewhere applies to it.
+    star: beside === null ? undefined
+      : { name: beside, view: (place) => viewFromShot({ ...shot, ...adjusted, place, look: undefined, toward: undefined }) },
     stars: number('stars') ?? 400000,
     clean: query.has('clean'),
     repeat: number('repeat') ?? 1,

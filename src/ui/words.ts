@@ -1,5 +1,5 @@
 import { KM, LIGHT_YEAR } from '../space/units';
-import type { Place } from '../world/types';
+import type { Destination, Place } from '../world/types';
 import type { NearestGalaxy } from '../world/whereabouts';
 
 const LIGHT_SPEED = 299792458; // metres per second
@@ -35,7 +35,7 @@ const ORIGINS = { catalogue: 'Real', handcrafted: 'Real place, drawn by us', ima
 export const originText = (place: Place): string => ORIGINS[place.origin];
 
 /** The same in one word, for the list. */
-export const originMark = (place: Place): string => (place.origin === 'imagined' ? 'Imagined' : 'Real');
+export const originMark = (place: Destination): string => (place.origin === 'imagined' ? 'Imagined' : 'Real');
 
 /** A name in the middle of a sentence. */
-export const nameInside = (place: Place): string => place.name.replace(/^The /, 'the ');
+export const nameInside = (place: Destination): string => place.name.replace(/^The /, 'the ');

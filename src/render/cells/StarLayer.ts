@@ -1,27 +1,32 @@
 import { wgslFn } from 'three/tsl';
 import type { RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { FADE_OUT, GLOW, TINT } from '../../world/brightness';
 import type { Space } from '../../world/space';
 import type { Camera } from '../Camera';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
 import { CellSprites } from './CellSprites';
 import { sprite } from './streak.wgsl';
 
-/** Places one imagined star. two: heat (0 orange .. 1 blue), then a number of its own. */
-const placeStar = wgslFn(/* wgsl */ `
+const float = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+const colour = (value: readonly number[]) => `vec3f(${value.map(float).join(', ')})`;
+const range = (value: readonly number[]) => value.map(float).join(', ');
+
+/** Places one star. two: heat (0 orange .. 1 blue), then a number of its own. */
+export const placeStar = wgslFn(/* wgsl */ `
 fn placeCellStar(
   way: vec3f, moved: vec3f, one: vec4f, two: vec4f, size: f32, shows: f32, density: f32,
   right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, screen: vec2f,
 ) -> vec4f {
   let nothing = vec4f(0.0);
   let d = length(way);
-  let edge = 1.0 - smoothstep(1.5, 2.0, d / size);
+  let edge = 1.0 - smoothstep(${range(FADE_OUT)}, d / size);
   if (edge <= 0.0) { return nothing; }
   let s = streakOf(way, moved, Lookout(right, up, forward, scale, screen), 0.35 * screen.y);
   if (!s.seen) { return nothing; }
 
   // Compressed, as eyes do: true brightness would leave a few blinding stars and nothing else.
   // A visited star's body keeps the same light and tint: starGlow and starTint in world/imagined.ts.
-  let light = min(0.13 * pow(one.w / (d * d), 0.75), 9.0) * edge * shows;
+  let light = min(${float(GLOW.scale)} * pow(one.w / (d * d), ${float(GLOW.power)}), ${float(GLOW.most)}) * edge * shows;
   let sharp = 0.62 + 0.5 * smoothstep(0.6, 6.0, light);
   let long = sqrt(sharp * sharp + s.long * s.long * 0.6);
   // Its light spreads along the streak, so speed never brightens the picture. Much is given back, though, or streaks would be too faint to see.
@@ -29,8 +34,8 @@ fn placeCellStar(
   if (spread < 0.0015) { return nothing; }
 
   let heat = two.x;
-  var tint = mix(vec3f(1.0, 0.50, 0.26), vec3f(1.0, 0.82, 0.64), smoothstep(0.0, 0.55, heat));
-  tint = mix(tint, vec3f(0.50, 0.70, 1.0), smoothstep(0.72, 0.95, heat));
+  var tint = mix(${colour(TINT.orange)}, ${colour(TINT.white)}, smoothstep(${range(TINT.toWhite)}, heat));
+  tint = mix(tint, ${colour(TINT.blue)}, smoothstep(${range(TINT.toBlue)}, heat));
   spriteLight = vec4f(tint * spread, s.angle);
   let reach = 3.0 * sharp;
   spriteExtra = vec4f(s.long / (s.long + reach), 0.0, 0.0, 0.0);
@@ -44,23 +49,42 @@ fn shadeCellStar(corner: vec2f, light: vec3f, extra: vec4f) -> vec3f {
   return light * exp(-4.5 * (past * past + corner.y * corner.y));
 }`);
 
-/** The imagined stars of the Milky Way, which streak past as the camera flies between them. */
+/** The stars of the Milky Way, imagined and real, which streak past as the camera flies between them. */
 export class StarLayer implements Layer {
   private readonly sprites: CellSprites;
 
+  private readonly real?: CellSprites;
+
   constructor(renderer: WebGPURenderer, camera: Camera, private readonly space: Space) {
-    this.sprites = new CellSprites(renderer, camera, space.stars, { most: 50000, place: placeStar, shade: shadeStar });
+    const look = { place: placeStar, shade: shadeStar };
+    this.sprites = new CellSprites(renderer, camera, space.stars, { ...look, most: 50000 });
+    if (space.realStars) this.real = new CellSprites(renderer, camera, space.realStars.blocks, { ...look, most: 40000 });
   }
 
-  resize(_most: number, density: number): void { this.sprites.resize(density); }
-  prepare(target: RenderTarget): Promise<void> { return this.sprites.prepare(target); }
+  resize(_most: number, density: number): void {
+    this.sprites.resize(density);
+    this.real?.resize(density);
+  }
+
+  async prepare(target: RenderTarget): Promise<void> {
+    await this.sprites.prepare(target);
+    await this.real?.prepare(target);
+  }
 
   update({ space, visited }: Moment): Presence {
-    this.sprites.update(space.starsMoved);
-    this.sprites.hide(visited.filter((one) => one.kind === 'star'));
+    const stars = visited.filter((one) => one.kind === 'star');
+    for (const sprites of [this.sprites, this.real]) {
+      sprites?.update(space.starsMoved);
+      sprites?.hide(stars); // each leaves out its own
+    }
     // Outside the galaxy there are none.
     return Math.hypot(...this.space.starsAt) < 250000 ? 'show' : 'rest';
   }
 
-  draw(target: RenderTarget, pass: RunPass): void { pass('stars', () => this.sprites.draw(target)); }
+  draw(target: RenderTarget, pass: RunPass): void {
+    pass('stars', () => {
+      this.sprites.draw(target);
+      if (this.space.realStars?.blocks.showing) this.real!.draw(target);
+    });
+  }
 }

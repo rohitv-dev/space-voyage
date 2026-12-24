@@ -8,14 +8,14 @@ import type { Pose } from './view';
 /** Runs one named step of a frame, so that it can be timed. */
 export type RunPass = (name: string, run: () => void) => void;
 
-/** An object of the cells drawn exactly, by its place, as well as by its sprite. */
+/** An object of the cells or a catalogue drawn exactly, by its place, as well as by its sprite. */
 export interface StandIn {
   readonly found: Found;
   /** How far the exact one has taken over, 0..1. The sprite keeps the rest. */
   readonly share: number;
 }
 
-/** An imagined star or galaxy that has a place of its own. */
+/** A star or galaxy from the sprites that has a place of its own. */
 export interface Visited extends StandIn {
   readonly place: Place;
   readonly kind: 'star' | 'galaxy';
@@ -24,11 +24,11 @@ export interface Visited extends StandIn {
 /** One moment to draw. */
 export interface Moment {
   readonly pose: Pose;
-  /** Everything with a name: real places, and imagined ones being visited. */
+  /** Everything with a name: real places, and the stars and galaxies being visited. */
   readonly places: readonly Place[];
-  /** The imagined ones among them. */
+  /** The visited ones among them. */
   readonly visited: readonly Visited[];
-  /** The imagined stars and galaxies around the camera. */
+  /** The stars and galaxies around the camera. */
   readonly space: Space;
   /** The time in the world, in seconds. */
   readonly seconds: number;

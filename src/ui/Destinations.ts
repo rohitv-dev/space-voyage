@@ -1,12 +1,12 @@
 import type { Position } from '../space/frames';
 import { boötesVoid } from '../world/handcrafted';
-import type { Place } from '../world/types';
+import type { Destination } from '../world/types';
 import { groupPlaces, metresTo } from './groups';
-import { plain, searchPlaces } from './search';
+import { listed, plain, searchAll, type Searchable } from './search';
 import { distanceText, nameInside, originMark } from './words';
 
 const VOID_NOTE = 'One unbroken flight, about 90 seconds from Earth';
-const NOTHING = 'Nothing found by that name. Only the places in this list can be searched so far.';
+const NOTHING = 'Nothing found by that name. Search the places in this list, or a real star by name, HD or HIP number.';
 
 function make(tag: string, className: string, text = ''): HTMLElement {
   const element = document.createElement(tag);
@@ -24,12 +24,15 @@ export class Destinations {
   /** The button that flies, of every row, and the one that jumps. */
   private buttons: HTMLElement[] = [];
   private jumps: HTMLElement[] = [];
-  private places: readonly Place[] = [];
+  private places: readonly Destination[] = [];
   private at!: Position;
   /** Keys pressed while the list had them. */
   private readonly pressed = new Set<string>();
 
-  constructor(private readonly element: HTMLElement, private readonly onChoose: (place: Place) => void, private readonly onJump: (place: Place) => void) {
+  constructor(
+    private readonly element: HTMLElement, private readonly onChoose: (place: Destination) => void,
+    private readonly onJump: (place: Destination) => void, private readonly catalogue?: Searchable,
+  ) {
     const { input } = this;
     input.type = 'text';
     input.placeholder = 'Type a name';
@@ -53,7 +56,7 @@ export class Destinations {
 
   get isOpen(): boolean { return this.element.classList.contains('open'); }
 
-  open(places: readonly Place[], at: Position): void {
+  open(places: readonly Destination[], at: Position): void {
     if (this.isOpen || this.element.hidden) return;
     this.places = places;
     this.at = at;
@@ -71,7 +74,7 @@ export class Destinations {
     if (this.element.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   }
 
-  toggle(places: readonly Place[], at: Position): void {
+  toggle(places: readonly Destination[], at: Position): void {
     if (this.isOpen) this.close(); else this.open(places, at);
   }
 
@@ -83,8 +86,8 @@ export class Destinations {
     this.jumps = [];
     const query = this.input.value;
     const content = plain(query)
-      ? searchPlaces(query, this.places).map((place) => this.row(place))
-      : groupPlaces(this.places).map((group) => {
+      ? searchAll(query, this.places, this.catalogue).map((place) => this.row(place))
+      : groupPlaces(listed(this.places, this.catalogue)).map((group) => {
         const section = make('section', '');
         section.role = 'group';
         section.ariaLabel = group.title;
@@ -98,7 +101,7 @@ export class Destinations {
     this.results.scrollTop = 0;
   }
 
-  private row(place: Place): HTMLElement {
+  private row(place: Destination): HTMLElement {
     const mark = originMark(place), distance = distanceText(metresTo(place, this.at));
     const button = make('button', '');
     button.append(make('span', 'name', place.name), make('span', 'distance', distance));

@@ -2,7 +2,7 @@ import type { View } from '../render/view';
 import { displacement } from '../space/frames';
 import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { ECLIPTIC_POLE } from '../world/solarSystem';
-import { GALACTIC_POLE } from '../world/directions';
+import { celestial, GALACTIC_POLE } from '../world/directions';
 import { boötesVoid, earth, milkyWay, moon, sagittariusA, solar, sun } from '../world/handcrafted';
 import type { Place } from '../world/types';
 
@@ -20,7 +20,13 @@ export interface Shot {
   readonly round?: number;
   /** Look at this place instead, level with it. yaw and pitch still turn away from there. */
   readonly look?: Place;
+  /** Or look this way, with celestial north up. */
+  readonly toward?: Vec3;
 }
+
+/** A patch of the sky seen from beside the Sun. */
+const sky = (rightAscension: number, declination: number, fov: number): Shot =>
+  ({ place: sun, distance: 12000, elevation: 30, toward: celestial(rightAscension, declination), yaw: 0, pitch: 0, fov });
 
 const planet = (wanted: string) => solar.places.find(({ name }) => name === wanted)!;
 
@@ -50,6 +56,10 @@ export const shots = {
   'milky-way-inside': { place: sun, distance: 12000, elevation: 30, look: milkyWay, yaw: 0, pitch: 0, fov: 80 },
   /** The same sky in the other direction, where the galaxy is thin. */
   'milky-way-outwards': { place: sun, distance: 12000, elevation: 30, look: milkyWay, yaw: 130, pitch: 10, fov: 80 },
+  orion: sky(84, 0, 50),
+  'orion-wide': sky(80, 5, 80),
+  'big-dipper': sky(185, 56, 50),
+  'southern-cross': sky(190, -60, 50),
   'milky-way': { place: milkyWay, distance: 2.4, elevation: 43, yaw: 0, pitch: 0, fov: 50 },
   'milky-way-side': { place: milkyWay, distance: 2.4, elevation: 4, round: 40, yaw: 0, pitch: 0, fov: 50 },
   void: { place: boötesVoid, distance: 0.12, elevation: 0, yaw: 0, pitch: 0, fov: 50 },
@@ -82,6 +92,10 @@ export function viewFromShot(shot: Shot): View {
     const eye = add(displacement(shot.look.position, placeOf(shot).position), scale(position, placeOf(shot).radius));
     inward = scale(normalize(eye), -1);
     right0 = normalize(cross(inward, shot.look.axis ?? pole));
+  }
+  if (shot.toward) {
+    inward = shot.toward;
+    right0 = normalize(cross(inward, celestial(0, 90)));
   }
   const up0 = cross(right0, inward);
   const level = mix(inward, Math.cos(y), right0, Math.sin(y));

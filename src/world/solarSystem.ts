@@ -2,6 +2,7 @@ import { orbitPosition, type Orbit } from '../physics/kepler';
 import { createFrame, type Frame, type Position } from '../space/frames';
 import { AU, KM, LIGHT_YEAR } from '../space/units';
 import { add, cross, scale, type Vec3 } from '../space/vec3';
+import { SUN } from './brightness';
 import { celestial } from './directions';
 import { moonAt } from './moon';
 import type { Body, Place } from './types';
@@ -71,7 +72,8 @@ export function solarSystem(at: Position): { frame: Frame; sun: Place; earth: Pl
   const sunAt: Position = { frame: sunFrame, offset: [0, 0, 0] };
   const sun: Place = {
     name: 'The Sun', aliases: ['Sol'], origin: 'handcrafted', position: sunAt, radius: 695700 * KM, closest: 1.3, axis: ECLIPTIC_POLE,
-    arrival: { distance: 6, elevation: 0.1 }, body: { kind: 'star', colour: [1, 0.86, 0.7], seed: 1 }, about: 'Our star.',
+    arrival: { distance: 6, elevation: 0.1 }, about: 'Our star.',
+    body: { kind: 'star', colour: [1, 0.86, 0.7], seed: 1, glow: { luminosity: SUN, reach: 64 } },
   };
   const planets = PLANETS.map((p, i): Place => {
     const local = createFrame('local', KM, Math.max(1.5e6, p.km * 60), { frame, offset: fromEcliptic(orbitPosition(p.orbit, DAYS)) });

@@ -31,7 +31,7 @@ export interface Body {
   readonly rings?: readonly [number, number];
   /** The star that lights it. */
   readonly sun?: Position;
-  /** An imagined star's light from afar: brightness at one light-year, and the size of its cell in light-years. */
+  /** A star's light from afar: brightness at one light-year, and how far it is seen in light-years (see Found.reach). */
   readonly glow?: { readonly luminosity: number; readonly reach: number };
 }
 
@@ -57,7 +57,24 @@ export interface Place {
   readonly galaxy?: GalaxyShape;
   /** An empty region. It never sets the pace of flight. */
   readonly empty?: true;
+  /** What it is in a catalogue, if it comes from one. */
+  readonly catalogue?: CatalogueKey;
 }
+
+/** An object of a catalogue, by the name that lasts: a star's HYG number, or a galaxy's key. */
+export interface CatalogueKey { readonly kind: 'star' | 'galaxy'; readonly key: number | string }
+
+/** An object of a catalogue that is not a place yet: enough to list it. Voyage makes a place of it when it is chosen. */
+export interface CatalogueEntry extends Pick<Place, 'name' | 'aliases' | 'origin' | 'position' | 'radius' | 'closest'> {
+  readonly catalogue: CatalogueKey;
+  readonly body?: undefined;
+  readonly galaxy?: undefined;
+  readonly empty?: undefined;
+}
+
+/** Anything that can be listed and gone to. */
+export type Destination = Place | CatalogueEntry;
+export const isPlace = (goal: Destination): goal is Place => 'arrival' in goal;
 
 /** The one interface shared by catalogues, handcrafted places and procedural generation. */
 export interface Provider {

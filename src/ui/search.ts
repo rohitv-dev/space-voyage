@@ -1,4 +1,4 @@
-import type { Place } from '../world/types';
+import type { CatalogueEntry, Destination } from '../world/types';
 
 /** Lower case, without accents, punctuation or a leading "the", so that small differences do not matter. */
 export function plain(text: string): string {
@@ -111,10 +111,49 @@ export function matchNames(query: string, entries: readonly (readonly string[])[
   return [];
 }
 
+/** What a catalogue offers the list. */
+export interface Searchable {
+  /** Ones that are always listed. */
+  readonly featured: readonly CatalogueEntry[];
+  /** The objects that a plain query may mean, best first, at most `most`, scored as by matchNames. */
+  find(query: string, most: number): readonly { readonly entry: CatalogueEntry; readonly score: number }[];
+}
+
+type Named = { readonly name: string; readonly aliases?: readonly string[] };
+const namesOf = (places: readonly Named[]) => places.map((place) => [place.name, ...(place.aliases ?? [])].map(plain));
+
 /** The places that a typed name may mean, best first, at most `most`. With nothing typed, all of them. */
-export function searchPlaces(query: string, places: readonly Place[], most = 30): Place[] {
+export function searchPlaces<T extends Named>(query: string, places: readonly T[], most = 30): T[] {
   const wanted = plain(query);
   if (!wanted) return [...places];
-  const names = places.map((place) => [place.name, ...(place.aliases ?? [])].map(plain));
-  return matchNames(wanted, names, most).map(({ index }) => places[index]);
+  return matchNames(wanted, namesOf(places), most).map(({ index }) => places[index]);
+}
+
+const keyOf = ({ catalogue }: Destination) => catalogue && `${catalogue.kind}:${catalogue.key}`;
+
+/** The list as it stands before anything is typed: the places, and the featured objects not among them. */
+export function listed(places: readonly Destination[], catalogue?: Searchable): Destination[] {
+  const there = new Set(places.map(keyOf));
+  return [...places, ...(catalogue?.featured.filter((one) => !there.has(keyOf(one))) ?? [])];
+}
+
+/**
+ * As searchPlaces, over the listed places and the whole catalogue. Of equally good matches the listed come first. None
+ * is given twice.
+ */
+export function searchAll(query: string, places: readonly Destination[], catalogue?: Searchable, most = 30): Destination[] {
+  const wanted = plain(query);
+  if (!wanted) return listed(places, catalogue);
+  const short = listed(places, catalogue);
+  const all = matchNames(wanted, namesOf(short), most).map(({ index, score }) => ({ entry: short[index], score }));
+  all.push(...(catalogue?.find(wanted, most) ?? []));
+  all.sort((a, b) => a.score - b.score); // stable, so the listed stay first
+  const given = new Set<string>();
+  return all.map(({ entry }) => entry).filter((entry) => {
+    const key = keyOf(entry);
+    if (!key) return true;
+    const first = !given.has(key);
+    given.add(key);
+    return first;
+  }).slice(0, most);
 }

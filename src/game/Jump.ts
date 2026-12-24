@@ -1,4 +1,4 @@
-import type { Place } from '../world/types';
+import type { Destination } from '../world/types';
 
 /** Seconds to wait for the cells at most. Later ones fill in while the player looks. */
 const LOAD_LIMIT = 8;
@@ -8,7 +8,7 @@ export interface Ways {
   /** Fades to black, or back. */
   cover(dark: boolean): Promise<void>;
   /** Puts the camera at the goal. */
-  move(goal: Place): void;
+  move(goal: Destination): void;
   /** Makes what is around it. */
   load(): Promise<void>;
   /** Draws it afresh, enough frames for past ones and the eye to settle. */
@@ -27,7 +27,7 @@ export class Jump {
 
   constructor(private readonly ways: Ways) {}
 
-  async to(goal: Place): Promise<void> {
+  async to(goal: Destination): Promise<void> {
     if (this.busy) return;
     const { ways } = this;
     this.busy = true;

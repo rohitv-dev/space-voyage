@@ -34,7 +34,9 @@ function fullFind(stream: CellStream, at: Vec3, near: boolean, score: Score): Fo
   if (found < 0) return undefined;
   const { level, x, y, z } = slots[slotFound], size = sizes[level];
   const offset: Vec3 = [(x + data[found]) * size - at[0], (y + data[found + 1]) * size - at[1], (z + data[found + 2]) * size - at[2]];
-  return { offset, distance: Math.hypot(...offset), values: data.slice(found, found + STRIDE), cell: { level, x, y, z }, index: (found / STRIDE) % capacity };
+  const id = { from: 'cells' as const, level, x, y, z, index: (found / STRIDE) % capacity };
+  const where: Vec3 = [(x + data[found]) * size, (y + data[found + 1]) * size, (z + data[found + 2]) * size];
+  return { offset, distance: Math.hypot(...offset), values: data.slice(found, found + STRIDE), id, reach: size, at: where };
 }
 
 /** What Voyage keeps to itself. */
@@ -103,14 +105,14 @@ describe('searching only the cells that can win', () => {
       const value = (one: Found) => pace(...one.offset, one.distance, one.values, 0);
       if (whole && value(whole) * MEGAPARSEC < (beat * MEGAPARSEC) / (1 + 2e-6)) {
         counts.found++;
-        expect([found?.cell, found?.index]).toEqual([whole.cell, whole.index]);
+        expect(found?.id).toEqual(whole.id);
       } else counts.bounded++;
 
       // And with no start to beat, over all the cells, as for the nearest galaxy on the label.
       if (counts.positions % 20 === 0) {
         const plain: Score = (_x, _y, _z, distance) => distance;
         const all = fullFind(galaxies, at, false, plain), few = galaxies.find(at, false, plain, (distance) => distance * (1 - 1e-6));
-        expect([few?.cell, few?.index, few?.distance]).toEqual([all?.cell, all?.index, all?.distance]);
+        expect([few?.id, few?.distance]).toEqual([all?.id, all?.distance]);
       }
       counts.positions++;
     };

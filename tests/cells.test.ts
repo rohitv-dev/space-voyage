@@ -47,6 +47,10 @@ describe('cells of imagined objects', () => {
   });
 
   it('crowd towards the centre of the galaxy, and thin out above it', () => {
+    // With no real stars to make way for: near the Sun all the bright ones do.
+    if (starRecipe.kind !== 'stars') throw new Error('Not stars');
+    const [seed, shape, axes, near, gaps, sunAt] = starRecipe.settings;
+    const stars = cook({ kind: 'stars', settings: [seed, shape, axes, near, gaps, sunAt, { all: -100, none: -99 }] });
     const count = (at: Vec3) => objects(stars, { level: 7, x: Math.floor(at[0] / 1024), y: Math.floor(at[1] / 1024), z: Math.floor(at[2] / 1024) }).length;
     const sun = sunPosition.offset, inner = scale(sun, 0.3), above = [sun[0] + GALACTIC_POLE[0] * 5000, sun[1] + GALACTIC_POLE[1] * 5000, sun[2] + GALACTIC_POLE[2] * 5000] as const;
     expect(count(inner)).toBeGreaterThan(count(sun));
@@ -81,7 +85,7 @@ describe('the stream of cells', () => {
     at = [at[0] + 0.02, at[1], at[2]];
     await stream.settle(at);
     const after = nearestStar();
-    expect(after.cell).toEqual(before.cell);
+    expect(after.id).toEqual(before.id);
     expect(before.offset[0] - after.offset[0]).toBeCloseTo(0.02, 9);
   });
 

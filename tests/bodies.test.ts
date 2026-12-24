@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { boxAround, character, extent, hidingDisc, phase, pointLight, STARLIGHT, visibleBodies, type Lens, type Shown } from '../src/render/bodies/visible';
 import type { Pose } from '../src/render/view';
+import { SUN } from '../src/world/brightness';
 import { displacement, move, type Position } from '../src/space/frames';
 import { AU, LIGHT_YEAR } from '../src/space/units';
 import { add, cross, dot, length, normalize, scale, type Vec3 } from '../src/space/vec3';
@@ -120,7 +121,9 @@ describe('bodies too small to resolve', () => {
   it('never jump in brightness between point and disc, or as they fade away', () => {
     for (const place of [earth, moon, sun, planet('Jupiter')]) {
       let before = total(at(place, 4), place);
-      for (let pixels = 4; pixels > 1e-9; pixels *= 0.99) {
+      // The Sun fades out as the other stars do, over a short stretch of distance, so it needs finer steps.
+      const shrink = place === sun ? 0.998 : 0.99;
+      for (let pixels = 4; pixels > 1e-9; pixels *= shrink) {
         const now = total(at(place, pixels), place);
         expect(Math.abs(now - before)).toBeLessThan(0.04 * before + 1e-3);
         expect(now).toBeLessThan(before * 1.005 + 1e-9); // and never brighten while shrinking
@@ -136,12 +139,13 @@ describe('bodies too small to resolve', () => {
     expect(only(earth, pose, dense)!.light[0]).toBeCloseTo(only(earth, pose)!.light[0], 9);
   });
 
-  it('show the Sun as one of the stars, until it is lost among them', () => {
+  it('show the Sun as one of the stars, by their rule, until it is lost among them', () => {
     const light = (years: number) => Math.max(0, ...(only(sun, facing(sun, (years * LIGHT_YEAR) / sun.radius))?.light ?? []));
+    expect(sun.body!.glow).toEqual({ luminosity: SUN, reach: 64 });
     expect(light(0.01)).toBeCloseTo(9, 1);
-    expect(light(8)).toBeCloseTo(0.055 * (200 / 64) ** 0.62, 2);
-    expect(light(25)).toBeGreaterThan(0.01);
-    expect(light(61)).toBe(0);
+    expect(light(50)).toBeCloseTo(0.13 * (SUN / 2500) ** 0.75, 2);
+    expect(light(100)).toBeGreaterThan(0.001);
+    expect(light(130)).toBe(0);
   });
 
   it('show planets across the solar system, but not from the stars', () => {

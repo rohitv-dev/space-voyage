@@ -1,6 +1,7 @@
 import { createFrame, type Position } from '../space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { add, scale, type Vec3 } from '../space/vec3';
+import { FADE_OUT, GLOW, TINT } from './brightness';
 import type { Found } from './cells';
 import { smooth, type GalaxyShape } from './galaxyShape';
 import { mixSeed, seededRandom } from './random';
@@ -8,29 +9,31 @@ import { starFrame } from './solarSystem';
 import type { Body, Place } from './types';
 
 /** A short code that always names the same object. */
-const code = ({ cell, index }: Found) => mixSeed(cell.level, cell.x, cell.y, cell.z, index).toString(36).toUpperCase().slice(0, 5);
+const code = ({ id }: Found) =>
+  (id.from === 'cells' ? mixSeed(id.level, id.x, id.y, id.z, id.index) : 0).toString(36).toUpperCase().slice(0, 5);
 
-/** The colour of an imagined star's light. heat: 0 orange, 1 blue. The same as in placeCellStar (render/cells/StarLayer.ts). */
+/** The colour of a star's light, seen from afar. heat: 0 orange, 1 blue. The same as in placeCellStar (render/cells/StarLayer.ts). */
 export function starTint(heat: number): Vec3 {
   const mix = (a: Vec3, b: Vec3, t: number) => add(scale(a, 1 - t), scale(b, t));
-  return mix(mix([1, 0.5, 0.26], [1, 0.82, 0.64], smooth(0, 0.55, heat)), [0.5, 0.7, 1], smooth(0.72, 0.95, heat));
+  return mix(mix(TINT.orange, TINT.white, smooth(...TINT.toWhite, heat)), TINT.blue, smooth(...TINT.toBlue, heat));
 }
 
 /**
- * The light of an imagined star seen as a point, so that its body and its sprite are one light. The same rule as in
+ * The light of a star seen as a point, so that its body and its sprite are one light. The same rule as in
  * placeCellStar (render/cells/StarLayer.ts). colour: its tint.
  */
 export function starGlow(colour: Vec3, { luminosity, reach }: NonNullable<Body['glow']>, metres: number): Vec3 {
   const years = metres / LIGHT_YEAR;
-  return scale(colour, Math.min(0.13 * (luminosity / (years * years)) ** 0.75, 9) * (1 - smooth(1.5, 2, years / reach)));
+  const light = Math.min(GLOW.scale * (luminosity / (years * years)) ** GLOW.power, GLOW.most);
+  return scale(colour, light * (1 - smooth(...FADE_OUT, years / reach)));
 }
 
-/** Turns an imagined star into a place that can be visited. size: of its cell, in light-years. */
-export function starPlace(at: Position, found: Found, size: number): Place {
+/** Turns an imagined star into a place that can be visited. */
+export function starPlace(at: Position, found: Found): Place {
   const [, , , luminosity, heat, own] = found.values;
   return {
     name: `Star ${code(found)}`, origin: 'imagined', position: starFrame(at), radius: 7e8 * (0.6 + 1.6 * own + 2 * heat * heat), closest: 1.3,
-    arrival: { distance: 6, elevation: 0.1 }, body: { kind: 'star', colour: starTint(heat), seed: Math.floor(own * 1e6), glow: { luminosity, reach: size } },
+    arrival: { distance: 6, elevation: 0.1 }, body: { kind: 'star', colour: starTint(heat), seed: Math.floor(own * 1e6), glow: { luminosity, reach: found.reach } },
   };
 }
 
