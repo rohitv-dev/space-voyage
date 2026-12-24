@@ -13,7 +13,7 @@ Two places to try:
 
 What is real, and what is not:
 
-- Distances and sizes are true. The planets stand about where they were on 23 December 2026, and do not move.
+- Distances and sizes are true. The planets stand where they were on 23 December 2026, on their oval, tilted orbits, and do not move.
 - The planets, Earth included, have the right size and general look, but their land, clouds and craters are made up.
 - The stars and galaxies in between are imagined, and the game says so. They never fill the known void.
 - The black hole is at its true size, and its gravity bends the light of the disc and stars around it.

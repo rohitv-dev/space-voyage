@@ -59,7 +59,6 @@ async function start(): Promise<void> {
   const scene = new Scene(renderer, space, stars);
   scene.hole.pass.truth = options.truth;
   const overlay = new Overlay(renderer, element('#overlay'), gpuName);
-  for (const id of ['#help', '#label', '#destinations', '#find']) element(id).hidden = options.clean || message.stopped;
   const label = new Label(element('#label'));
   const destinations = new Destinations(element('#destinations'), (place) => voyage.flyTo(place), (place) => void jump.to(place));
   element('#find').addEventListener('click', () => { if (!jump.busy) destinations.open(voyage.places, voyage.flight.position); });
@@ -113,6 +112,8 @@ async function start(): Promise<void> {
     },
     report: (error) => console.warn(error),
   });
+  // Shown only now, since until here there is nothing to jump with.
+  for (const id of ['#help', '#label', '#destinations', '#find']) element(id).hidden = options.clean || message.stopped;
   addEventListener('keydown', (event) => {
     if (message.stopped || jump.busy || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'KeyF') {

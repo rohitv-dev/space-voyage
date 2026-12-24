@@ -1,3 +1,4 @@
+import { orbitPosition, type Orbit } from '../physics/kepler';
 import { createFrame, type Frame, type Position } from '../space/frames';
 import { AU, KM, LIGHT_YEAR } from '../space/units';
 import { add, cross, scale, type Vec3 } from '../space/vec3';
@@ -8,7 +9,7 @@ import type { Body, Place } from './types';
 const DEGREE = Math.PI / 180;
 /** How far Earth's equator leans from its orbit, in degrees, in the year 2000. */
 const OBLIQUITY = 23.4393;
-/** The pole of Earth's orbit, seen from the Sun. All planets are put in this plane, which is true to a few degrees. */
+/** The pole of Earth's orbit, seen from the Sun. The other orbits lean a few degrees from it. */
 export const ECLIPTIC_POLE = celestial(270, 90 - OBLIQUITY);
 /** Ecliptic longitudes start at the spring equinox of the year 2000, and grow anticlockwise seen from the north. */
 const ALONG = celestial(0, 0), ACROSS = cross(ECLIPTIC_POLE, ALONG);
@@ -17,27 +18,43 @@ const ALONG = celestial(0, 0), ACROSS = cross(ECLIPTIC_POLE, ALONG);
 const DAYS = (Date.UTC(2026, 11, 23) - Date.UTC(2000, 0, 1, 12)) / 86400000;
 
 interface Planet {
-  readonly name: string; readonly aliases?: readonly string[]; readonly km: number; readonly au: number;
-  readonly longitude: number; readonly days: number; // in the year 2000, and per orbit
+  readonly name: string; readonly aliases?: readonly string[]; readonly km: number;
+  readonly orbit: Orbit;
   /** Right ascension and declination of its north pole, in degrees: IAU, for the year 2000. */
   readonly pole: readonly [number, number]; readonly kind: Body['kind']; readonly colour: Vec3; readonly about: string; readonly rings?: readonly [number, number];
 }
+/** Orbits from JPL, https://ssd.jpl.nasa.gov/planets/approx_pos.html, table 1, for 1800 to 2050. Earth's is that of Earth and Moon together. */
 const PLANETS: readonly Planet[] = [
-  { name: 'Mercury', km: 2440, au: 0.387, longitude: 252.25, days: 87.969, pole: [281.01, 61.41], kind: 'rock', colour: [0.45, 0.41, 0.38], about: 'The smallest planet, and the closest to the Sun.' },
-  { name: 'Venus', km: 6052, au: 0.723, longitude: 181.98, days: 224.7, pole: [272.76, 67.16], kind: 'gas', colour: [0.9, 0.78, 0.55], about: 'Hidden under thick clouds.' },
-  { name: 'Earth', aliases: ['home'], km: 6371, au: 1, longitude: 100.46, days: 365.256, pole: [0, 90], kind: 'earth', colour: [0.05, 0.12, 0.3], about: 'Home. Its size and place are real. Its lands and clouds are imagined.' },
-  { name: 'Mars', km: 3390, au: 1.524, longitude: 355.43, days: 686.98, pole: [317.68, 52.89], kind: 'rock', colour: [0.62, 0.3, 0.16], about: 'A cold desert, red with rust.' },
-  { name: 'Jupiter', km: 69911, au: 5.203, longitude: 34.4, days: 4332.6, pole: [268.06, 64.5], kind: 'gas', colour: [0.78, 0.64, 0.5], about: 'The largest planet.' },
-  { name: 'Saturn', km: 58232, au: 9.537, longitude: 49.94, days: 10759, pole: [40.59, 83.54], kind: 'gas', colour: [0.82, 0.72, 0.52], about: 'Its rings are mostly ice.', rings: [1.24, 2.27] },
-  { name: 'Uranus', km: 25362, au: 19.19, longitude: 313.23, days: 30689, pole: [257.31, -15.18], kind: 'gas', colour: [0.55, 0.78, 0.82], about: 'It rolls around the Sun on its side.' },
-  { name: 'Neptune', km: 24622, au: 30.07, longitude: 304.88, days: 60182, pole: [299.4, 42.95], kind: 'gas', colour: [0.25, 0.42, 0.85], about: 'The furthest planet, 30 times as far from the Sun as Earth.' },
+  { name: 'Mercury', km: 2440, pole: [281.01, 61.41], kind: 'rock', colour: [0.45, 0.41, 0.38], about: 'The smallest planet, and the closest to the Sun.',
+    orbit: { at: [0.38709927, 0.20563593, 7.00497902, 252.2503235, 77.45779628, 48.33076593], rate: [0.00000037, 0.00001906, -0.00594749, 149472.67411175, 0.16047689, -0.12534081] } },
+  { name: 'Venus', km: 6052, pole: [272.76, 67.16], kind: 'gas', colour: [0.9, 0.78, 0.55], about: 'Hidden under thick clouds.',
+    orbit: { at: [0.72333566, 0.00677672, 3.39467605, 181.9790995, 131.60246718, 76.67984255], rate: [0.0000039, -0.00004107, -0.0007889, 58517.81538729, 0.00268329, -0.27769418] } },
+  { name: 'Earth', aliases: ['home'], km: 6371, pole: [0, 90], kind: 'earth', colour: [0.05, 0.12, 0.3], about: 'Home. Its size and place are real. Its lands and clouds are imagined.',
+    orbit: { at: [1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0], rate: [0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0] } },
+  { name: 'Mars', km: 3390, pole: [317.68, 52.89], kind: 'rock', colour: [0.62, 0.3, 0.16], about: 'A cold desert, red with rust.',
+    orbit: { at: [1.52371034, 0.0933941, 1.84969142, -4.55343205, -23.94362959, 49.55953891], rate: [0.00001847, 0.00007882, -0.00813131, 19140.30268499, 0.44441088, -0.29257343] } },
+  { name: 'Jupiter', km: 69911, pole: [268.06, 64.5], kind: 'gas', colour: [0.78, 0.64, 0.5], about: 'The largest planet.',
+    orbit: { at: [5.202887, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909], rate: [-0.00011607, -0.00013253, -0.00183714, 3034.74612775, 0.21252668, 0.20469106] } },
+  { name: 'Saturn', km: 58232, pole: [40.59, 83.54], kind: 'gas', colour: [0.82, 0.72, 0.52], about: 'Its rings are mostly ice.', rings: [1.24, 2.27],
+    orbit: { at: [9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448], rate: [-0.0012506, -0.00050991, 0.00193609, 1222.49362201, -0.41897216, -0.28867794] } },
+  { name: 'Uranus', km: 25362, pole: [257.31, -15.18], kind: 'gas', colour: [0.55, 0.78, 0.82], about: 'It rolls around the Sun on its side.',
+    orbit: { at: [19.18916464, 0.04725744, 0.77263783, 313.23810451, 170.9542763, 74.01692503], rate: [-0.00196176, -0.00004397, -0.00242939, 428.48202785, 0.40805281, 0.04240589] } },
+  { name: 'Neptune', km: 24622, pole: [299.4, 42.95], kind: 'gas', colour: [0.25, 0.42, 0.85], about: 'The furthest planet, 30 times as far from the Sun as Earth.',
+    orbit: { at: [30.06992276, 0.00859048, 1.77004347, -55.12002969, 44.96476227, 131.78422574], rate: [0.00026291, 0.00005105, 0.00035372, 218.45945325, -0.32241464, -0.00508664] } },
 ];
+
+/** From ecliptic x, y and z to the axes of the game. */
+const fromEcliptic = ([x, y, z]: Vec3): Vec3 => add(add(scale(ALONG, x), scale(ACROSS, y)), scale(ECLIPTIC_POLE, z));
+
+/** Where a planet is from the Sun, in au along ecliptic x, y and z of 2000. days: since noon on 1 January 2000. */
+export function planetAt(name: string, days: number): Vec3 {
+  return orbitPosition(PLANETS.find((planet) => planet.name === name)!.orbit, days);
+}
 
 /** A point at an ecliptic longitude and latitude, in degrees, and a distance. */
 function onOrbit(longitude: number, distance: number, latitude = 0): Vec3 {
   const flat = distance * Math.cos(latitude * DEGREE);
-  const level = add(scale(ALONG, flat * Math.cos(longitude * DEGREE)), scale(ACROSS, flat * Math.sin(longitude * DEGREE)));
-  return add(level, scale(ECLIPTIC_POLE, distance * Math.sin(latitude * DEGREE)));
+  return fromEcliptic([flat * Math.cos(longitude * DEGREE), flat * Math.sin(longitude * DEGREE), distance * Math.sin(latitude * DEGREE)]);
 }
 
 /** From Earth to the Moon, in km. */
@@ -57,7 +74,7 @@ export function solarSystem(at: Position): { frame: Frame; sun: Place; earth: Pl
     arrival: { distance: 6, elevation: 0.1 }, body: { kind: 'star', colour: [1, 0.86, 0.7], seed: 1 }, about: 'Our star.',
   };
   const planets = PLANETS.map((p, i): Place => {
-    const local = createFrame('local', KM, Math.max(1.5e6, p.km * 60), { frame, offset: onOrbit(p.longitude + (360 * DAYS) / p.days, p.au) });
+    const local = createFrame('local', KM, Math.max(1.5e6, p.km * 60), { frame, offset: fromEcliptic(orbitPosition(p.orbit, DAYS)) });
     return {
       name: p.name, aliases: p.aliases, origin: 'handcrafted', position: { frame: local, offset: [0, 0, 0] }, radius: p.km * KM, closest: 1.03,
       axis: celestial(...p.pole),

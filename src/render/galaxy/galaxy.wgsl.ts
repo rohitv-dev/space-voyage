@@ -41,9 +41,9 @@ fn matterAt(noise: texture_3d<f32>, s: sampler, p: vec3f, apart: f32, top: f32, 
   let mid = textureSampleLevel(noise, s, vec3f(lean.x, p.y * 2.0, lean.y) * 3.3 + offset.zxy + (broad.yzw - 0.5) * 0.25, 0.0);
   // Arms split and wander.
   let phase = plan.x * (atan2(flat.y, flat.x) + (broad.x - 0.5) * 2.2 + (mid.w - 0.5) * 0.7);
-  let arm = pow(0.5 + 0.5 * cos(phase), 1.6) * smoothstep(0.18, 0.55, broad.z + 0.25 * mid.y);
+  let arm = pow(max(0.5 + 0.5 * cos(phase), 0.0), 1.6) * smoothstep(0.18, 0.55, broad.z + 0.25 * mid.y);
   // Dust gathers along the inner edge of each arm.
-  let lane = pow(0.5 + 0.5 * cos(phase + 1.0), 2.5);
+  let lane = pow(max(0.5 + 0.5 * cos(phase + 1.0), 0.0), 2.5);
 
   let q = SLANT * (vec3f(p.x, p.y * 1.3, p.z) + (mid.xyz - 0.5) * 0.03);
   let detail = 0.45 / max(apart, 1e-4);

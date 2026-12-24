@@ -1,4 +1,5 @@
 import { wgsl, wgslFn } from 'three/tsl';
+import { GALACTIC_POLE } from '../../world/directions';
 import { lensing } from '../blackhole/lensing.wgsl';
 
 /** Entries in the lens map. */
@@ -67,7 +68,7 @@ fn dustAt(noise: texture_3d<f32>, s: sampler, d: vec3f) -> f32 {
 }
 
 fn glowAt(noise: texture_3d<f32>, s: sampler, d: vec3f) -> vec3f {
-  let plane = normalize(vec3f(0.42, 0.86, -0.30));
+  let plane = vec3f(${GALACTIC_POLE.join(', ')});
   let height = dot(d, plane);
   let band = exp(-height * height * 7.0);
   let cloud = cloudNoise(noise, s, d * 0.41 + 0.37);

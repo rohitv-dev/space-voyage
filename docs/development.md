@@ -34,6 +34,10 @@
 
 **Jumps and refreshes.** `game/Jump.ts` runs a jump behind a black screen: it puts the camera where a flight would end (`arrivalAt` in `flight/flyTo.ts`), waits for the cells, and redraws afresh. `game/spot.ts` keeps the player's position in `sessionStorage`, only when the address has no options. Change its version when the saved form changes.
 
+**Planets.** `physics/kepler.ts` puts each on its oval, tilted orbit from the elements in `world/solarSystem.ts` (JPL's table for 1800 to 2050), all at one fixed date.
+
+**Search.** `matchNames` in `ui/search.ts` scores names already made plain, so that a long list can keep them ready.
+
 **Surveyed regions.** Sources ask `surveys.ts` before placing anything. Add a region there to keep it free of imagined objects. A region marked `dark` is also known to be empty: inside it the sky of imagined galaxies fades to a trace of the walls (`render/cells/voidSky.ts`), and the label gives the nearest galaxy. The label names places by `world/whereabouts.ts`, not by `nearest`, which sets the pace of flight.
 
 **Looking during a flight.** `Voyage` keeps the automatic flight apart from what the player sees, so dragging cannot change its path or speed. A view the player turned swings back only for the arrival.

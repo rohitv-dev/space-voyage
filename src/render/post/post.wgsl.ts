@@ -59,7 +59,8 @@ fn meter(source: texture_2d<f32>, before: vec4f, seconds: f32) -> vec4f {
   let bright = squares / max(sum, 1e-5);
   // 0.15 is a little brighter than the whole disc seen from a distance, which is shown unchanged.
   let goal = clamp(pow(0.15 / max(bright, 1e-4), 0.46), 0.3, 1.0);
-  let settled = seconds < 0.0 || before.x <= 0.0;
+  // Also after a value that is not a number, which one invalid pixel can leave, or it would last for good.
+  let settled = seconds < 0.0 || !(before.x > 0.0);
   // Eyes close quickly and open slowly.
   let pace = select(1.6, 0.5, goal < before.x);
   let exposure = select(goal + (before.x - goal) * exp(-seconds / pace), goal, settled);

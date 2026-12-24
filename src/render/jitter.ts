@@ -4,7 +4,9 @@ import { wgslFn } from 'three/tsl';
 export const rayJitter = wgslFn(/* wgsl */ `
 fn rayJitter(pixel: vec2f, frame: f32) -> f32 {
   let still = fract(52.9829189 * fract(dot(pixel, vec2f(0.06711056, 0.00583715))));
-  return fract(still + frame * 0.61803399);
+  // In a long session a large frame number would make the noise coarse. It repeats after 4181 frames, a Fibonacci
+  // number, so that the sequence goes on almost where it was.
+  return fract(still + (frame % 4181.0) * 0.61803399);
 }`);
 
 function halton(index: number, base: number): number {
