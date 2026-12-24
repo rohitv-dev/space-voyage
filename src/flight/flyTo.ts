@@ -28,7 +28,8 @@ export function turnTowards(a: Vec3, b: Vec3, share: number, side: Vec3 = Math.a
 }
 
 /** How high above its equator an automatic flight ends, on the side given by the height it comes from. */
-const settled = (goal: Place, elevation: number) => (goal.empty ? elevation : (elevation < 0 ? -1 : 1) * goal.arrival.elevation);
+const settled = (goal: Place, elevation: number) =>
+  (goal.empty ? elevation : (elevation < 0 && !goal.arrival.above ? -1 : 1) * goal.arrival.elevation);
 /** How much of a lit disc to face after a jump, as the cosine of the angle between the camera and the sun: two thirds. */
 const LIT = 1 / 3;
 
@@ -75,7 +76,8 @@ export interface Trip {
 
 /** Plans a flight from where the camera is. near: the place that sets the pace of free flight there. */
 export function planTrip(flight: Flight, goal: Place, near: Place, home?: Place): Trip {
-  const start = near === goal || near.galaxy ? undefined : near;
+  // A galaxy or trail is flown out of, not away from.
+  const start = near === goal || near.galaxy || near.trail ? undefined : near;
   // Look back only when leaving a galaxy for something far outside it.
   const leaves = home && length(displacement(home.position, flight.position)) < home.radius
     && length(displacement(home.position, goal.position)) > 40 * home.radius;

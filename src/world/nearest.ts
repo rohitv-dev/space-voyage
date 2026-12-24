@@ -1,9 +1,11 @@
 import { displacement, type Position } from '../space/frames';
 import { length } from '../space/vec3';
+import { trailRoom } from './runaway';
 import type { Place } from './types';
 
 /** Metres of room at a position: how far it is from where flight near this place is held. Never quite 0. */
-export function room({ position, radius, closest }: Place, at: Position): number {
+export function room({ position, radius, closest, trail }: Place, at: Position): number {
+  if (trail) return trailRoom(trail, position, at);
   return Math.max(length(displacement(position, at)) / radius - closest, 0.15) * radius;
 }
 

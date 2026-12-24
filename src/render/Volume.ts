@@ -1,0 +1,160 @@
+import {
+  CustomBlending, MeshBasicNodeMaterial, OneFactor, QuadMesh, SrcAlphaFactor, Vector2, Vector3, Vector4, ZeroFactor,
+  type Node, type RenderTarget, type WebGPURenderer,
+} from 'three/webgpu';
+import { Fn, globalId, If, sampler, screenCoordinate, select, texture, textureLoad, textureStore, uniform, uvec2, vec2, vec4 } from 'three/tsl';
+import { dot, type Vec3 } from '../space/vec3';
+import { accumulateLayer } from './blackhole/accumulate.wgsl';
+import { BLUE_SIZE, blueNoiseTexture } from './blueNoise';
+import type { Disc } from './bodies/visible';
+import { cameraRay, Eye, screenOf, type Camera } from './Camera';
+import { coneFreshnessNode } from './galaxy/cone';
+import { haltonOffset, tableJitter } from './jitter';
+import type { RunPass } from './Layer';
+import type { Detail } from './quality';
+import { storageTexture } from './textures';
+import type { Aim } from './view';
+import { showVolume, volumeMotion } from './volume.wgsl';
+
+/**
+ * How far inside a disc that hides the volume, in drawn pixels, tracing and accumulating stop. Ground uncovered at its
+ * edge then already has a settled picture. Tracing reaches further, to feed every pixel that still accumulates.
+ */
+const KEPT_WITHIN = 60, TRACED_WITHIN = 72;
+
+/** What one ray is traced with. */
+export interface Ray {
+  readonly eye: Eye['now'];
+  readonly ray: Node<'vec3'>;
+  /** 0..1, where the ray starts within its step. */
+  readonly jitter: Node<'float'>;
+  readonly steps: Node<'float'>;
+  /** Rays nearer to xyz than the cosine w are not traced. */
+  readonly hidden: Node<'vec4'>;
+}
+
+/**
+ * A volume traced at a small size, rebuilt from past frames, and shown over the scene. trace gives the light of a ray
+ * and how much of what lies behind shows through, and writes volumeDepth (volume.wgsl.ts).
+ */
+export class Volume {
+  private readonly eye = new Eye();
+  private readonly aim = { right: uniform(new Vector3()), up: uniform(new Vector3()), forward: uniform(new Vector3()) };
+  private readonly oldAim = { right: uniform(new Vector3()), up: uniform(new Vector3()), forward: uniform(new Vector3()) };
+  private readonly steps = uniform(40);
+  private readonly presence = uniform(1);
+  private readonly offset = uniform(new Vector2());
+  private readonly frame = uniform(0);
+  private readonly traced = uniform(new Vector2(1, 1));
+  private readonly untraced = uniform(new Vector4(0, 0, 0, 2));
+  /** The cones whose past is kept, now and a frame ago: axis, and radius in radians (cone.ts). */
+  private readonly kept = uniform(new Vector4());
+  private readonly keptBefore = uniform(new Vector4());
+  private axes?: readonly [Vec3, Vec3, Vec3];
+  private readonly small = [storageTexture(), storageTexture()];
+  private readonly large = [storageTexture(), storageTexture()];
+  private readonly traceNode;
+  private readonly accumulateNodes;
+  private readonly screens: QuadMesh[];
+  private count = 0;
+
+  constructor(private readonly renderer: WebGPURenderer, private readonly camera: Camera, private readonly name: string, trace: (ray: Ray) => Node<'vec4'>) {
+    const [direct, motion] = this.small, { scale, size } = camera;
+    // Where each ray starts within its step. Blue noise, as the formula of rayJitter shows as slanted lines in a smooth glow.
+    const starts = blueNoiseTexture();
+    this.traceNode = Fn(() => {
+      const screen = vec2(globalId.xy).add(0.5).add(this.offset).div(this.traced).toVar();
+      const ray = (cameraRay({ screen, ...this.aim, scale }) as unknown as Node<'vec3'>).toVar();
+      textureStore(direct, uvec2(globalId.xy), trace({
+        eye: this.eye.now, ray, steps: this.steps, hidden: this.untraced,
+        jitter: tableJitter({ still: textureLoad(starts, uvec2(globalId.xy).mod(BLUE_SIZE)).x, frame: this.frame }) as unknown as Node<'float'>,
+      }).toVar());
+      textureStore(motion, uvec2(globalId.xy), volumeMotion({ eye: this.eye.now, ray, screen, oldEye: this.eye.before, ...this.oldAim, scale }));
+    })().computeKernel([8, 8]);
+
+    this.accumulateNodes = [0, 1].map((target) => Fn(() => {
+      const screen = vec2(globalId.xy).add(0.5).div(size).toVar();
+      const ray = (cameraRay({ screen, ...this.aim, scale }) as unknown as Node<'vec3'>).toVar();
+      const turned = (screenOf({ ray, ...this.oldAim, scale }) as unknown as Node<'vec2'>).sub(screen).toVar();
+      const old = texture(this.large[1 - target]);
+      const uncovered = (coneFreshnessNode({ ray, now: this.kept, before: this.keptBefore }) as unknown as Node<'float'>).toVar();
+      // Hidden pixels were not traced, so their past is copied. After a reset it is another place's, so it is emptied.
+      If(uncovered.lessThan(0), () => {
+        const past = textureLoad(this.large[1 - target], uvec2(globalId.xy));
+        textureStore(this.large[target], uvec2(globalId.xy), select(this.frame.lessThan(0.5), vec4(0, 0, 0, 1), past));
+      }).Else(() => {
+        textureStore(this.large[target], uvec2(globalId.xy), accumulateLayer({
+          layer: texture(direct), motion: texture(motion), history: old, historySampler: sampler(old),
+          pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: 0, turned, traced: this.traced, trust: 2.5, uncovered,
+        }));
+      });
+    })().computeKernel([8, 8]));
+
+    this.screens = [0, 1].map((target) => {
+      const material = new MeshBasicNodeMaterial({
+        transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: SrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
+        depthTest: false, depthWrite: false,
+      });
+      material.outputNode = showVolume({ stored: textureLoad(this.large[target], screenCoordinate.xy.toIVec2()), presence: this.presence }) as unknown as Node<'vec4'>;
+      return new QuadMesh(material);
+    });
+  }
+
+  async prepare(target: RenderTarget): Promise<void> {
+    this.renderer.compute(this.traceNode, [1, 1, 1]);
+    for (const node of this.accumulateNodes) this.renderer.compute(node, [1, 1, 1]);
+    this.renderer.setRenderTarget(target);
+    for (const screen of this.screens) await this.renderer.compileAsync(screen, screen.camera);
+    this.renderer.setRenderTarget(null);
+  }
+
+  resize(most: number): void {
+    const { x: width, y: height } = this.camera.size.value;
+    for (const image of this.large) image.setSize(width, height, 1);
+    for (const image of this.small) image.setSize(Math.ceil(width * most), Math.ceil(height * most), 1);
+    this.setDetail({ share: most, steps: this.steps.value / 1.1 });
+    this.count = 0;
+  }
+
+  setDetail({ share, steps }: Pick<Detail, 'share' | 'steps'>): void {
+    const { x, y } = this.camera.size.value, room = this.small[0].image as { width: number; height: number };
+    this.traced.value.set(Math.min(room.width, Math.round(x * share)), Math.min(room.height, Math.round(y * share)));
+    this.steps.value = steps * 1.1; // this number is meant for the disc of the black hole
+  }
+
+  /** Forgets past frames. */
+  reset(): void { this.count = 0; }
+
+  /** Leaves out what a solid disc hides, seen along the last look's axes. */
+  hide(disc: Disc | undefined): void {
+    const [x, y, z] = disc && this.axes ? this.axes.map((axis) => dot(disc.toward, axis)) : [0, 0, 0];
+    // A pixel's angle is largest in the middle of the picture, so towards the edges the margin is only wider.
+    const radius = (within: number) => (disc && this.axes ? Math.max(0, disc.radius - within * this.camera.pixelAngle.value) : 0);
+    const traced = radius(TRACED_WITHIN);
+    this.untraced.value.set(x, y, z, traced > 0 ? Math.cos(traced) : 2);
+    this.keptBefore.value.copy(this.kept.value);
+    this.kept.value.set(x, y, z, radius(KEPT_WITHIN));
+  }
+
+  /** The view of this frame. axes: the volume's own, which everything is turned to. eye: the camera along them. */
+  look(aim: Aim, axes: readonly [Vec3, Vec3, Vec3], eye: Vec3, presence: number): void {
+    const cut = this.count === 0;
+    this.axes = axes;
+    this.presence.value = presence;
+    this.eye.update(eye, cut);
+    for (const key of ['right', 'up', 'forward'] as const) {
+      this.oldAim[key].value.copy(this.aim[key].value);
+      this.aim[key].value.set(dot(aim[key], axes[0]), dot(aim[key], axes[1]), dot(aim[key], axes[2]));
+      if (cut) this.oldAim[key].value.copy(this.aim[key].value);
+    }
+    this.offset.value.set(...haltonOffset(this.count));
+    this.frame.value = this.count++;
+  }
+
+  draw(target: RenderTarget, pass: RunPass): void {
+    const groups = ({ x, y }: Vector2) => [Math.ceil(x / 8), Math.ceil(y / 8), 1];
+    pass(this.name, () => this.renderer.compute(this.traceNode, groups(this.traced.value)));
+    pass(`${this.name} past`, () => this.renderer.compute(this.accumulateNodes[this.count % 2], groups(this.camera.size.value)));
+    pass(`${this.name} show`, () => { this.renderer.setRenderTarget(target); this.screens[this.count % 2].render(this.renderer); });
+  }
+}

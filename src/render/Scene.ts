@@ -10,9 +10,11 @@ import { Camera } from './Camera';
 import { StarLayer } from './cells/StarLayer';
 import { WebLayer } from './cells/WebLayer';
 import type { Layer, Moment, RunPass } from './Layer';
+import { RunawayLayer } from './runaway/RunawayLayer';
 import { GalaxyLayer } from './galaxy/GalaxyLayer';
 import { Finish } from './post/Finish';
 import type { Detail } from './quality';
+import { TrailLayer } from './trail/TrailLayer';
 
 /** Everything that is drawn: a list of layers, furthest first, then the finish that turns their light into a picture. */
 export class Scene {
@@ -20,6 +22,8 @@ export class Scene {
   readonly hole: BlackHoleLayer;
   readonly galaxy: GalaxyLayer;
   private readonly web: WebLayer;
+  private readonly trail: TrailLayer;
+  private readonly runaway: RunawayLayer;
   private readonly bodies: BodiesLayer;
   readonly finish: Finish;
   private readonly camera = new Camera();
@@ -31,8 +35,10 @@ export class Scene {
     this.hole = new BlackHoleLayer(renderer, this.camera, this.lens, stars, sagittariusA);
     this.galaxy = new GalaxyLayer(renderer, this.camera, this.lens.noise);
     this.web = new WebLayer(renderer, this.camera, space);
+    this.trail = new TrailLayer(renderer, this.camera, this.lens.noise);
     this.bodies = new BodiesLayer(renderer, this.camera, this.lens.noise);
-    this.layers = [this.web, this.galaxy, new StarLayer(renderer, this.camera, space), this.hole, this.bodies];
+    this.runaway = new RunawayLayer(renderer, this.camera, this.lens, space, this.web, this.trail);
+    this.layers = [this.web, this.galaxy, this.trail, new StarLayer(renderer, this.camera, space), this.runaway, this.hole, this.bodies];
     this.finish = new Finish(renderer);
   }
 
@@ -45,7 +51,7 @@ export class Scene {
   }
 
   /** Forgets past frames, after a jump. */
-  reset(): void { this.cut = true; this.hole.pass.reset(); this.galaxy.reset(); this.bodies.reset(); }
+  reset(): void { this.cut = true; this.hole.pass.reset(); this.galaxy.reset(); this.trail.reset(); this.bodies.reset(); }
 
   setDetail(detail: Detail): void { for (const layer of this.layers) layer.setDetail?.(detail); }
 
@@ -61,12 +67,15 @@ export class Scene {
     const presence = this.layers.map((layer) => layer.update(moment));
     this.web.hide(this.galaxy.standIn); // the volume takes the place of the small picture
     this.galaxy.hide(this.bodies.hides); // no need to trace what a planet hides
+    this.trail.hide(this.bodies.hides);
     const first = Math.max(0, presence.lastIndexOf('cover')); // whatever lies behind it stays hidden
     // A galaxy that is not drawn must not come back with old frames.
     if (first > this.layers.indexOf(this.galaxy)) this.galaxy.reset();
+    if (first > this.layers.indexOf(this.trail)) this.trail.reset();
     renderer.setRenderTarget(finish.target);
     // Alpha says how much glow may show. A covering black hole sets its own; planets and stars leave it alone.
-    renderer.setClearColor(0, presence[first] === 'cover' && this.layers[first] === this.hole ? 0 : 1);
+    const hole = this.layers[first] === this.hole || this.layers[first] === this.runaway;
+    renderer.setClearColor(0, presence[first] === 'cover' && hole ? 0 : 1);
     renderer.clear();
     renderer.autoClear = false; // layers add to each other
     this.layers.forEach((layer, i) => { if (i >= first && presence[i] !== 'rest') layer.draw(finish.target, pass); });

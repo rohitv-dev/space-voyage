@@ -160,8 +160,34 @@ const flights = {
     await drag(page, 300, 80, 60);
     await press(page, ['KeyW'], 5);
   } },
+  /** From the runaway's trail by hand towards its tip, to the black hole, and a third of the way round it. */
+  runaway: { query: 'shot=runaway-afar&distance=1.5&elevation=51.6', most: 60, fly: async (page) => {
+    await press(page, ['KeyW'], 4); // down to the trail
+    await drag(page, -560, 180, 90); // towards the tip
+    await press(page, ['ShiftLeft', 'KeyW'], 5);
+    await page.evaluate(() => window.voyage.flyTo('RBH-1'));
+    await landed(page, 40);
+    // Sideways while turning back towards it goes round: 0.45 of a radian a second, and 400 pixels to a radian.
+    await page.mouse.move(960, 540); await page.mouse.down();
+    const round = press(page, ['KeyD'], 5);
+    await page.evaluate(() => new Promise((done) => {
+      const canvas = document.querySelector('canvas');
+      const from = performance.now();
+      let last = from;
+      const step = (now) => {
+        const ms = now - last;
+        last = now;
+        canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, movementX: -0.18 * ms, movementY: 0 }));
+        now - from < 4650 ? requestAnimationFrame(step) : done();
+      };
+      requestAnimationFrame(step);
+    }));
+    await page.mouse.up();
+    await round;
+    await page.waitForTimeout(1000);
+  } },
   /** From Earth to real stars and galaxies, by themselves. */
-  ...Object.fromEntries([['sirius', 'Sirius'], ['betelgeuse', 'Betelgeuse'], ['andromeda', 'Andromeda Galaxy'], ['whirlpool', 'Whirlpool Galaxy']]
+  ...Object.fromEntries([['sirius', 'Sirius'], ['betelgeuse', 'Betelgeuse'], ['andromeda', 'Andromeda Galaxy'], ['whirlpool', 'Whirlpool Galaxy'], ['quasar', '3C 273']]
     .map(([name, goal]) => [name, { query: '', fly: async (page) => {
       await page.evaluate((to) => window.voyage.flyTo(to), goal);
       await landed(page, 120);
@@ -185,7 +211,7 @@ await withGame(async (open) => {
       return result;
     };
     const [timed] = await run(time);
-    const [log, pictures] = await run(watch, name === 'void' ? 4000 : name === 'andromeda-stars' ? 2000 : 1000);
+    const [log, pictures] = await run(watch, name === 'void' ? 4000 : name === 'andromeda-stars' ? 2000 : name === 'runaway' ? 1800 : 1000);
 
     let pops = 0;
     for (let i = 4; i < log.length - 3; i++) {

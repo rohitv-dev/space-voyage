@@ -23,7 +23,12 @@ await withGame(async (open) => {
     const page = await open(`${view}&repeat=${REPEAT}&${query}`);
     await page.waitForTimeout(500); // let the clock rise
     await page.evaluate(() => window.voyage.reset());
-    await page.waitForFunction(() => window.voyage.report().samples >= 45, null, { timeout: 15000 });
+    // A sky that is drawn over several frames and then rests would never count enough: start over until it is done.
+    await page.waitForFunction(() => {
+      const { passes, samples } = window.voyage.report();
+      if ('hole sky' in passes) window.voyage.reset();
+      return samples >= 45;
+    }, null, { timeout: 30000 });
     const { passes } = await page.evaluate(() => window.voyage.report());
     const each = Object.entries(passes).map(([name, ms]) => [name, ms / REPEAT]);
     results.push({ view, ms: each.reduce((sum, [, ms]) => sum + ms, 0), each, mhz: ask('clocks.gr') });

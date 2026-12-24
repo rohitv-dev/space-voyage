@@ -1,0 +1,220 @@
+import { wgsl, wgslFn } from 'three/tsl';
+import { FADE_OUT, GLOW, POINT, TINT } from '../../world/brightness';
+import { lensing } from '../blackhole/lensing.wgsl';
+import { lensMap, LENS_SIZE, skyAngle } from '../sky/sky.wgsl';
+import { COLUMNS, FACE_SCALE, FACES, ROWS } from './atlas';
+
+const float = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+const vector = (value: readonly number[]) => `vec3f(${value.map(float).join(', ')})`;
+const range = (value: readonly number[]) => value.map(float).join(', ');
+
+/** The atlas in a direction. */
+const atlasLight = wgsl(/* wgsl */ `
+fn atlasLight(atlas: texture_2d<f32>, s: sampler, d: vec3f) -> vec3f {
+  var rights = array<vec3f, 6>(${FACES.map((face) => vector(face.right)).join(', ')});
+  var ups = array<vec3f, 6>(${FACES.map((face) => vector(face.up)).join(', ')});
+  let a = abs(d);
+  var face = select(5, 4, d.z > 0.0);
+  var ahead = a.z;
+  if (a.x >= a.y && a.x >= a.z) { face = select(1, 0, d.x > 0.0); ahead = a.x; }
+  else if (a.y >= a.z) { face = select(3, 2, d.y > 0.0); ahead = a.y; }
+  let spot = vec2f(dot(d, rights[face]), -dot(d, ups[face])) / (ahead * ${float(FACE_SCALE)}) * 0.5 + 0.5;
+  let cell = vec2f(f32(face % ${COLUMNS}), f32(face / ${COLUMNS}));
+  return textureSampleLevel(atlas, s, (cell + spot) / vec2f(${COLUMNS}.0, ${ROWS}.0), 0.0).rgb;
+}`);
+
+/** The mean light of the whole sky, from points spread evenly over it. */
+export const skyMean = wgslFn(/* wgsl */ `
+fn skyMean(atlas: texture_2d<f32>, s: sampler) -> vec4f {
+  var sum = vec3f(0.0);
+  for (var i = 0; i < 4096; i++) {
+    let y = 1.0 - (f32(i) + 0.5) / 2048.0;
+    let turn = f32(i) * 2.39996323;
+    let flat = sqrt(max(1.0 - y * y, 0.0));
+    sum += atlasLight(atlas, s, vec3f(flat * cos(turn), y, flat * sin(turn)));
+  }
+  return vec4f(sum / 4096.0, 1.0);
+}`, [atlasLight]);
+
+/**
+ * The smooth light near the ring is that of countless stars. They are given as points fixed on the sky, so the bending
+ * itself draws each into a thin arc, longer the nearer it lies to the line through the hole, and twice over.
+ */
+const skyGrain = wgsl(/* wgsl */ `
+fn skyHash(cell: vec3i) -> vec4f {
+  var v = bitcast<vec3u>(cell) * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v ^= v >> vec3u(16u);
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return vec4f(vec4u(v, v.x * 2654435761u + v.y) >> vec4u(8u)) / 16777216.0;
+}
+
+// Points in cubes of side cell, cut by the sphere of the sky. d, radial, turning: the ray's direction and the two
+// ways across it on the sky. size: a star's radius. wide: what a pixel spans each way. The mean is 1.
+fn starGrain(d: vec3f, radial: vec3f, turning: vec3f, cell: f32, size: f32, wide: vec2f) -> vec3f {
+  let most = 0.5 * cell;
+  let wanted = sqrt(size * size + wide * wide);
+  let spread = min(wanted, vec2f(most));
+  let p = d / cell;
+  let first = vec3i(floor(p - 0.5));
+  var sum = vec3f(0.0);
+  for (var i = 0; i < 8; i++) {
+    let at = first + vec3i(i & 1, (i >> 1) & 1, i >> 2);
+    let h = skyHash(at);
+    let off = (vec3f(at) + h.xyz - p) * cell;
+    let q = vec3f(dot(off, radial) / spread.x, dot(off, turning) / spread.y, dot(off, d) / size);
+    let near = max(1.0 - dot(q, q), 0.0);
+    // Many faint ones and a few bright, one in five of them blue. The tints average to white.
+    let tint = select(vec3f(1.05, 0.99, 0.94), vec3f(0.8, 1.04, 1.24), fract(h.w * 37.0) > 0.8);
+    sum += tint * (3.0 * h.w * h.w * near * near);
+  }
+  let mean = 0.957 * size * spread.x * spread.y / (cell * cell * cell);
+  // Too fine for the pixels: the mean alone, or it would shimmer.
+  return mix(sum / mean, vec3f(1.0), smoothstep(most, 1.6 * most, max(wanted.x, wanted.y)));
+}
+
+// Slow unevenness, about 1 on average.
+fn skyPatches(d: vec3f) -> f32 {
+  let x = d / 0.022;
+  let cell = vec3i(floor(x));
+  let f = x - floor(x);
+  let w = f * f * (3.0 - 2.0 * f);
+  var sum = 0.0;
+  for (var i = 0; i < 8; i++) {
+    let c = vec3i(i & 1, (i >> 1) & 1, i >> 2);
+    let k = select(1.0 - w, w, c == vec3i(1));
+    sum += skyHash(cell + c).w * k.x * k.y * k.z;
+  }
+  return 0.55 + 0.95 * sum;
+}`);
+
+/**
+ * The sky around a bare hole, bent, with the lensed stars over it. eye: from the hole, in horizon radii. Returns light
+ * and how much of the glow may show: none inside the shadow. Under full presence it instead blends over what is there.
+ */
+export const lensPicture = wgslFn(/* wgsl */ `
+fn lensPicture(
+  lut: texture_2d<f32>, lutSampler: sampler, atlas: texture_2d<f32>, atlasSampler: sampler, mean: vec4f, stars: vec4f,
+  eye: vec3f, direction: vec3f, pixelAngle: f32, presence: f32,
+) -> vec4f {
+  let rc = length(eye);
+  let outward = eye / rc;
+  let side = cross(outward, direction);
+  let sine = length(side);
+  var across = normalize(cross(outward, select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(outward.x) > 0.9)));
+  if (sine > 1e-6) { across = cross(side, outward) / sine; }
+  // Seen from the hole's direction.
+  let seen = atan2(sine, -dot(outward, direction));
+  let half = 0.6 * pixelAngle;
+  let low = skyAngle(lut, lutSampler, max(seen - half, 0.0), rc);
+  let high = skyAngle(lut, lutSampler, min(seen + half, 3.14159265), rc);
+  var light = vec3f(0.0);
+  var cover = 0.0;
+  if (low > -1e8 && abs(high - low) < 0.003) {
+    let source = 0.5 * (low + high);
+    let d = sin(source) * across - cos(source) * outward;
+    light = atlasLight(atlas, atlasSampler, d);
+    cover = 1.0;
+    // How far the lens draws things out along the ring.
+    let stretched = abs(sin(seen)) / max(abs(sin(source)), 1e-4);
+    let grain = smoothstep(1.3, 4.0, stretched);
+    if (grain > 0.0) {
+      let radial = cos(source) * across + sin(source) * outward;
+      let turning = cross(outward, across);
+      let wide = 1.2 * pixelAngle * vec2f(abs(high - low) / (2.0 * half), 1.0 / stretched);
+      let grains = 0.68 + 0.3 * starGrain(d, radial, turning, 0.006, 0.0018, wide)
+        + 0.18 * starGrain(d, radial, turning, 0.016, 0.0042, wide);
+      light *= mix(vec3f(1.0), grains * skyPatches(d), grain);
+    }
+  } else if (high > -1e8) {
+    // Near the critical ray one pixel holds much sky: average exact rays across it, and past that take the sky's mean.
+    var before = low;
+    for (var i = 0; i < 32; i++) {
+      let source = skyAngle(lut, lutSampler, clamp(seen + half * ((f32(i) + 0.5) / 16.0 - 1.0), 0.0, 3.14159265), rc);
+      if (source > -1e8) {
+        // From a swallowed neighbour the gap is endless, which is right: it is at the very edge.
+        let blur = smoothstep(0.005, 0.04, abs(source - before));
+        light += mix(atlasLight(atlas, atlasSampler, sin(source) * across - cos(source) * outward), mean.rgb, blur) / 32.0;
+        cover += 1.0 / 32.0;
+      }
+      before = source;
+    }
+  }
+  light += stars.rgb * cover;
+  // While fading in, the shadow is far smaller than a pixel.
+  return vec4f(light * presence, select(presence, cover, presence >= 1.0));
+}`, [skyAngle, atlasLight, lensing, skyGrain]);
+
+const starLight = wgsl('var<private> homeStarLight: vec4f;');
+
+/**
+ * Places one image of one of a home's stars, as placeStar does, but with the light, width, colour and fade of
+ * placeCellStar, which it equals where the hole bends nothing. star: light-years from the hole, and luminosity.
+ * look: heat, and how far it is seen.
+ */
+export const placeHomeStar = wgslFn(/* wgsl */ `
+fn placeHomeStar(
+  lens: texture_2d<f32>, lensSampler: sampler, star: vec4f, look: vec4f, second: f32, eye: vec3f, unit: f32,
+  right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, density: f32,
+) -> vec4f {
+  let nothing = vec4f(0.0);
+  let away = star.xyz - eye * unit;
+  let d = length(away);
+  let edge = 1.0 - smoothstep(${range(FADE_OUT)}, d / look.y);
+  if (edge <= 0.0) { return nothing; }
+  let straight = away / d;
+  let rc = length(eye);
+  let hole = -eye / rc;
+  let side = straight - hole * dot(hole, straight);
+  let sine = max(length(side), 1e-7);
+  let angle = atan2(sine, dot(hole, straight));
+  let bends = d > 0.5 * rc * unit;
+  if (second > 0.5 && !bends) { return nothing; }
+  let truth = select(angle, -angle, second > 0.5);
+  var seen = angle;
+  var radial = 1.0;
+  if (bends) {
+    let row = lensRow(truth, rc);
+    let step = 3.0 / ${LENS_SIZE}.0;
+    seen = truth + textureSampleLevel(lens, lensSampler, vec2f(row, 0.5), 0.0).x;
+    let before = textureSampleLevel(lens, lensSampler, vec2f(row - step, 0.5), 0.0).x;
+    let after = textureSampleLevel(lens, lensSampler, vec2f(row + step, 0.5), 0.0).x;
+    let span = 2.0 * step * asinh(3.14159265 / lensScale(rc)) * sqrt(truth * truth + lensScale(rc) * lensScale(rc));
+    radial = clamp(1.0 + (after - before) / (2.0 * span), 0.0, 4.0);
+  }
+  let around = side / sine * select(1.0, -1.0, second > 0.5);
+  let ray = cos(seen) * hole + sin(seen) * around;
+  let z = dot(ray, forward);
+  if (z < 0.05) { return nothing; }
+  let spot = vec2f(dot(ray, right), dot(ray, up)) / (z * scale);
+  if (any(abs(spot) > vec2f(1.03))) { return nothing; }
+  let tangential = min(abs(sin(seen)) / sine, 40.0);
+  // The lens gathers more of its light. Capped, so a perfect alignment cannot flash. Behind the camera, see placeStar.
+  let behind = 1.0 - second * smoothstep(2.4, 2.9, angle);
+  let gathered = min(tangential * radial, 12.0) * behind;
+  let light = min(${float(GLOW.scale)} * pow(star.w * gathered / (d * d), ${float(GLOW.power)}), ${float(GLOW.most)}) * edge;
+  let sharp = ${float(POINT.width)} + ${float(POINT.grow)} * smoothstep(${range(POINT.from)}, light)
+    + ${float(POINT.bloom)} * log2(max(light / ${float(POINT.knee)}, 1.0));
+  let spread = light * density * 0.5 / (sharp * sharp);
+  if (spread < 0.0015) { return nothing; }
+  // Only what the lens stretches is wider than a point, and draws into arcs: much longer close to the ring.
+  let drawn = 0.62 * max(tangential - 1.0, 0.0);
+  let stretch = drawn + 0.9 * max(tangential - 3.0, 0.0);
+  let squeeze = 0.42 * max(radial - 1.0, 0.0);
+  // No longer than this, as the arcs are drawn straight, and a longer one would leave the ring's curve.
+  let along = min(sqrt(sharp * sharp + stretch * stretch), 26.0);
+  // The lens shows more of a star as it draws it out, so a longer arc is not as much fainter as it is longer.
+  let usual = min(sqrt(sharp * sharp + drawn * drawn), 16.0);
+  let more = pow(along / usual, 0.55);
+  let thick = sqrt(sharp * sharp + squeeze * squeeze);
+  let heat = look.x;
+  var tint = mix(${vector(TINT.orange)}, ${vector(TINT.white)}, smoothstep(${range(TINT.toWhite)}, heat));
+  tint = mix(tint, ${vector(TINT.blue)}, smoothstep(${range(TINT.toBlue)}, heat));
+  let tangent = cross(ray, around * cos(seen) - hole * sin(seen));
+  let slope = vec2f(dot(tangent, right), dot(tangent, up)) - vec2f(dot(ray, right), dot(ray, up)) / z * dot(tangent, forward);
+  // Its light spreads along the arc.
+  homeStarLight = vec4f(tint * spread * more * sharp * sharp / (along * thick), atan2(slope.y, slope.x));
+  return vec4f(spot, along, thick);
+}`, [lensMap, starLight]);
+
+export const readHomeStarLight = wgslFn('fn readHomeStarLight() -> vec4f { return homeStarLight; }', [starLight]);

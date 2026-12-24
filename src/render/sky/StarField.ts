@@ -10,12 +10,22 @@ import {
 import type { Stars } from '../../world/stars';
 import type { Lens } from '../blackhole/lightTable';
 import type { Camera, Eye } from '../Camera';
+import { placeHomeStar, readHomeStarLight } from '../runaway/runaway.wgsl';
 import { storageTexture } from '../textures';
 import { LENS_SIZE, lensEntry, placeStar, readStarLight } from './sky.wgsl';
 
 /** Most star images that can be on screen at once. */
 const MOST = 60000;
 const REACH = 3; // sprite half-width, in standard deviations
+
+/** The stars of a home around the hole, placed and lit as StarLayer draws them. */
+export interface HomeStars {
+  /** Eight numbers each: light-years from the hole and luminosity, then heat and how far it is seen. */
+  readonly data: Float32Array<ArrayBuffer>;
+  readonly capacity: number;
+  /** How many of them there are. */
+  count: number;
+}
 
 /**
  * Draws stars whose light the hole has bent. Compute refreshes the lens map, places every star and keeps
@@ -30,10 +40,12 @@ export class StarField {
   private readonly clearNode;
   private readonly placeNode;
   private readonly mesh: Mesh;
+  private readonly source: StorageBufferAttribute;
+  private readonly count = uniform(0, 'uint');
   /** Three.js wants one, though the shader places the stars itself. */
   private readonly unused = new OrthographicCamera();
 
-  constructor(private readonly renderer: WebGPURenderer, private readonly shared: Camera, position: Eye, lens: Lens, stars: Stars) {
+  constructor(private readonly renderer: WebGPURenderer, private readonly shared: Camera, position: Eye, lens: Lens, private readonly stars: Stars | HomeStars) {
     const lut = texture(lens.table), noise = texture3D(lens.noise);
     const { now: { right, up, forward }, scale } = shared, eye = position.now;
 
@@ -44,7 +56,9 @@ export class StarField {
       })).toWriteOnly();
     })().compute([LENS_SIZE / 64, 1, 1], [64, 1, 1]);
 
-    const source = storage(new StorageBufferAttribute(stars.data, 4), 'vec4').toReadOnly();
+    const home = 'capacity' in stars;
+    this.source = new StorageBufferAttribute(stars.data, 4);
+    const source = storage(this.source, 'vec4').toReadOnly();
     const spots = new StorageBufferAttribute(new Float32Array(MOST * 4), 4);
     const lights = new StorageBufferAttribute(new Float32Array(MOST * 4), 4);
     const draw = new IndirectStorageBufferAttribute(new Uint32Array([6, 0, 0, 0]), 1);
@@ -52,19 +66,28 @@ export class StarField {
     this.clearNode = Fn(() => { atomicStore(counter.element(uint(1)), uint(0)); })().compute(1);
 
     const lensMap = texture(lensTexture);
-    this.placeNode = Fn(() => {
-      const star = source.element(instanceIndex.div(uint(2)));
-      const spot = (placeStar({
-        lens: lensMap, lensSampler: sampler(lensMap), noise, noiseSampler: sampler(noise), star, seed: float(instanceIndex.div(uint(2))),
-        second: float(instanceIndex.mod(uint(2))), eye, unit: this.unit, right, up, forward, scale, density: this.density,
-      }) as unknown as Node<'vec4'>).toVar();
-      If(spot.z.greaterThan(0), () => {
-        const slot = atomicAdd(counter.element(uint(1)), uint(1)).toVar();
-        If(slot.lessThan(uint(MOST)), () => {
-          storage(spots, 'vec4').element(slot).assign(spot);
-          storage(lights, 'vec4').element(slot).assign(readStarLight() as unknown as Node<'vec4'>);
-        });
+    const keep = (spot: Node<'vec4'>, light: () => Node<'vec4'>) => If(spot.z.greaterThan(0), () => {
+      const slot = atomicAdd(counter.element(uint(1)), uint(1)).toVar();
+      If(slot.lessThan(uint(MOST)), () => {
+        storage(spots, 'vec4').element(slot).assign(spot);
+        storage(lights, 'vec4').element(slot).assign(light());
       });
+    });
+    const number = instanceIndex.div(uint(2)), second = float(instanceIndex.mod(uint(2)));
+    this.placeNode = home ? Fn(() => {
+      If(number.lessThan(this.count), () => {
+        const spot = (placeHomeStar({
+          lens: lensMap, lensSampler: sampler(lensMap), star: source.element(number.mul(uint(2))), look: source.element(number.mul(uint(2)).add(uint(1))),
+          second, eye, unit: this.unit, right, up, forward, scale, density: this.density,
+        }) as unknown as Node<'vec4'>).toVar();
+        keep(spot, () => readHomeStarLight() as unknown as Node<'vec4'>);
+      });
+    })().compute(stars.capacity * 2) : Fn(() => {
+      const spot = (placeStar({
+        lens: lensMap, lensSampler: sampler(lensMap), noise, noiseSampler: sampler(noise), star: source.element(number), seed: float(number),
+        second, eye, unit: this.unit, right, up, forward, scale, density: this.density,
+      }) as unknown as Node<'vec4'>).toVar();
+      keep(spot, () => readStarLight() as unknown as Node<'vec4'>);
     })().compute(stars.count * 2);
 
     const geometry = new BufferGeometry();
@@ -106,6 +129,12 @@ export class StarField {
     this.renderer.setRenderTarget(this.target);
     await this.renderer.compileAsync(this.mesh, this.unused);
     this.renderer.setRenderTarget(null);
+  }
+
+  /** Sends a home's stars again, after they changed. */
+  refresh(): void {
+    this.count.value = this.stars.count;
+    this.source.needsUpdate = true;
   }
 
   place(): void { this.renderer.compute([this.lensNode, this.clearNode, this.placeNode]); }

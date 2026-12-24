@@ -1,15 +1,18 @@
 import { horizonRadiusMetres, INNERMOST_STABLE_ORBIT } from '../physics/orbits';
 import { createFrame, type Position } from '../space/frames';
 import { AU, KM, LIGHT_YEAR, MEGAPARSEC } from '../space/units';
-import { add, cross, dot, scale, type Vec3 } from '../space/vec3';
+import { cross, dot, scale } from '../space/vec3';
 import { celestial, GALACTIC_POLE, TO_CENTRE } from './directions';
 import { starDensity, type GalaxyShape } from './galaxyShape';
+import { runawayPlaces } from './runaway';
 import { solarSystem } from './solarSystem';
 import type { GalaxyAxes } from './starCells';
 import type { Survey } from './surveys';
 import type { Place, Provider } from './types';
+import { sunOffset, universe } from './universe';
 
-export const universe = createFrame('universe', MEGAPARSEC, Infinity);
+export { sunInUniverse, universe } from './universe';
+
 export const milkyWayFrame = createFrame('galaxy', LIGHT_YEAR, 1e6, { frame: universe, offset: [0, 0, 0] });
 const centre = createFrame('system', AU, 1e6, { frame: milkyWayFrame, offset: [0, 0, 0] });
 const nearHole = createFrame('local', KM, 1e12, { frame: centre, offset: [0, 0, 0] });
@@ -37,13 +40,7 @@ export const sagittariusA = {
   },
 } as const;
 
-/** The Sun's distance from the centre, and height above the middle of the disc, in light-years. */
-const SUN_DISTANCE = 26670, SUN_HEIGHT = 55;
-export const sunPosition: Position = {
-  frame: milkyWayFrame, offset: add(scale(TO_CENTRE, -SUN_DISTANCE), scale(GALACTIC_POLE, SUN_HEIGHT)),
-};
-/** The same in the frame of the universe, in megaparsecs: the real galaxies are measured from there. */
-export const sunInUniverse: Vec3 = scale(sunPosition.offset, LIGHT_YEAR / MEGAPARSEC);
+export const sunPosition: Position = { frame: milkyWayFrame, offset: sunOffset };
 export const solar = solarSystem(sunPosition);
 export const { sun, earth, moon } = solar;
 
@@ -81,5 +78,5 @@ export const surveys: readonly Survey[] = [
   { name: 'The galactic centre', of: 'stars', centre: sagittariusA.position, radius: 40 * LIGHT_YEAR, source: 'It has stars of its own, see stars.ts' },
 ];
 
-const places: readonly Place[] = [earth, ...solar.places.filter((p) => p !== earth), sagittariusA, milkyWay, boötesVoid];
+const places: readonly Place[] = [earth, ...solar.places.filter((p) => p !== earth), sagittariusA, milkyWay, boötesVoid, ...runawayPlaces];
 export const handcrafted: Provider = { places: () => places };

@@ -4,7 +4,8 @@ import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3
 import { ECLIPTIC_POLE } from '../world/solarSystem';
 import { celestial } from '../world/directions';
 import { boötesVoid, earth, milkyWay, moon, sagittariusA, solar, sun, sunInUniverse, universe } from '../world/handcrafted';
-import { MEGAPARSEC } from '../space/units';
+import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
+import { leftGalaxy, rbh1, runawayTrail, trailLine, trailShape } from '../world/runaway';
 import type { Place } from '../world/types';
 
 /** A fixed view of a place. Distance is in its radii, angles in degrees. */
@@ -39,6 +40,25 @@ const virgoCluster: Place = {
   name: 'The Virgo cluster', origin: 'catalogue', position: { frame: universe, offset: add(sunInUniverse, scale(celestial(187.706, 12.391), 16.5)) },
   radius: MEGAPARSEC, closest: 0, arrival: { distance: 15, elevation: 0 },
 };
+
+/** Degrees round the pole of a place towards another, and `more` on. */
+function roundTo(place: Place, other: Place, more = 0): number {
+  const [, out, side] = basis(place);
+  const way = displacement(place.position, other.position);
+  return (Math.atan2(dot(way, side), dot(way, out)) * 180) / Math.PI + more;
+}
+/** So many light-years from the hole, in its radii. */
+const holeRadii = (lightYears: number) => (lightYears * LIGHT_YEAR) / rbh1.radius;
+
+/** A spot inside the trail, so many light-years behind the hole and to one side of its middle line. */
+function inTrail(lightYears: number, aside: number) {
+  const out = trailLine(trailShape.table, lightYears)[0] + aside, [, y] = trailShape.axes;
+  const [, from, side] = basis(rbh1);
+  return {
+    place: rbh1, distance: holeRadii(Math.hypot(lightYears, out)), elevation: (-Math.atan2(lightYears, Math.abs(out)) * 180) / Math.PI,
+    round: (Math.atan2(dot(y, side), dot(y, from)) * 180) / Math.PI + (out < 0 ? 180 : 0),
+  };
+}
 
 export const shots = {
   /** One light-year out. */
@@ -77,6 +97,16 @@ export const shots = {
   'milky-way': { place: milkyWay, distance: 2.4, elevation: 43, yaw: 0, pitch: 0, fov: 50 },
   'milky-way-side': { place: milkyWay, distance: 2.4, elevation: 4, round: 40, yaw: 0, pitch: 0, fov: 50 },
   void: { place: boötesVoid, distance: 0.12, elevation: 0, yaw: 0, pitch: 0, fov: 50 },
+  /** The whole trail, as a faint scratch. */
+  'runaway-afar': { place: runawayTrail, distance: 4.6, elevation: 25, round: roundTo(runawayTrail, sun), yaw: 0, pitch: 0, fov: 50 },
+  /** Among its stars, looking along it to the galaxy. */
+  'runaway-along': { ...inTrail(14000, 1100), look: leftGalaxy, yaw: 0, pitch: 0, fov: 60 },
+  /** The tip and the shock ahead of it. */
+  'runaway-tip': { place: rbh1, distance: holeRadii(26000), elevation: 12, round: roundTo(rbh1, sun), yaw: 0, pitch: -14, fov: 60 },
+  /** Straight on, the trail behind the bare hole is a ring about its shadow. */
+  'runaway-hole': { place: rbh1, distance: 16, elevation: 90, yaw: 0, pitch: 0, fov: 50 },
+  /** A little aside, two arcs. */
+  'runaway-hole-side': { place: rbh1, distance: 16, elevation: 86, yaw: 0, pitch: 0, fov: 50 },
 } satisfies Record<string, Shot>;
 
 export type ShotName = keyof typeof shots;

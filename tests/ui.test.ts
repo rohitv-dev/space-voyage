@@ -5,6 +5,7 @@ import { groupPlaces, metresTo } from '../src/ui/groups';
 import { searchPlaces } from '../src/ui/search';
 import { distanceText, nameInside, originMark, originText, speedText } from '../src/ui/words';
 import { boötesVoid, earth, handcrafted, milkyWay, sagittariusA, sun } from '../src/world/handcrafted';
+import { runawayPlaces } from '../src/world/runaway';
 import type { Place } from '../src/world/types';
 
 const star: Place = { ...sun, name: 'Star ABC', origin: 'imagined' };
@@ -44,7 +45,7 @@ describe('the list of destinations', () => {
     expect(groups[0].places[0]).toBe(earth);
     expect(groups[0].places).toContain(sun);
     expect(groups[1].places).toEqual([sagittariusA, star]);
-    expect(groups[2].places).toEqual([milkyWay, boötesVoid, galaxy]);
+    expect(groups[2].places).toEqual([milkyWay, boötesVoid, ...runawayPlaces, galaxy]);
     expect(groups.flatMap((group) => group.places)).toHaveLength(all.length);
   });
 

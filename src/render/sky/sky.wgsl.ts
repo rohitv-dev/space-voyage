@@ -23,7 +23,7 @@ fn skyAngle(lut: texture_2d<f32>, s: sampler, seen: f32, distance: f32) -> f32 {
  * angles are the second image, on the far side of the hole. It stores apparent minus true angle.
  * Entries crowd around zero, at the scale of the Einstein ring, so it works from any distance.
  */
-const lensMap = wgsl(/* wgsl */ `
+export const lensMap = wgsl(/* wgsl */ `
 fn lensScale(distance: f32) -> f32 { return sqrt(2.0 / distance); }
 fn lensAngle(t: f32, distance: f32) -> f32 {
   let k = lensScale(distance);

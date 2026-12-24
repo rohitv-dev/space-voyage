@@ -1,6 +1,7 @@
 import type { Position } from '../space/frames';
 import type { Vec3 } from '../space/vec3';
 import type { GalaxyShape } from './galaxyShape';
+import type { TrailShape } from './runaway';
 
 /** Where an object comes from. "imagined" objects are always labelled as such to the player. */
 export type Origin = 'catalogue' | 'handcrafted' | 'imagined';
@@ -19,6 +20,8 @@ export interface BlackHole {
   readonly dopplerStrength: number;
   /** How many times faster than reality the gas moves. */
   readonly timeScale: number;
+  /** No disc: nothing is falling into it. */
+  readonly bare?: true;
 }
 
 /** Look of one star, planet or moon. */
@@ -46,7 +49,8 @@ export interface Place {
   /** The camera is gently held outside this distance, in radii. 0 for things you can fly through. */
   readonly closest: number;
   /** Where an automatic flight ends: distance in radii, and radians above the place's equator. */
-  readonly arrival: { readonly distance: number; readonly elevation: number };
+  /** above: always on the side of its axis, whichever side the camera comes from. */
+  readonly arrival: { readonly distance: number; readonly elevation: number; readonly above?: true };
   /** Its north pole. Straight up if missing. */
   readonly axis?: Vec3;
   /** One short sentence for the label. */
@@ -55,6 +59,8 @@ export interface Place {
   readonly blackHole?: BlackHole;
   readonly body?: Body;
   readonly galaxy?: GalaxyShape;
+  /** A thin line of young stars, with its centre halfway along. */
+  readonly trail?: TrailShape;
   /** An empty region. It never sets the pace of flight. */
   readonly empty?: true;
   /** What it is in a catalogue, if it comes from one. */
