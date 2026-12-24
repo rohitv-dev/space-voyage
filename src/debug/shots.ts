@@ -7,6 +7,7 @@ import { boötesVoid, earth, milkyWay, moon, sagittariusA, solar, sun, sunInUniv
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { leftGalaxy, rbh1, runawayTrail, trailLine, trailShape } from '../world/runaway';
 import type { Place } from '../world/types';
+import { quasar } from '../world/quasar';
 
 /** A fixed view of a place. Distance is in its radii, angles in degrees. */
 export interface Shot {
@@ -60,6 +61,19 @@ function inTrail(lightYears: number, aside: number) {
   };
 }
 
+/** So many light-years from the quasar, in its radii. */
+const quasarRadii = (lightYears: number) => (lightYears * LIGHT_YEAR) / quasar.radius;
+/** The height of the sun above the quasar's disc, in degrees: the side it is seen from at home. */
+function seenFrom(): number {
+  const way = displacement(quasar.position, sun.position);
+  return (Math.asin(dot(way, quasar.axis) / Math.hypot(...way)) * 180) / Math.PI;
+}
+/** A spot beside the jet: so many light-years along it, and to one side. */
+const besideJet = (along: number, aside: number) => ({
+  place: quasar, distance: quasarRadii(Math.hypot(along, aside)), elevation: (Math.atan2(along, aside) * 180) / Math.PI,
+  round: roundTo(quasar, sun, 75),
+});
+
 export const shots = {
   /** One light-year out. */
   speck: { distance: 7.449e5, elevation: 16, yaw: 0, pitch: 0, fov: 50 },
@@ -98,15 +112,23 @@ export const shots = {
   'milky-way-side': { place: milkyWay, distance: 2.4, elevation: 4, round: 40, yaw: 0, pitch: 0, fov: 50 },
   void: { place: boötesVoid, distance: 0.12, elevation: 0, yaw: 0, pitch: 0, fov: 50 },
   /** The whole trail, as a faint scratch. */
-  'runaway-afar': { place: runawayTrail, distance: 4.6, elevation: 25, round: roundTo(runawayTrail, sun), yaw: 0, pitch: 0, fov: 50 },
-  /** Among its stars, looking along it to the galaxy. */
-  'runaway-along': { ...inTrail(14000, 1100), look: leftGalaxy, yaw: 0, pitch: 0, fov: 60 },
+  'runaway-afar': { place: runawayTrail, distance: 1.7, elevation: 25, round: roundTo(runawayTrail, sun), yaw: 0, pitch: 0, fov: 50 },
+  /** In the river of its stars, looking along it to the galaxy. */
+  'runaway-along': { ...inTrail(8000, 0), look: leftGalaxy, yaw: 0, pitch: 0, fov: 60 },
   /** The tip and the shock ahead of it. */
   'runaway-tip': { place: rbh1, distance: holeRadii(26000), elevation: 12, round: roundTo(rbh1, sun), yaw: 0, pitch: -14, fov: 60 },
   /** Straight on, the trail behind the bare hole is a ring about its shadow. */
   'runaway-hole': { place: rbh1, distance: 16, elevation: 90, yaw: 0, pitch: 0, fov: 50 },
   /** A little aside, two arcs. */
   'runaway-hole-side': { place: rbh1, distance: 16, elevation: 86, yaw: 0, pitch: 0, fov: 50 },
+  /** As from home, nearer: the blinding point, its galaxy and the jet to one side. */
+  'quasar-afar': { place: quasar, distance: quasarRadii(520000), elevation: seenFrom(), round: roundTo(quasar, sun), yaw: 0, pitch: 0, fov: 50 },
+  /** Beside the jet's outer knots, looking back along it to the quasar. */
+  'quasar-jet': { ...besideJet(235000, 75000), yaw: -8, pitch: 13, fov: 60 },
+  /** Close beside the brightest knot, looking back along the jet to the core. */
+  'quasar-along': { ...besideJet(148000, 9000), yaw: 0, pitch: 18, fov: 64 },
+  'quasar-galaxy': { place: quasar, distance: quasarRadii(150000), elevation: 16, round: roundTo(quasar, sun, 60), yaw: 0, pitch: 0, fov: 60 },
+  'quasar-disc': { place: quasar, distance: 36, elevation: 14, yaw: 0, pitch: 0, fov: 56 },
 } satisfies Record<string, Shot>;
 
 export type ShotName = keyof typeof shots;

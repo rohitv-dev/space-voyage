@@ -15,6 +15,12 @@ fn discColour(heat: f32) -> vec3f {
   return vec3f(c.rg, c.b / sqrt(sqrt(1.0 + over * over * over * over)));
 }
 
+// A quasar's far hotter gas: deep violet-blue, then blue-white.
+fn hotColour(heat: f32) -> vec3f {
+  let h = max(heat, 0.0);
+  return vec3f(0.36, 0.56, 1.0) * pow(vec3f(h), vec3f(2.6, 2.2, 1.5)) + vec3f(0.07, 0.0, 0.05) * h;
+}
+
 // Half-thickness relative to its maximum: thin near the hole, fuller further out, tapering at the rim.
 fn discProfile(r: f32, disc: vec4f) -> f32 {
   let x = (r - disc.x) / (disc.y - disc.x);
@@ -88,7 +94,9 @@ fn gasAt(
   // The outer gas cools to a dark red before it thins out, so the disc has no visible rim.
   let cool = 1.0 - 0.3 * smoothstep(0.5, 0.95, r / disc.y);
   let heat = cool * (0.62 + disc.w) * pow(disc.x * 1.6 / r, 1.3) * (0.14 + 1.16 * strand);
-  let glow = discColour(heat * mix(1.0, shift, 0.6)) * pow(shift, look.y) * look.x * 2.2;
+  var colour = discColour(heat * mix(1.0, shift, 0.6));
+  if (disc.w > 0.5) { colour = hotColour(heat * mix(1.0, shift, 0.6)); }
+  let glow = colour * pow(shift, look.y) * look.x * 2.2;
   // Gas thins out around the camera, so flying through the disc shows streams rather than fog.
   return Gas(glow, exp(-height * height) * discEdge(r, disc) * (0.5 + 2.6 * strand) * mix(1.0, 0.1, closeness));
 }

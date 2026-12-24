@@ -4,6 +4,7 @@ import { AU, KM, LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { cross, dot, scale } from '../space/vec3';
 import { celestial, GALACTIC_POLE, TO_CENTRE } from './directions';
 import { starDensity, type GalaxyShape } from './galaxyShape';
+import { quasar, quasarPlaces } from './quasar';
 import { runawayPlaces } from './runaway';
 import { solarSystem } from './solarSystem';
 import type { GalaxyAxes } from './starCells';
@@ -76,7 +77,8 @@ export const surveys: readonly Survey[] = [
   { name: 'The Local Group', of: 'galaxies', centre: milkyWay.position, radius: 1.2 * MEGAPARSEC, source: 'Its real galaxies come from the catalogue' },
   { name: 'The nearest stars', of: 'stars', centre: sunPosition, radius: 4.2 * LIGHT_YEAR, source: 'No star lies closer than Proxima Centauri' },
   { name: 'The galactic centre', of: 'stars', centre: sagittariusA.position, radius: 40 * LIGHT_YEAR, source: 'It has stars of its own, see stars.ts' },
+  { name: quasar.name, of: 'galaxies', centre: quasar.position, radius: 0.4 * MEGAPARSEC, source: 'Its galaxy is placed by hand' },
 ];
 
-const places: readonly Place[] = [earth, ...solar.places.filter((p) => p !== earth), sagittariusA, milkyWay, boötesVoid, ...runawayPlaces];
+const places: readonly Place[] = [earth, ...solar.places.filter((p) => p !== earth), sagittariusA, milkyWay, boötesVoid, ...runawayPlaces, ...quasarPlaces];
 export const handcrafted: Provider = { places: () => places };

@@ -169,7 +169,7 @@ export class GalaxyLayer implements Layer {
     const g = best.galaxy;
     // A round galaxy has no dust to darken it: from inside, its glow is all around, and would drown its stars.
     const round = g.arms ? 1 : INSIDE_ROUND + (1 - INSIDE_ROUND) * smooth(0.25, 1.6, 1 / size);
-    this.brightness.value = 0.36 * (0.07 + 0.93 * smooth(0.02, 0.42, 1 / size)) * round * clear;
+    this.brightness.value = 0.36 * (0.07 + 0.93 * smooth(0.02, 0.42, 1 / size)) * round * clear * (g.glow ?? 1);
     this.plan.value.set(g.arms, 1 / Math.tan(g.pitch), g.turn, g.seed);
     this.build.value.set(g.disc, g.thickness, g.bulge, g.bar);
     this.offset.value.set(...haltonOffset(this.count));

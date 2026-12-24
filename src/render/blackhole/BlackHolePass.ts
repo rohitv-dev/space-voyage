@@ -44,11 +44,11 @@ export class BlackHolePass {
   private count = 0;
   private time = 0;
 
-  /** sky: picture of the stars, their light already bent. */
-  constructor(private readonly renderer: WebGPURenderer, private readonly camera: Camera, eye: Eye, lens: Lens, sky: Texture) {
+  /** view: where the camera looks, turned to the hole's own axes. sky: picture of the stars, their light already bent. */
+  constructor(private readonly renderer: WebGPURenderer, private readonly camera: Camera, eye: Eye, view: Pick<Camera, 'now' | 'before'>, lens: Lens, sky: Texture) {
     const [direct, motion] = this.small;
     const lut = texture(lens.table), noise = texture3D(lens.noise);
-    const { now, before, scale, size, pixelAngle } = camera;
+    const { scale, size, pixelAngle } = camera, { now, before } = view;
     const shared = {
       lut, lutSampler: sampler(lut), noise, soft: texture3D(softenNoise(lens.noise)), noiseSampler: sampler(noise),
       eye: eye.now, disc: this.disc, look: this.look,

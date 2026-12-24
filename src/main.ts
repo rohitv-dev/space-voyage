@@ -25,7 +25,7 @@ import { nearestGalaxy, whereabouts, type NearestGalaxy } from './world/whereabo
 import type { Place } from './world/types';
 import { loadCatalogue } from './world/catalogue/load';
 import { loadStars } from './world/loadStars';
-import { milkyWayHome } from './world/home';
+import { milkyWayHome, quasarHome } from './world/home';
 import { runawayHome } from './world/runaway';
 import { Space } from './world/space';
 
@@ -54,7 +54,7 @@ async function start(): Promise<void> {
     throw new PlayerError('The stars could not be made. Refresh to try again.');
   };
   const [catalogue, stars] = await Promise.all([loadCatalogue(), loadStars(options.stars, 11).catch(failed)]);
-  const space = new Space(undefined, catalogue, [milkyWayHome, runawayHome]), voyage = new Voyage(space, options.opening, options.beside);
+  const space = new Space(undefined, catalogue, [milkyWayHome, runawayHome, quasarHome]), voyage = new Voyage(space, options.opening, options.beside);
   /** A listed place by its name, or a catalogue object. */
   const destination = (name: string) => voyage.places.find((place) => place.name === name) ?? space.catalogue!.byName(name);
   let { opening, beside } = options;

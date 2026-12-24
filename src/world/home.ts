@@ -7,6 +7,7 @@ import type { Recipe } from './cells.worker';
 import { sidesOf, TO_CENTRE } from './directions';
 import type { GalaxyShape } from './galaxyShape';
 import { crowdNearSun, milkyWay, milkyWayAxes, sunPosition, surveys } from './handcrafted';
+import { quasarGalaxy } from './quasar';
 import { mixSeed } from './random';
 import { STAR_SIZES, type GalaxyAxes } from './starCells';
 import { gapsFor } from './surveys';
@@ -65,3 +66,6 @@ export function homeOf(place: Galaxy, id: Identity): Home {
     recipe: { kind: 'stars', key, settings: [seed, place.galaxy, axesOf(place), { crowding: crowdNearSun, colours: 'byPlace' }] },
   };
 }
+
+/** The stars of the galaxy around 3C 273, which is always there to choose. */
+export const quasarHome = homeOf(quasarGalaxy, { from: 'catalogue', key: '3c273' });

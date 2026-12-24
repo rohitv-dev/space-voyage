@@ -1,5 +1,6 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import { sagittariusA } from '../world/handcrafted';
+import { quasar, quasarJet } from '../world/quasar';
 import type { Space } from '../world/space';
 import type { Stars } from '../world/stars';
 import { BlackHoleLayer } from './blackhole/BlackHoleLayer';
@@ -10,6 +11,7 @@ import { Camera } from './Camera';
 import { StarLayer } from './cells/StarLayer';
 import { WebLayer } from './cells/WebLayer';
 import type { Layer, Moment, RunPass } from './Layer';
+import { JetLayer } from './jet/JetLayer';
 import { RunawayLayer } from './runaway/RunawayLayer';
 import { GalaxyLayer } from './galaxy/GalaxyLayer';
 import { Finish } from './post/Finish';
@@ -25,6 +27,7 @@ export class Scene {
   private readonly trail: TrailLayer;
   private readonly runaway: RunawayLayer;
   private readonly bodies: BodiesLayer;
+  private readonly jet: JetLayer;
   readonly finish: Finish;
   private readonly camera = new Camera();
   private readonly layers: readonly Layer[];
@@ -32,13 +35,14 @@ export class Scene {
 
   constructor(private readonly renderer: WebGPURenderer, space: Space, stars: Stars) {
     this.lens = { table: createLightTable(renderer), noise: createNoise(7) };
-    this.hole = new BlackHoleLayer(renderer, this.camera, this.lens, stars, sagittariusA);
+    this.hole = new BlackHoleLayer(renderer, this.camera, this.lens, stars, sagittariusA, [{ place: quasar, axes: quasarJet.axes }]);
     this.galaxy = new GalaxyLayer(renderer, this.camera, this.lens.noise);
     this.web = new WebLayer(renderer, this.camera, space);
     this.trail = new TrailLayer(renderer, this.camera, this.lens.noise);
     this.bodies = new BodiesLayer(renderer, this.camera, this.lens.noise);
     this.runaway = new RunawayLayer(renderer, this.camera, this.lens, space, this.web, this.trail);
-    this.layers = [this.web, this.galaxy, this.trail, new StarLayer(renderer, this.camera, space), this.runaway, this.hole, this.bodies];
+    this.jet = new JetLayer(renderer, this.camera, quasar, quasarJet, this.lens.noise);
+    this.layers = [this.web, this.galaxy, this.trail, new StarLayer(renderer, this.camera, space), this.runaway, this.hole, this.jet, this.bodies];
     this.finish = new Finish(renderer);
   }
 
@@ -51,7 +55,7 @@ export class Scene {
   }
 
   /** Forgets past frames, after a jump. */
-  reset(): void { this.cut = true; this.hole.pass.reset(); this.galaxy.reset(); this.trail.reset(); this.bodies.reset(); }
+  reset(): void { this.cut = true; this.hole.pass.reset(); this.galaxy.reset(); this.trail.reset(); this.jet.reset(); this.bodies.reset(); }
 
   setDetail(detail: Detail): void { for (const layer of this.layers) layer.setDetail?.(detail); }
 

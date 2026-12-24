@@ -13,6 +13,8 @@ export interface GalaxyShape {
   readonly disc: number;
   readonly thickness: number;
   readonly bulge: number;
+  /** How bright its glow is drawn, if not as usual. */
+  readonly glow?: number;
   /** Half-length of the central bar, or 0. */
   readonly bar: number;
 }
