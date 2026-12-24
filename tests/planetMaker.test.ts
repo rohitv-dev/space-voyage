@@ -81,7 +81,7 @@ describe('TRAPPIST-1', () => {
     const away = planets().map((p) => length(displacement(trappist1.star.position, p.position)) / KM / 1e6);
     [1.73, 2.36, 3.33, 4.38, 5.76, 7.01, 9.26].forEach((far, i) => expect(away[i]).toBeCloseTo(far, 6));
     // The game's year over b's is as the real ones are.
-    const years = planets().map((p) => planets()[0].orbit!.rate / p.orbit!.rate);
+    const years = planets().map((p) => planets()[0].orbit!.rate! / p.orbit!.rate!);
     [1.51, 2.42, 4.05, 6.1, 9.21, 12.35, 18.77].forEach((days, i) => expect(years[i]).toBeCloseTo(days / 1.51, 6));
     expect(planets().slice(0, 2).map((p) => p.body!.kind)).toEqual(['world', 'world']);
     // No thick air.

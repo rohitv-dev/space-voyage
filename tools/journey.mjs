@@ -194,6 +194,14 @@ const flights = {
       await page.waitForTimeout(1000);
     }
   } },
+  /** From Earth to the Moon, and on to Mars, as they move. */
+  planets: { query: '', most: 80, fly: async (page) => {
+    for (const goal of ['The Moon', 'Mars']) {
+      await page.evaluate((to) => window.voyage.flyTo(to), goal);
+      await landed(page, 60);
+      await page.waitForTimeout(1000);
+    }
+  } },
   /** From Earth to Daphnis, and slowly by hand along its gap. */
   daphnis: { query: '', most: 80, fly: async (page) => {
     await page.evaluate(() => window.voyage.flyTo('Daphnis'));
@@ -227,7 +235,7 @@ await withGame(async (open) => {
       return result;
     };
     const [timed] = await run(time);
-    const [log, pictures] = await run(watch, name === 'void' ? 4000 : name === 'andromeda-stars' ? 2000 : name === 'runaway' || name === 'daphnis' ? 1800 : name === 'trappist' ? 2500 : 1000);
+    const [log, pictures] = await run(watch, name === 'void' ? 4000 : name === 'andromeda-stars' ? 2000 : name === 'runaway' || name === 'daphnis' ? 1800 : name === 'trappist' || name === 'planets' ? 2500 : 1000);
 
     let pops = 0;
     for (let i = 4; i < log.length - 3; i++) {

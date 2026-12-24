@@ -11,7 +11,8 @@ import { galaxyPlace, starPlace } from '../world/imagined';
 import { handcrafted, milkyWay, milkyWayFrame, universe } from '../world/handcrafted';
 import { homeOf, milkyWayHome, WORLD_SEED, type Home } from '../world/home';
 import { nearest, room } from '../world/nearest';
-import { orbitTo, PLANET_SEEN } from '../world/orbiting';
+import { shareAt } from '../world/clock';
+import { ORBITS_MOVE, orbitTo, PLANET_SEEN } from '../world/orbiting';
 import { imaginedPlanets } from '../world/planets';
 import { mixSeed } from '../world/random';
 import type { Space } from '../world/space';
@@ -112,15 +113,18 @@ export class Voyage {
   /** Seconds since the last look for something to visit. */
   private unlooked = 0;
   private readonly real = handcrafted.places();
-  /** Seconds the game has run, which the planets move by. */
+  /** The clock that everything moves by: seconds of the game at full pace, and the share of that pace it runs at. */
   private time = 0;
+  private share = 1;
   private readonly carry = new Carry();
 
-  constructor(readonly space: Space, opening: View, beside: Place) {
+  /** time: of the clock, to start at. */
+  constructor(readonly space: Space, opening: View, beside: Place, time = 0) {
     space.visited.length = 0;
     // Another game may have left them elsewhere.
-    for (const { orbit } of this.real) if (orbit) orbitTo(orbit, 0);
+    this.setTime(time);
     this.flight = startFlight(opening, beside);
+    this.takeUp(beside);
     this.room = this.measureRoom();
   }
 
@@ -129,6 +133,20 @@ export class Voyage {
     return this.visits.length ? [...this.real, ...this.visits.flatMap((visit) => [visit.place, ...visit.planets])] : this.real;
   }
   get near(): Place { return nearest(this.places, this.flight.position); }
+  get clock(): { time: number; share: number } { return { time: this.time, share: this.share }; }
+
+  /** How many times faster than really time runs at a place now. undefined where nothing moves. */
+  faster(place: Place): number | undefined {
+    return ORBITS_MOVE && place.faster ? place.faster * this.share : undefined;
+  }
+
+  /** Puts the world at a time of the clock. The camera stays where it is. */
+  setTime(time: number): void {
+    this.time = time;
+    for (const { orbit } of this.places) if (orbit) orbitTo(orbit, time);
+  }
+
+  private fitClock(): void { this.share = shareAt(this.places, this.flight.position); }
 
   /**
    * Metres of room around the camera, which set the pace of free flight. stopping: an automatic flight is ending, so go
@@ -185,9 +203,10 @@ export class Voyage {
     this.handOver(seconds);
   }
 
-  /** Moves the planets on, and the camera with the one it is by. */
+  /** Moves the clock and the places on, and the camera with the one it is by. */
   private moveWorld(seconds: number): void {
-    this.time += seconds;
+    this.fitClock();
+    this.time += seconds * this.share;
     const moved = this.carry.step(this.places, this.flight.position, this.trip?.goal, seconds, this.time);
     if (!moved.some(Boolean)) return;
     const along = (flight: Flight): Flight => ({ ...flight, position: rebase(move(flight.position, moved)) });
@@ -270,6 +289,7 @@ export class Voyage {
     const goal = this.recall(destination);
     this.arriveAt(goal);
     this.flight = arrivalAt(goal, this.flight);
+    this.takeUp(goal);
   }
 
   /** Stands at a view of a destination, measured in its radii, for the tools. Returns the place it became. */
@@ -277,17 +297,26 @@ export class Voyage {
     const goal = this.recall(destination);
     this.flight = startFlight(view(goal), goal);
     this.arriveAt(goal);
+    this.takeUp(goal);
     return goal;
   }
 
   /** After a jump, only the goal is still visited, and shows exactly at once. */
   private arriveAt(goal: Place): void {
-    this.carry.snap(goal);
     const own = this.ofPlace(goal), host = own?.host; // and a star's galaxy
     for (let i = this.visits.length - 1; i >= 0; i--) {
       if (this.visits[i] !== own && this.visits[i] !== host) this.remove(i);
       else this.visits[i].progress = this.visits[i].paced = 1;
     }
+  }
+
+  /**
+   * Once the camera has been put somewhere, the planets' hold on it and the clock suit the spot at once. along: the
+   * place to go with if it moves, rather than whatever is near.
+   */
+  private takeUp(along?: Place): void {
+    this.carry.snap(this.places, this.flight.position, along);
+    this.fitClock();
   }
 
   /** After a move: fills the cells around the camera, and sets the pace to suit what is there. */
@@ -300,7 +329,7 @@ export class Voyage {
   get spot(): Spot {
     const near = this.near, visit = this.ofPlace(near);
     const { position, forward, up, fov } = this.flight;
-    const spot: Spot = { near: near.name, offset: displacement(near.position, position), forward, up, fov };
+    const spot: Spot = { near: near.name, offset: displacement(near.position, position), forward, up, fov, time: this.time };
     if (!visit) return spot;
     // Whose an imagined star is, unless it is the Milky Way's.
     const { host, home } = visit;
@@ -309,13 +338,16 @@ export class Voyage {
   }
 
   /** Comes back to a saved spot, at rest. False if it makes no sense here, and then nothing has changed. */
-  restore({ near, offset, forward, up, fov, imagined, real, galaxy, home }: Spot): boolean {
+  restore({ near, offset, forward, up, fov, time, imagined, real, galaxy, home }: Spot): boolean {
+    const before = this.time;
     let place = this.real.find((one) => one.name === near);
-    if (imagined || real) {
-      // Everything is looked up before anything is visited.
-      const own = this.foundAgain({ imagined, real }), from = galaxy && this.foundAgain(galaxy);
-      const fixed = this.space.fixed.find((one) => one.key === home);
-      if (!own || (galaxy && !from) || (home !== undefined && !fixed)) return false;
+    // Everything is looked up before anything is visited.
+    const own = (imagined || real) && this.foundAgain({ imagined, real }), from = galaxy && this.foundAgain(galaxy);
+    const fixed = this.space.fixed.find((one) => one.key === home);
+    if (((imagined || real) && !own) || (galaxy && !from) || (home !== undefined && !fixed)) return false;
+    // The world first: the position is measured from where the place was then.
+    this.setTime(time);
+    if (own) {
       const galaxyVisit = from && this.visitOf(this.visit(from.found, from.kind));
       const host: Host | undefined = galaxyVisit ? { home: galaxyVisit.home!, host: galaxyVisit } : fixed && { home: fixed };
       // A star of another home than the Milky Way is told apart by whose it is.
@@ -328,12 +360,14 @@ export class Voyage {
     const outside = (one: Place) => length(displacement(one.position, position!)) >= one.radius * one.closest * 0.999999;
     if (!position || place!.name !== near || !this.places.every(outside)) {
       for (let i = this.visits.length - 1; i >= 0; i--) this.remove(i);
+      this.setTime(before);
       return false;
     }
     this.arriveAt(place!);
     const right = normalize(cross(forward, up));
     this.trip = this.ship = this.looked = undefined;
     this.flight = { position, velocity: [0, 0, 0], drive: [0, 0, 0], forward, right, up: cross(right, forward), fov, turning: 0 };
+    this.takeUp();
     return true;
   }
 
@@ -547,7 +581,7 @@ export class Voyage {
   }
 
   moment(seconds: number, step: number, snap = false): Moment {
-    return { pose: this.flight, places: this.places, visited: this.visits, space: this.space, seconds, step, snap };
+    return { pose: this.flight, places: this.places, visited: this.visits, space: this.space, seconds, clock: this.time, step, snap };
   }
 
   /** Distance from a place, in its radii. */

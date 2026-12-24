@@ -1,9 +1,9 @@
 /**
- * Moves the planets on, and takes the camera along with one of them: the goal of a flight, or else the planet it is
- * close to. Its share comes and goes over a second, so that nothing jerks, and the camera's own speed knows nothing of
- * it: flight works beside a moving planet as beside one that stands.
+ * Moves the places on, and takes the camera along with one of them: the goal of a flight, or else the one it is close
+ * to. Its share comes and goes over a second, so that nothing jerks, and the camera's own speed knows nothing of it:
+ * flight works beside a moving planet as beside one that stands.
  */
-import { displacement, type Position } from '../space/frames';
+import { displacement, type Frame, type Position } from '../space/frames';
 import { add, length, scale, sub, type Vec3 } from '../space/vec3';
 import { smooth } from '../world/galaxyShape';
 import { orbitTo } from '../world/orbiting';
@@ -11,67 +11,79 @@ import type { Place } from '../world/types';
 
 /** Seconds for the camera to take up a planet's motion, or to let go of it. */
 const EASE = 1;
-/** A planet takes along a camera within this many radii, or within this many seconds of its way: beyond, it can be caught. */
-const RADII = 60, SECONDS = 3;
-/** And the goal of a flight from this many sizes of its orbit, while its motion still looks small. */
-const ORBITS = 4;
-/** During a flight, the planet being left carries the camera until it is this many of its radii away. */
-const LEAVING = 30;
 /** The one carrying holds on until this much further. */
 const HOLD = 1.25;
+const STILL: Vec3 = [0, 0, 0];
 
 export class Carry {
   /** How far each has taken over, 0..1. */
   private readonly shares = new Map<Place, number>();
   private held?: Place;
 
-  /** After a jump: at once with the goal, if it moves. */
-  snap(goal: Place): void {
+  /** After a jump: at once with the goal if it moves, and otherwise with what would be chosen here. */
+  snap(places: readonly Place[], at: Position, goal?: Place): void {
     this.shares.clear();
-    this.held = goal.orbit && goal;
+    this.held = undefined;
+    this.held = goal?.orbit ? goal : this.choose(places, at);
     if (this.held) this.shares.set(this.held, 1);
   }
 
   private choose(places: readonly Place[], at: Position, goal?: Place): Place | undefined {
     const { held } = this;
     if (goal && held && held !== goal) {
-      // Not where the goal is that near to it too, as its moons are: the camera could never leave for them.
-      const near = LEAVING * held.radius;
-      if (length(displacement(held.position, at)) < near && length(displacement(held.position, goal.position)) > near) return held;
+      // Not where the goal is that near to it too, or it to the goal, as moons are: the camera could never leave for them.
+      const near = held.orbit!.leaveWithin, both = Math.max(near, goal.orbit?.leaveWithin ?? 0);
+      if (length(displacement(held.position, at)) < near && length(displacement(held.position, goal.position)) > both) return held;
     }
     let best: Place | undefined, least = Infinity;
     for (const place of goal ? [goal] : places) {
       const { orbit, radius, position } = place;
       if (!orbit) continue;
-      const distance = length(displacement(position, at)), size = orbit.radius * position.frame.unit;
-      let reach = goal ? Math.max(ORBITS * size, RADII * radius) : Math.max(RADII * radius, SECONDS * orbit.rate * size);
-      if (place === this.held) reach *= HOLD;
+      const distance = length(displacement(position, at));
+      const reach = (goal ? orbit.goalWithin : orbit.within) * (place === held ? HOLD : 1);
       // The nearest for its size.
-      const nearness = distance / radius / (place === this.held ? HOLD : 1);
+      const nearness = distance / radius / (place === held ? HOLD : 1);
       if (distance < reach && nearness < least) { best = place; least = nearness; }
     }
     return best;
   }
 
   /**
-   * Moves every planet to where it is at this time, and says how far the camera goes with them, in metres.
-   * goal: that of the automatic flight under way.
+   * Moves every place to where it is at this time of the clock, and says how far to move the camera, in metres. It may
+   * be inside a frame that moves, which takes it along by itself: that much is taken off.
+   * goal: that of the automatic flight under way. seconds: of the game.
    */
   step(places: readonly Place[], at: Position, goal: Place | undefined, seconds: number, time: number): Vec3 {
     this.held = this.choose(places, at, goal);
     if (this.held && !this.shares.has(this.held)) this.shares.set(this.held, 0);
-    // Copied, as the offsets are written over.
-    const before = new Map([...this.shares.keys()].map((place) => [place, add(place.position.offset, [0, 0, 0])]));
-    for (const place of places) if (place.orbit) orbitTo(place.orbit, time);
-    let moved: Vec3 = [0, 0, 0], all = 0;
+    // How far each frame and each place in its frame went, in metres.
+    const frames = new Map<Frame, Vec3>(), own = new Map<Place, Vec3>();
+    for (const place of places) {
+      const { orbit, position } = place;
+      if (!orbit) continue;
+      const before = add(orbit.at, STILL); // copied, as it is written over
+      orbitTo(orbit, time);
+      const went = sub(orbit.at, before);
+      if (orbit.frame) frames.set(orbit.frame, scale(went, orbit.frame.parent!.unit));
+      else own.set(place, scale(went, position.frame.unit));
+    }
+    const carried = (frame: Frame | null): Vec3 => {
+      let sum = STILL;
+      for (; frame; frame = frame.parent) sum = add(sum, frames.get(frame) ?? STILL);
+      return sum;
+    };
+    let moved = STILL, weights = 0, shares = 0;
     for (const [place, share] of this.shares) {
       const next = Math.min(1, Math.max(0, share + ((place === this.held ? 1 : -1) * seconds) / EASE));
       if (!next) { this.shares.delete(place); continue; }
       this.shares.set(place, next);
       const weight = smooth(0, 1, next);
-      moved = add(moved, scale(sub(place.position.offset, before.get(place)!), weight * place.position.frame.unit));
-      all += weight;
+      moved = add(moved, scale(add(own.get(place) ?? STILL, carried(place.position.frame)), weight));
+      weights += weight;
+      shares += next;
     }
-    return scale(moved, 1 / Math.max(1, all));
+    // By the shares together, so that the hold does not weaken while it passes from one to another.
+    if (weights) moved = scale(moved, smooth(0, 1, Math.min(1, shares)) / weights);
+    return sub(moved, carried(at.frame));
   }
 }

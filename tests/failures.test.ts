@@ -230,7 +230,7 @@ describe('which addresses count as asking for something', () => {
   it('counts every option the game reads, also among others', () => {
     // Those the tools use, and the rest that readOptions knows.
     const used = ['shot=tilted', 'clean', 'frames=40', 'time=20', 'repeat=4', 'move=orbit', 'truth', 'scale=0.5', 'steps=96', 'distance=2',
-      'elevation=1', 'fov=60', 'yaw=180', 'pitch=0', 'round=0', 'stars=10', 'width=100', 'height=100'];
+      'elevation=1', 'fov=60', 'yaw=180', 'pitch=0', 'round=0', 'stars=10', 'width=100', 'height=100', 'clock=100', 'turning'];
     for (const option of used) {
       expect(asksForAnything(`?utm_source=x&${option}`), option).toBe(true);
       expect(() => readOptions(`?${option}`), option).not.toThrow();

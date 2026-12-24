@@ -4,6 +4,7 @@ import {
 } from 'three/webgpu';
 import { mix, positionGeometry, sampler, screenCoordinate, texture3D, uniform, vec4 } from 'three/tsl';
 import { cross, dot, normalize, scale, sub, type Vec3 } from '../../space/vec3';
+import { turnedAxes } from '../../world/clock';
 import { sidesOf } from '../../world/directions';
 import { seededRandom } from '../../world/random';
 import { UP, type Body, type Place, type Surface } from '../../world/types';
@@ -57,6 +58,7 @@ export class BodiesLayer implements Layer {
   private readonly unused = new OrthographicCamera();
   private density = 1;
   private drift = 0;
+  private clock = 0;
   private shown: Shown[] = [];
   /** The way to the Sun for a planet whose rings are lit their own way, in space. */
   relight: (place: Place) => Vec3 | undefined = () => undefined;
@@ -105,7 +107,8 @@ export class BodiesLayer implements Layer {
   /** Takes the wanted detail at once in the next frame, when the view is new anyway. */
   reset(): void { this.cut = true; }
 
-  update({ pose, places, visited, seconds, step }: Moment): Presence {
+  update({ pose, places, visited, seconds, clock, step }: Moment): Presence {
+    this.clock = clock;
     const most = this.cut || step < 0 ? 1 : step / EASING, { value } = this.ground;
     value.set(ease(value.x, this.goal.x, most), ease(value.y, this.goal.y, most));
     this.cut = false;
@@ -134,6 +137,8 @@ export class BodiesLayer implements Layer {
     // Everything is turned to the body's own axes here, so the shader never needs to.
     const { seed } = nature;
     let { axes } = nature;
+    // Ground, clouds and storms turn with the axes. The light and the rings stay where they are.
+    if (body.day) axes = turnedAxes(axes, body.day, this.clock);
     // A world that faces its star turns with it: x stays under the star.
     if (body.locked) {
       const y = axes[1], x = normalize(sub(sun, scale(y, dot(sun, y))));

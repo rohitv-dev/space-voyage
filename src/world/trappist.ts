@@ -8,14 +8,12 @@ import { AU, KM, LIGHT_YEAR } from '../space/units';
 import { normalize, scale, type Vec3 } from '../space/vec3';
 import { luminosityOf } from './brightness';
 import { celestial, sidesOf } from './directions';
-import { fasterText } from './orbiting';
+import { FASTER } from './clock';
 import { describe, makeWorld, planetPlaces, SOLAR_RADIUS, type Planet, type StarFacts } from './planets';
 import { starFrame } from './solarSystem';
 import type { Place, Surface } from './types';
 
 const DAY = 86400;
-/** Its year of 36 hours takes a little over two minutes. */
-const FASTER = 1000;
 const STAR: StarFacts = { mass: 0.0898, radius: 0.119, luminosity: 0.000553, temperature: 2566 };
 
 /** Radius and mass in Earths, distance in millions of km, light where Earth gets 1, year in days. */
@@ -50,8 +48,9 @@ export function trappist(sunAt: Position): { star: Place; places: Place[] } {
   const at = starFrame(move(sunAt, scale(sight, 40.7 * LIGHT_YEAR)));
   const star: Place = {
     name: 'TRAPPIST-1', origin: 'handcrafted', position: at, radius: STAR.radius * SOLAR_RADIUS, closest: 1.3,
-    arrival: { distance: 6, elevation: 0.1 },
-    about: `A real red dwarf with seven planets. Their surfaces are imagined.${fasterText(FASTER)}`,
+    // At full pace b's year of 36 hours takes a little over two minutes.
+    arrival: { distance: 6, elevation: 0.1 }, faster: FASTER,
+    about: 'A real red dwarf with seven planets. Their surfaces are imagined.',
     // Its absolute visual magnitude is 18.4: from Earth it cannot be seen.
     body: { kind: 'star', colour: [1, 0.46, 0.2], seed: 2306, glow: { luminosity: luminosityOf(18.4), reach: 8 } },
   };

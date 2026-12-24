@@ -2,7 +2,7 @@
 
 A relaxing space exploration game that runs in your browser. No combat, no timers, no way to fail.
 
-You start above Earth, and nothing moves until you do. Circle the planets, drift among the stars, or leave the galaxy, in any direction and for as long as you like. There are no loading screens.
+You start above Earth. The planets turn and go round the Sun 1,000 times faster than in reality, and time slows to its real speed as you come down to the ground or to Saturn's rings. Circle the planets, drift among the stars, or leave the galaxy, in any direction and for as long as you like. There are no loading screens.
 
 A refresh brings you back to where you were. A new tab starts above Earth.
 
@@ -13,7 +13,7 @@ Two places to try:
 
 What is real, and what is not:
 
-- Distances and sizes are true. The planets stand where they were on 23 December 2026, on their oval, tilted orbits, and do not move.
+- Distances and sizes are true. The planets and the Moon start where they were on 23 December 2026, and turn and move along their real oval, tilted orbits.
 - The planets, Earth included, have the right size and general look, but their land, clouds and craters are made up.
 - About 110,000 stars are real ones from a catalogue, with their places, brightness and colours. You can fly to them, and find them by name or by HD or HIP number. Their surfaces are imagined, and so are their sizes, which are estimates. Some distances are uncertain, and the label says which.
 - About 10,000 galaxies are real ones too, with their places, brightness, sizes and tilts. Andromeda, the Magellanic Clouds and many more can be found by name or by Messier, NGC or IC number. Their arms and other details are imagined, and some distances are uncertain or estimated from redshifts.

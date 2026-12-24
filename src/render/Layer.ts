@@ -32,6 +32,8 @@ export interface Moment {
   readonly space: Space;
   /** The time in the world, in seconds. */
   readonly seconds: number;
+  /** The time of the clock that planets turn and move by (world/clock.ts). */
+  readonly clock: number;
   /** Seconds since the last frame, or negative after a jump. */
   readonly step: number;
   /** Adapts the exposure at once, for pictures that must repeat exactly. */

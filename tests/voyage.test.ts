@@ -9,7 +9,8 @@ import { AU, MEGAPARSEC } from '../src/space/units';
 import { dot, length, normalize } from '../src/space/vec3';
 import { fillCells } from '../src/world/cells';
 import { cook } from '../src/world/cells.worker';
-import { boötesVoid, earth, milkyWay, milkyWayFrame, moon, sagittariusA, universe } from '../src/world/handcrafted';
+import { boötesVoid, earth, handcrafted, milkyWay, milkyWayFrame, moon, sagittariusA, universe } from '../src/world/handcrafted';
+import { orbitTo } from '../src/world/orbiting';
 import { Space } from '../src/world/space';
 import type { Place } from '../src/world/types';
 
@@ -19,6 +20,8 @@ const ahead: FlightInput = { ...still, move: [0, 0, 1] };
 
 async function begin(shot: (typeof shots)[keyof typeof shots], place: Place): Promise<Voyage> {
   const space = new Space((recipe) => { const source = cook(recipe); return (cells) => Promise.resolve(fillCells(source, cells)); });
+  // A shot is measured with the planets at time 0, and an earlier test may have left them elsewhere.
+  for (const { orbit } of handcrafted.places()) if (orbit) orbitTo(orbit, 0);
   const voyage = new Voyage(space, viewFromShot(shot), place);
   await space.settle(voyage.flight.position);
   return voyage;
@@ -115,6 +118,8 @@ const drag: FlightInput = { ...still, turn: [0.01, 0.004, 0.003] };
 /** Half a turn, spread over three seconds. */
 const BACKWARDS = 180;
 const backwards: FlightInput = { ...still, turn: [Math.PI / BACKWARDS, 0, 0] };
+/** A step of one of two games side by side. They share the planets, so each first puts its own world back. */
+const own = (voyage: Voyage, input = still) => { voyage.setTime(voyage.clock.time); voyage.step(input, step); };
 const run = (voyage: Voyage, frames: number, input = still) => { for (let i = 0; i < frames; i++) voyage.step(input, step); };
 
 describe('looking around during an automatic flight', () => {
@@ -124,8 +129,8 @@ describe('looking around during an automatic flight', () => {
     looking.flyTo(boötesVoid);
     let frames = 0, lookedBack = false, apart = 0;
     for (; frames < 120 * 60 && plain.trip; frames++) {
-      plain.step(still, step);
-      looking.step(drag, step);
+      own(plain);
+      own(looking, drag);
       const a = plain.flight, b = looking.flight;
       expect(b.position.frame).toBe(a.position.frame);
       expect(b.position.offset).toEqual(a.position.offset);
@@ -146,6 +151,7 @@ describe('looking around during an automatic flight', () => {
       voyage.flyTo(goal);
       let usual = 0;
       for (; usual < 120 * 60 && plain.trip; usual++) plain.step(still, step);
+      voyage.setTime(0); // the other game has moved the planets they share
       let frames = 0, fastest = 0;
       for (; frames < 120 * 60 && voyage.trip; frames++) {
         const before = voyage.flight;

@@ -53,7 +53,7 @@ async function start(): Promise<void> {
     throw new PlayerError('The stars could not be made. Refresh to try again.');
   };
   const [catalogue, stars] = await Promise.all([loadCatalogue(), loadStars(options.stars, 11).catch(failed)]);
-  const space = new Space(undefined, catalogue, fixedHomes), voyage = new Voyage(space, options.opening, options.beside);
+  const space = new Space(undefined, catalogue, fixedHomes), voyage = new Voyage(space, options.opening, options.beside, options.clock);
   /** A listed place by its name, or a catalogue object. */
   const destination = (name: string) => voyage.places.find((place) => place.name === name) ?? space.catalogue!.byName(name);
   let { opening, beside } = options;
@@ -167,7 +167,7 @@ async function start(): Promise<void> {
       lookedAround = now;
       around = nearestGalaxy(voyage.space, voyage.places, voyage.flight.position);
     }
-    label.show({ place, flyingTo, metres: metresTo(flyingTo ?? place, voyage.flight.position), speed: length(voyage.flight.velocity), nearest: around });
+    label.show({ place, flyingTo, faster: voyage.faster(place), metres: metresTo(flyingTo ?? place, voyage.flight.position), speed: length(voyage.flight.velocity), nearest: around });
     overlay.endFrame(now, [
       `quality       ${quality.label}, detail ${Math.round(quality.level * 100)}%`,
       `near          ${voyage.near.name}, ${voyage.distance(voyage.near).toPrecision(4)} radii, ${voyage.flight.position.frame.name} frame`,
@@ -181,6 +181,8 @@ async function start(): Promise<void> {
     if (filling) return;
     const at = (truth ? frames - 1 : played) / 60;
     if (played++ >= (truth ? 96 : frames)) { finished = true; return; }
+    // The camera is measured from its place, so it stays beside one that has moved on.
+    if (options.turning) voyage.setTime(options.clock + at);
     voyage.flight = startFlight(move(opening, at), beside);
     space.update(voyage.flight.position, 1 / 60);
     // Wait for new cells, so that the pictures always repeat.
@@ -207,6 +209,7 @@ async function start(): Promise<void> {
     distance: () => voyage.distance(sagittariusA),
     exposure: () => scene.finish.reading(),
     checkTable: () => checkTable(renderer, scene.lens.table),
+    clock: () => voyage.clock,
   };
 }
 

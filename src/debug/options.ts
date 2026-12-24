@@ -24,13 +24,17 @@ export interface Options {
   readonly truth: boolean;
   /** Fixes the time in the world. */
   readonly time?: number;
+  /** Where the clock of the planets starts: seconds of the game at full pace. */
+  readonly clock: number;
+  /** Scripted runs move the planets on from there, which otherwise stand. */
+  readonly turning: boolean;
   readonly quality: FixedQuality;
 }
 
 /** Every name that the game reads from the address. Nothing else can be asked for below. */
 const NAMES = [
   'shot', 'distance', 'elevation', 'round', 'yaw', 'pitch', 'fov', 'stars', 'clean', 'repeat', 'frames', 'move', 'truth', 'time',
-  'width', 'height', 'scale', 'steps', 'ground', 'beside',
+  'width', 'height', 'scale', 'steps', 'ground', 'beside', 'clock', 'turning',
 ] as const;
 type Name = (typeof NAMES)[number];
 
@@ -76,6 +80,8 @@ export function readOptions(address: string): Options {
     move: pick<Record<MoveName, (view: View, seconds: number) => View>>(moves, 'move', 'still'),
     truth: query.has('truth'),
     time: number('time'),
+    clock: number('clock') ?? 0,
+    turning: query.has('turning'),
     quality: {
       fixed: (['clean', 'repeat', 'frames', 'scale', 'steps', 'ground'] as const).some((name) => query.has(name)),
       width: number('width'), height: number('height'), scale: number('scale'), steps: number('steps'), ground: number('ground'),

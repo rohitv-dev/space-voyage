@@ -3,7 +3,7 @@
  * with the waves its moon Daphnis raises, and the light they are seen in. Edges and gaps are real; broad colours are
  * set by eye after Cassini's pictures; the finer ringlets are imagined.
  */
-import { add, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
+import { add, dot, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { seededRandom } from './random';
 
 /** The radius of the game's Saturn. The rings keep their real radii. */
@@ -11,6 +11,14 @@ export const SATURN_KM = 58232;
 /** All that the table covers. */
 export const RINGS = { from: 66900, to: 140500 } as const;
 export const KEELER = { middle: 136505, half: 21 } as const;
+/** Where the rings that can be seen well begin, and where they end. */
+const SOLID = [74660, RINGS.to] as const;
+
+/** Km from a point to the flat rings. eye: km from Saturn's middle. pole: the axis they lie across. */
+export function kmToRings(eye: Vec3, pole: Vec3): number {
+  const height = dot(eye, pole), out = length(sub(eye, scale(pole, height)));
+  return Math.hypot(Math.max(0, SOLID[0] - out, out - SOLID[1]), height);
+}
 /** Half its size: away from Saturn, along the pole, and along its orbit. */
 export const DAPHNIS_HALF: Vec3 = [3.7, 3.2, 4.6];
 

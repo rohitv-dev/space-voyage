@@ -6,7 +6,7 @@ import type { Position } from '../space/frames';
 import { AU } from '../space/units';
 import { add, cross, normalize, scale, type Vec3 } from '../space/vec3';
 import { sidesOf } from './directions';
-import { fasterText, orbitTo, type Orbiting } from './orbiting';
+import { circling, orbitTo } from './orbiting';
 import { mixSeed, seededRandom } from './random';
 import type { Body, Place, Surface } from './types';
 
@@ -218,11 +218,11 @@ export function planetPlaces(
     const make = (
       title: string, radius: number, body: Body, axis: Vec3, words: string, aside?: Vec3, other?: readonly string[],
     ): Place => {
-      const orbit: Orbiting = { ...circle, at: [0, 0, 0], aside };
+      const orbit = circling({ ...circle, aside }, system.unit, radius);
       orbitTo(orbit, 0);
       return {
-        name: title, aliases: other, origin, position: { frame: system, offset: orbit.at }, orbit, radius, closest: 1.03, axis,
-        arrival: { distance: body.rings ? 5.5 : 3.6, elevation: 0.25 }, about: words + fasterText(faster), body,
+        name: title, aliases: other, origin, position: { frame: system, offset: orbit.at }, orbit, faster, radius, closest: 1.03, axis,
+        arrival: { distance: body.rings ? 5.5 : 3.6, elevation: 0.25 }, about: words, body,
       };
     };
     const radius = facts.radius * EARTH_RADIUS;

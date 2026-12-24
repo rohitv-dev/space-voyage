@@ -21,8 +21,9 @@ import { cook, type Recipe } from '../src/world/cells.worker';
 import { GALACTIC_POLE } from '../src/world/directions';
 import { GALAXY_SIZES } from '../src/world/galaxyCells';
 import { VOLUME_FROM } from '../src/world/galaxyShape';
-import { boötesVoid, earth, milkyWay, milkyWayFrame, moon, sunInUniverse, surveys, universe } from '../src/world/handcrafted';
+import { boötesVoid, earth, handcrafted, milkyWay, milkyWayFrame, moon, sunInUniverse, surveys, universe } from '../src/world/handcrafted';
 import { galaxyAxis, galaxyKind } from '../src/world/imagined';
+import { orbitTo } from '../src/world/orbiting';
 import { galaxyRecipe, Space, starRecipe } from '../src/world/space';
 import { isPlace, type Place } from '../src/world/types';
 import { nearestGalaxy, whereabouts } from '../src/world/whereabouts';
@@ -57,6 +58,8 @@ const numberOf = (i: number) => blocks.objectAt({ from: 'catalogue', key: catalo
 const valuesOf = (i: number) => blocks.data.slice(numberOf(i) * STRIDE, (numberOf(i) + 1) * STRIDE);
 
 const begin = async (space = newSpace()) => {
+  // A shot is measured with the planets at time 0, and an earlier test may have left them elsewhere.
+  for (const { orbit } of handcrafted.places()) if (orbit) orbitTo(orbit, 0);
   const voyage = new Voyage(space, viewFromShot(shots.earth), earth);
   await voyage.settle();
   return voyage;
@@ -291,9 +294,11 @@ describe('being near the Magellanic Clouds, as from Earth', () => {
   it('visits one of them, and changes nothing else', async () => {
     const voyage = await begin(), plain = await begin(newSpace(false));
     const seen = new Set<Place>();
+    // The two games share the planets, so each first puts its own world back.
+    const own = (one: Voyage) => { one.setTime(one.clock.time); one.step(still, step); };
     for (let i = 0; i < 300; i++) {
-      voyage.step(still, step);
-      plain.step(still, step);
+      own(voyage);
+      own(plain);
       for (const visit of voyage.visited) seen.add(visit.place);
     }
     expect([...seen].map((place) => place.name)).toEqual(['Large Magellanic Cloud']);
@@ -309,8 +314,8 @@ describe('being near the Magellanic Clouds, as from Earth', () => {
       voyage.flyTo(goal);
       plain.flyTo(goal);
       for (let i = 0; i < 90 * 60 && (voyage.trip || plain.trip); i++) {
-        voyage.step(still, step);
-        plain.step(still, step);
+        own(voyage);
+        own(plain);
         await Promise.resolve();
         expect(voyage.visited.length).toBeLessThanOrEqual(4);
         expect(length(displacement(voyage.flight.position, plain.flight.position))).toBeLessThanOrEqual(1e-6 * length(voyage.flight.velocity) * step + 1);

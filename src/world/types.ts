@@ -62,6 +62,8 @@ export interface Body {
   readonly ownRings?: true;
   /** The star that lights it. */
   readonly sun?: Position;
+  /** Real seconds for one turn against the stars, negative when backwards seen from its axis. See clock.ts. */
+  readonly day?: number;
   /** It shows that star the same face always. */
   readonly locked?: true;
   /** A star's light from afar: brightness at one light-year, and how far it is seen in light-years (see Found.reach). */
@@ -89,8 +91,10 @@ export interface Place {
   // What it is. At most one of these.
   readonly blackHole?: BlackHole;
   readonly body?: Body;
-  /** How it goes round its star, if it does while the game runs. */
+  /** How it moves, if it does while the game runs. */
   readonly orbit?: Orbiting;
+  /** How many times faster than really its system runs at the clock's full pace. */
+  readonly faster?: number;
   readonly galaxy?: GalaxyShape;
   /** A thin line of young stars, with its centre halfway along. */
   readonly trail?: TrailShape;

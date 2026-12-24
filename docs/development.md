@@ -44,9 +44,13 @@
 
 **Jumps and refreshes.** `game/Jump.ts` runs a jump behind a black screen: it puts the camera where a flight would end (`arrivalAt` in `flight/flyTo.ts`), waits for the cells, and redraws afresh. `game/spot.ts` keeps the player's position in `sessionStorage`, only when the address has no options. Change its version when the saved form changes.
 
-**Planets.** `physics/kepler.ts` puts each on its oval, tilted orbit from the elements in `world/solarSystem.ts` (JPL's table for 1800 to 2050), all at one fixed date.
+**Planets.** `physics/kepler.ts` puts each on its oval, tilted orbit from the elements in `world/solarSystem.ts` (JPL's table for 1800 to 2050), and `world/moon.ts` the Moon. At time 0 of the clock it is 23 December 2026. Each planet has a frame, whose origin is what moves; the Moon and Daphnis have offsets in their planet's frames. A body with a `day` turns: `BodiesLayer` turns its axes, so the light and the rings need nothing.
 
-**Worlds of other stars.** `world/planets.ts` makes a world from a seed and a few facts by rules, and the planets of an imagined star, which `Voyage` makes and forgets with the star. `world/trappist.ts` is TRAPPIST-1. They move, sped up, as `world/orbiting.ts` says (`ORBITS_MOVE` stops them all). A planet has no frame: its offset in its system's frame is written anew each step, and `game/carry.ts` takes the camera along with the one it is by or flying to. From beyond `PLANET_SEEN`, neither the label, F nor the pace of flight takes a planet.
+**The clock.** `world/clock.ts`. Everything moves and turns by one clock, `FASTER` (1,000) times faster than really at full pace; an imagined system has its own rate (`Place.faster`). The share of full pace depends on the camera's place alone: it eases to real speed from 2 radii down to 0.1 above a solid or cloudy ball, and from 150,000 km down to 10,000 from Saturn's rings. `Voyage` owns it, and a saved spot keeps its time.
+
+**Worlds of other stars.** `world/planets.ts` makes a world from a seed and a few facts by rules, and the planets of an imagined star, which `Voyage` makes and forgets with the star. `world/trappist.ts` is TRAPPIST-1. A planet of theirs has no frame: its offset in its system's frame is written anew each step.
+
+**Moving places.** `Place.orbit` (`world/orbiting.ts`) is a path through time, and how near the camera must be to be taken along. `ORBITS_MOVE` stops all of them, and the turning. `game/carry.ts` moves them and takes the camera with the one it is by or flying to, less whatever a frame it is in already does. From beyond `PLANET_SEEN`, neither the label, F nor the pace of flight takes a planet. Shots are measured at time 0.
 
 **Search.** `matchNames` in `ui/search.ts` scores names already made plain, so that a long list can keep them ready.
 
@@ -68,7 +72,7 @@
 | `node tools/shots.mjs folder` | Saves the review shots. `sh tools/compare.sh folder` puts them beside the references |
 | `node tools/truth.mjs "shot=tilted&move=orbit"` | Compares the fast picture with a perfect one |
 
-The tools need Chrome. Sheets and comparisons also need ImageMagick, and timings need `nvidia-smi`. Pictures go to `captures/`, which Git ignores. Add options such as `?shot=tilted&distance=20` to the page address to open a view directly; `src/debug/options.ts` lists them all. `beside=Sirius` starts beside a real star, at the shot's distance in its radii; `beside=Andromeda` beside a real galaxy, as a flight there ends. The shots `orion`, `orion-wide`, `big-dipper` and `southern-cross` look at the sky from beside the Sun, as do `andromeda-from-earth` and `magellanic`. `virgo` looks at the Virgo cluster from outside it. A new option must be added to its list of names: only those turn off saving the player's place.
+The tools need Chrome. Sheets and comparisons also need ImageMagick, and timings need `nvidia-smi`. Pictures go to `captures/`, which Git ignores. Add options such as `?shot=tilted&distance=20` to the page address to open a view directly; `src/debug/options.ts` lists them all. `beside=Sirius` starts beside a real star, at the shot's distance in its radii; `beside=Andromeda` beside a real galaxy, as a flight there ends. The shots `orion`, `orion-wide`, `big-dipper` and `southern-cross` look at the sky from beside the Sun, as do `andromeda-from-earth` and `magellanic`. `virgo` looks at the Virgo cluster from outside it. `clock=600` starts the planets' clock that many seconds of full pace in; scripted runs leave them standing there, unless `turning` is added. A new option must be added to its list of names: only those turn off saving the player's place.
 
 **Before and after a refactor,** capture the same shots and compare them. Scripted shots repeat almost exactly: a few pixels differ, because overlapping stars are added in a varying order.
 

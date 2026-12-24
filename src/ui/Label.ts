@@ -1,6 +1,6 @@
 import type { Place } from '../world/types';
 import type { NearestGalaxy } from '../world/whereabouts';
-import { distanceText, nameInside, nearestText, originText, speedText } from './words';
+import { distanceText, nameInside, nearestText, originText, speedText, timeText } from './words';
 
 const PAUSE = 125; // milliseconds between updates
 const LINGER = 6000; // milliseconds before the label fades
@@ -15,6 +15,8 @@ export interface LabelState {
   readonly flyingTo?: Place;
   /** Inside an empty region: takes the place of the distance to it. */
   readonly nearest?: NearestGalaxy;
+  /** How many times faster than really time runs at `place`, where anything moves. */
+  readonly faster?: number;
 }
 
 /** A quiet caption: what is there, how far, how fast, and whether it is real. */
@@ -34,7 +36,7 @@ export class Label {
   }
 
   /** Call it every frame. It touches the page only when the words change. */
-  show({ place, metres, speed, flyingTo, nearest }: LabelState): void {
+  show({ place, metres, speed, flyingTo, nearest, faster }: LabelState): void {
     const now = performance.now();
     if (now - this.updated < PAUSE) return;
     this.updated = now;
@@ -53,7 +55,7 @@ export class Label {
     const detail = subject ? [around ? nearestText(around) : distanceText(metres), pace, around ? '' : originText(subject)] : [pace];
     this.write(0, flyingTo ? `Flying to ${nameInside(flyingTo)}` : place?.name ?? '');
     this.write(1, detail.filter(Boolean).join(' · '));
-    this.write(2, flyingTo ? 'F to stop' : place?.about ?? '');
+    this.write(2, flyingTo ? 'F to stop' : [place?.about, faster && timeText(faster)].filter(Boolean).join(' '));
   }
 
   private write(index: number, text: string): void {

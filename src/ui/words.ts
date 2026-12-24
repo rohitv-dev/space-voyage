@@ -19,6 +19,12 @@ export function distanceText(metres: number): string {
   return metres < 0.1 * LIGHT_YEAR ? `${numberText(metres / KM)} km` : `${numberText(metres / LIGHT_YEAR)} light-years`;
 }
 
+/** For the label: how many times faster than really time runs beside a moving place. */
+export function timeText(times: number): string {
+  const rounded = times < 10 ? Math.round(times) : Number(times.toPrecision(2));
+  return rounded <= 1 ? 'Time runs at its real speed.' : `Time runs ${rounded.toLocaleString('en')} times faster.`;
+}
+
 /** For the label inside an empty region, where the place named is not what is nearest. */
 export const nearestText = ({ metres, imagined }: NearestGalaxy): string =>
   `nearest galaxy ${distanceText(metres)}${imagined ? ', imagined' : ''}`;

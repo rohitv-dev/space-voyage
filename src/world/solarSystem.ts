@@ -1,4 +1,6 @@
 import { orbitPosition, type Orbit } from '../physics/kepler';
+import { FASTER } from './clock';
+import { ORBITS, RADII, type Orbiting } from './orbiting';
 import { createFrame, displacement, type Frame, type Position } from '../space/frames';
 import { AU, KM, LIGHT_YEAR } from '../space/units';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
@@ -16,32 +18,41 @@ export const ECLIPTIC_POLE = celestial(270, 90 - OBLIQUITY);
 /** Ecliptic longitudes start at the spring equinox of the year 2000, and grow anticlockwise seen from the north. */
 const ALONG = celestial(0, 0), ACROSS = cross(ECLIPTIC_POLE, ALONG);
 
-/** Days from noon on 1 January 2000 to the moment shown. The planets and the Moon stand still there. */
+/** Days from noon on 1 January 2000 to the moment at time 0 of the clock. */
 const DAYS = (Date.UTC(2026, 11, 23) - Date.UTC(2000, 0, 1, 12)) / 86400000;
+/** Days at a time of the clock. */
+const daysAt = (time: number): number => DAYS + (time * FASTER) / 86400;
+/**
+ * A planet takes along a camera within this many seconds of its way round the Sun, at full pace: far enough that, once
+ * let go, it slides aside only slowly.
+ */
+const SECONDS = 300;
 
 interface Planet {
   readonly name: string; readonly aliases?: readonly string[]; readonly km: number;
   readonly orbit: Orbit;
+  /** Hours for one turn against the stars, negative when backwards seen from its north pole. */
+  readonly day: number;
   /** Right ascension and declination of its north pole, in degrees: IAU, for the year 2000. */
   readonly pole: readonly [number, number]; readonly kind: Body['kind']; readonly colour: Vec3; readonly about: string; readonly rings?: readonly [number, number]; readonly ownRings?: true;
 }
 /** Orbits from JPL, https://ssd.jpl.nasa.gov/planets/approx_pos.html, table 1, for 1800 to 2050. Earth's is that of Earth and Moon together. */
 const PLANETS: readonly Planet[] = [
-  { name: 'Mercury', km: 2440, pole: [281.01, 61.41], kind: 'rock', colour: [0.45, 0.41, 0.38], about: 'The smallest planet, and the closest to the Sun.',
+  { name: 'Mercury', km: 2440, pole: [281.01, 61.41], day: 1407.6, kind: 'rock', colour: [0.45, 0.41, 0.38], about: 'The smallest planet, and the closest to the Sun.',
     orbit: { at: [0.38709927, 0.20563593, 7.00497902, 252.2503235, 77.45779628, 48.33076593], rate: [0.00000037, 0.00001906, -0.00594749, 149472.67411175, 0.16047689, -0.12534081] } },
-  { name: 'Venus', km: 6052, pole: [272.76, 67.16], kind: 'gas', colour: [0.9, 0.78, 0.55], about: 'Hidden under thick clouds.',
+  { name: 'Venus', km: 6052, pole: [272.76, 67.16], day: -5832.6, kind: 'gas', colour: [0.9, 0.78, 0.55], about: 'Hidden under thick clouds.',
     orbit: { at: [0.72333566, 0.00677672, 3.39467605, 181.9790995, 131.60246718, 76.67984255], rate: [0.0000039, -0.00004107, -0.0007889, 58517.81538729, 0.00268329, -0.27769418] } },
-  { name: 'Earth', aliases: ['home'], km: 6371, pole: [0, 90], kind: 'earth', colour: [0.05, 0.12, 0.3], about: 'Home. Its size and place are real. Its lands and clouds are imagined.',
+  { name: 'Earth', aliases: ['home'], km: 6371, pole: [0, 90], day: 23.9345, kind: 'earth', colour: [0.05, 0.12, 0.3], about: 'Home. Its size and place are real. Its lands and clouds are imagined.',
     orbit: { at: [1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0], rate: [0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0] } },
-  { name: 'Mars', km: 3390, pole: [317.68, 52.89], kind: 'rock', colour: [0.62, 0.3, 0.16], about: 'A cold desert, red with rust.',
+  { name: 'Mars', km: 3390, pole: [317.68, 52.89], day: 24.6229, kind: 'rock', colour: [0.62, 0.3, 0.16], about: 'A cold desert, red with rust.',
     orbit: { at: [1.52371034, 0.0933941, 1.84969142, -4.55343205, -23.94362959, 49.55953891], rate: [0.00001847, 0.00007882, -0.00813131, 19140.30268499, 0.44441088, -0.29257343] } },
-  { name: 'Jupiter', km: 69911, pole: [268.06, 64.5], kind: 'gas', colour: [0.78, 0.64, 0.5], about: 'The largest planet.',
+  { name: 'Jupiter', km: 69911, pole: [268.06, 64.5], day: 9.925, kind: 'gas', colour: [0.78, 0.64, 0.5], about: 'The largest planet.',
     orbit: { at: [5.202887, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909], rate: [-0.00011607, -0.00013253, -0.00183714, 3034.74612775, 0.21252668, 0.20469106] } },
-  { name: 'Saturn', km: 58232, pole: [40.59, 83.54], kind: 'gas', colour: [0.82, 0.72, 0.52], about: 'Its rings are mostly ice.', rings: [1.24, 2.27], ownRings: true,
+  { name: 'Saturn', km: 58232, pole: [40.59, 83.54], day: 10.656, kind: 'gas', colour: [0.82, 0.72, 0.52], about: 'Its rings are mostly ice.', rings: [1.24, 2.27], ownRings: true,
     orbit: { at: [9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448], rate: [-0.0012506, -0.00050991, 0.00193609, 1222.49362201, -0.41897216, -0.28867794] } },
-  { name: 'Uranus', km: 25362, pole: [257.31, -15.18], kind: 'gas', colour: [0.55, 0.78, 0.82], about: 'It rolls around the Sun on its side.',
+  { name: 'Uranus', km: 25362, pole: [257.31, -15.18], day: -17.24, kind: 'gas', colour: [0.55, 0.78, 0.82], about: 'It rolls around the Sun on its side.',
     orbit: { at: [19.18916464, 0.04725744, 0.77263783, 313.23810451, 170.9542763, 74.01692503], rate: [-0.00196176, -0.00004397, -0.00242939, 428.48202785, 0.40805281, 0.04240589] } },
-  { name: 'Neptune', km: 24622, pole: [299.4, 42.95], kind: 'gas', colour: [0.25, 0.42, 0.85], about: 'The furthest planet, 30 times as far from the Sun as Earth.',
+  { name: 'Neptune', km: 24622, pole: [299.4, 42.95], day: 16.11, kind: 'gas', colour: [0.25, 0.42, 0.85], about: 'The furthest planet, 30 times as far from the Sun as Earth.',
     orbit: { at: [30.06992276, 0.00859048, 1.77004347, -55.12002969, 44.96476227, 131.78422574], rate: [0.00026291, 0.00005105, 0.00035372, 218.45945325, -0.32241464, -0.00508664] } },
 ];
 
@@ -73,23 +84,38 @@ export function solarSystem(at: Position): { frame: Frame; sun: Place; earth: Pl
   const sunAt: Position = { frame: sunFrame, offset: [0, 0, 0] };
   const sun: Place = {
     name: 'The Sun', aliases: ['Sol'], origin: 'handcrafted', position: sunAt, radius: 695700 * KM, closest: 1.3, axis: ECLIPTIC_POLE,
-    arrival: { distance: 6, elevation: 0.1 }, about: 'Our star.',
+    arrival: { distance: 6, elevation: 0.1 }, about: 'Our star.', faster: FASTER,
     body: { kind: 'star', colour: [1, 0.86, 0.7], seed: 1, glow: { luminosity: SUN, reach: 64 } },
   };
   const planets = PLANETS.map((p, i): Place => {
-    const local = createFrame('local', KM, Math.max(1.5e6, p.km * 60), { frame, offset: fromEcliptic(orbitPosition(p.orbit, DAYS)) });
+    // The frame's origin is what moves.
+    const at = [...fromEcliptic(orbitPosition(p.orbit, DAYS))] as [number, number, number];
+    const local = createFrame('local', KM, Math.max(1.5e6, p.km * 60), { frame, offset: at });
+    // Round the Sun: its size in metres, and radians a second of the game, from the mean longitude's change in a century.
+    const size = p.orbit.at[0] * AU, rate = (p.orbit.rate[3] * DEGREE * FASTER) / (36525 * 86400);
+    const within = Math.max(RADII * p.km * KM, SECONDS * rate * size);
+    const orbit: Orbiting = {
+      at, frame: local, path: (time) => fromEcliptic(orbitPosition(p.orbit, daysAt(time))),
+      within, leaveWithin: within, goalWithin: ORBITS * size,
+    };
     return {
       name: p.name, aliases: p.aliases, origin: 'handcrafted', position: { frame: local, offset: [0, 0, 0] }, radius: p.km * KM, closest: 1.03,
-      axis: celestial(...p.pole),
+      axis: celestial(...p.pole), orbit, faster: FASTER,
       arrival: { distance: p.rings ? 5.5 : 3.6, elevation: 0.25 }, about: p.about,
-      body: { kind: p.kind, colour: p.colour, seed: 10 + i, rings: p.rings, ownRings: p.ownRings, sun: sunAt },
+      body: { kind: p.kind, colour: p.colour, seed: 10 + i, rings: p.rings, ownRings: p.ownRings, sun: sunAt, day: p.day * 3600 },
     };
   });
   const earth = planets[2];
+  const moonRadius = 1737.4 * KM;
+  const moonOrbit: Orbiting = {
+    at: [...moonOffset(DAYS)] as [number, number, number], path: (time) => moonOffset(daysAt(time)),
+    within: RADII * moonRadius, leaveWithin: RADII * moonRadius, goalWithin: earth.orbit!.goalWithin,
+  };
   const moon: Place = {
-    name: 'The Moon', aliases: ['Luna'], origin: 'handcrafted', position: { frame: earth.position.frame, offset: moonOffset(DAYS) }, radius: 1737.4 * KM,
-    closest: 1.03, axis: ECLIPTIC_POLE, arrival: { distance: 3.6, elevation: 0.2 }, about: 'Its craters here are imagined.',
-    body: { kind: 'rock', colour: [0.36, 0.35, 0.34], seed: 30, sun: sunAt },
+    name: 'The Moon', aliases: ['Luna'], origin: 'handcrafted', position: { frame: earth.position.frame, offset: moonOrbit.at }, radius: moonRadius,
+    orbit: moonOrbit, faster: FASTER, closest: 1.03, axis: ECLIPTIC_POLE, arrival: { distance: 3.6, elevation: 0.2 }, about: 'Its craters here are imagined.',
+    // Once a month, so that it keeps one face to Earth.
+    body: { kind: 'rock', colour: [0.36, 0.35, 0.34], seed: 30, sun: sunAt, day: 655.72 * 3600 },
   };
   const saturn = planets.find((p) => p.name === 'Saturn')!;
   const others = planets.filter((p) => p !== earth), after = others.indexOf(saturn) + 1;
@@ -105,7 +131,11 @@ const BESIDE = { behind: 8, out: 70, up: 26 };
 /** And what it looks at from there, in km from the moon: inwards past it, so that all of Saturn stands behind. */
 const SEEN = { out: 12.9, onward: 10.5, up: 21.8 };
 
-/** The moon in Saturn's Keeler gap. It stands still, where the low Sun throws the shadows of its waves across the rings. */
+/**
+ * The moon in Saturn's Keeler gap. It stays where it is from Saturn, where the low Sun throws the shadows of its waves
+ * across the rings: near them time runs at its real speed, so one would not see it go round. It is still a moving place,
+ * with a path that does not change, since Saturn takes it along.
+ */
 function daphnis(saturn: Place, sunAt: Position): Place {
   const pole = saturn.axis!, sunward = normalize(displacement(saturn.position, sunAt));
   const level = normalize(sub(sunward, scale(pole, dot(sunward, pole))));
@@ -115,9 +145,15 @@ function daphnis(saturn: Place, sunAt: Position): Place {
   const up = scale(pole, Math.sign(dot(sunward, pole)));
   const way = add(add(scale(ahead, -BESIDE.behind), scale(out, BESIDE.out)), scale(up, BESIDE.up));
   const radius = 4.1 * KM, distance = (length(way) * KM) / radius;
+  const stays = scale(out, KEELER.middle);
+  const orbit: Orbiting = {
+    at: [...stays] as [number, number, number], path: () => stays,
+    // Leaving it, Saturn's reach holds, as the two move alike.
+    within: RADII * radius, leaveWithin: saturn.orbit!.leaveWithin, goalWithin: saturn.orbit!.goalWithin,
+  };
   return {
     name: 'Daphnis', aliases: ['Keeler gap'], origin: 'handcrafted',
-    position: { frame: saturn.position.frame, offset: scale(out, KEELER.middle) },
+    position: { frame: saturn.position.frame, offset: orbit.at }, orbit, faster: FASTER,
     radius, closest: 1.3, axis: up, moonlet: { sun: sunAt, within: 20000 * KM },
     arrival: { distance, elevation: Math.asin(BESIDE.up / length(way)), way: normalize(way), aim: scale(add(add(scale(out, SEEN.out), scale(ahead, SEEN.onward)), scale(up, SEEN.up)), KM) },
     about: 'A moon 8 km across, in Saturn\u2019s rings. Lit as at the equinox of August 2009.',
