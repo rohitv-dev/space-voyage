@@ -31,7 +31,9 @@ fn fittingNoise(noise: texture_3d<f32>, s: sampler, p: vec3f, finest: f32) -> ve
 }
 
 // apart: how far the camera is, to choose the detail.
-fn matterAt(noise: texture_3d<f32>, s: sampler, p: vec3f, apart: f32, top: f32, plan: vec4f, build: vec4f) -> Matter {
+fn matterAt(
+  noise: texture_3d<f32>, s: sampler, p: vec3f, apart: f32, top: f32, plan: vec4f, build: vec4f, givesWay: f32,
+) -> Matter {
   let r = length(p.xz);
   let rim = 1.0 - smoothstep(0.7, 1.05, r);
   let height = abs(p.y) / build.y;
@@ -69,7 +71,8 @@ fn matterAt(noise: texture_3d<f32>, s: sampler, p: vec3f, apart: f32, top: f32, 
   let knots = pow(smoothstep(0.50, 0.95, 0.62 * finer.y + 0.38 * fine.w + 0.12 * (mid.z - 0.5)), 2.0) * (arm + 0.05) * young * spread;
 
   // Close by, the glow turns into separate stars, which are drawn as such.
-  let merged = apart * apart / (apart * apart + 0.004);
+  // givesWay is 0 for a galaxy whose stars are not there. The tiny number keeps that from dividing nothing by nothing.
+  let merged = (apart * apart + 1e-20) / (apart * apart + givesWay + 1e-20);
   var m: Matter;
   m.light = merged * ((old + fresh + vec3f(0.60, 0.74, 1.0) * knots * 15.0) / (2.0 * build.y) + mix(warm, cream, 0.6) * bulge * 1.5 / build.z);
   // Thin, torn sheets where the noise crosses its middle, over broader clouds.
@@ -86,7 +89,7 @@ const results = wgsl('var<private> galaxyDepth: f32;');
 export const traceGalaxy = wgslFn(/* wgsl */ `
 fn traceGalaxy(
   noise: texture_3d<f32>, s: sampler, eye: vec3f, ray: vec3f, plan: vec4f, build: vec4f, brightness: f32, jitter: f32, maxSteps: f32,
-  hidden: vec4f,
+  hidden: vec4f, givesWay: f32,
 ) -> vec4f {
   galaxyDepth = -1.0;
   // Well inside a planet's disc, nothing of this is seen.
@@ -119,7 +122,7 @@ fn traceGalaxy(
     let dt = min(width, end - t);
     let at = t + dt * jitter;
     let p = eye + ray * at;
-    let m = matterAt(noise, s, p, at, top, plan, build);
+    let m = matterAt(noise, s, p, at, top, plan, build, givesWay);
     let fade = exp(-m.dust * dt * vec3f(0.78, 1.0, 1.28)); // dust dims blue light most, so what shows through turns brown
     // Light made inside the step is dimmed by the dust in front of it there.
     let seen = select((1.0 - fade) / max(m.dust * vec3f(0.78, 1.0, 1.28), vec3f(1e-6)), vec3f(dt), m.dust * dt < 1e-3);

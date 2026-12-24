@@ -32,11 +32,18 @@ export function armStrength(shape: GalaxyShape, x: number, z: number): number {
 
 /** How crowded the stars are, about 1 at the very centre of the disc. */
 export function starDensity(shape: GalaxyShape, x: number, y: number, z: number): number {
+  const [disc, bulge] = densityParts(shape, x, y, z);
+  return disc + bulge;
+}
+
+/** The disc's and the bulge's share of starDensity, and armStrength there. */
+export function densityParts(shape: GalaxyShape, x: number, y: number, z: number): [disc: number, bulge: number, arm: number] {
   const r = Math.hypot(x, z);
   const rim = 1 - smooth(0.8, 1.05, r);
-  const disc = Math.exp(-r / shape.disc - Math.abs(y) / shape.thickness) * (0.45 + 0.9 * armStrength(shape, x, z)) * rim;
+  const arm = armStrength(shape, x, z);
+  const disc = Math.exp(-r / shape.disc - Math.abs(y) / shape.thickness) * (0.45 + 0.9 * arm) * rim;
   const bulge = 1.6 * Math.exp(-Math.hypot(r, y * 1.5) / shape.bulge);
-  return disc + bulge;
+  return [disc, bulge, arm];
 }
 
 export function smooth(from: number, to: number, x: number): number {

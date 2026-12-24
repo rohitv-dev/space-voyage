@@ -2,13 +2,13 @@ import { uniform } from 'three/tsl';
 import { Vector3, type RenderTarget, type WebGPURenderer } from 'three/webgpu';
 import { displacement } from '../../space/frames';
 import { MEGAPARSEC } from '../../space/units';
-import { length, scale } from '../../space/vec3';
-import { clearOf, GALAXY_SKY } from '../../world/brightness';
-import { milkyWay, surveys } from '../../world/handcrafted';
+import { scale } from '../../space/vec3';
+import { GALAXY_SKY } from '../../world/brightness';
+import { surveys } from '../../world/handcrafted';
 import type { Space } from '../../world/space';
 import type { Camera } from '../Camera';
+import { clearSky } from '../galaxySky';
 import type { Layer, Moment, Presence, RunPass, StandIn } from '../Layer';
-import { from } from '../view';
 import { CellSprites } from './CellSprites';
 import { Hush } from './voidSky';
 import { placeGalaxy, shadeGalaxy } from './web.wgsl';
@@ -54,12 +54,11 @@ export class WebLayer implements Layer {
     await this.real?.prepare(target);
   }
 
-  update({ space, pose, step, snap }: Moment): Presence {
+  update({ space, pose, visited, step, snap }: Moment): Presence {
     this.perSecond.value = step > 0 ? 1 / step : 0; // after a jump nothing has moved
-    // From inside the Milky Way, its own stars outshine them.
-    const radii = length(from(milkyWay, pose.position));
-    this.clearness.value = clearOf(GALAXY_SKY.points, radii);
-    this.veil.value = clearOf(GALAXY_SKY.shapes, radii);
+    // From inside a galaxy, its own stars outshine them.
+    this.clearness.value = clearSky(GALAXY_SKY.points, visited, pose.position);
+    this.veil.value = clearSky(GALAXY_SKY.shapes, visited, pose.position);
     this.hush.update(surveys, pose.position, snap ? -1 : step);
     this.voidDepth.value = this.hush.depth;
     this.voidRadius.value = this.hush.radius;

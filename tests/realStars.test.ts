@@ -217,8 +217,8 @@ describe('one rule of brightness', () => {
 });
 
 if (starRecipe.kind !== 'stars') throw new Error('Not stars');
-const [seed, shape, axes, near, gaps, sunPlace, known] = starRecipe.settings;
-const thinned = cook(starRecipe), whole = cook({ kind: 'stars', settings: [seed, shape, axes, near, gaps, sunPlace, { all: -100, none: -99 }] });
+const [seed, shape, axes, rules] = starRecipe.settings, known = rules.known!;
+const thinned = cook(starRecipe), whole = cook({ kind: 'stars', key: 'all', settings: [seed, shape, axes, { ...rules, known: { all: -100, none: -99 } }] });
 
 /** The stars of a cell: their numbers as made, and how bright each is from the Sun. */
 function starsIn(source: CellSource, cell: Cell) {

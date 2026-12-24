@@ -9,7 +9,7 @@ export function cachedCells(): (recipe: Recipe) => MakeCells {
     return (cells: readonly Cell[]) => {
       const all = new Float32Array(cells.length * each);
       cells.forEach((cell, n) => {
-        const name = `${recipe.kind} ${cell.level} ${cell.x} ${cell.y} ${cell.z}`;
+        const name = `${recipe.kind} ${recipe.key} ${cell.level} ${cell.x} ${cell.y} ${cell.z}`;
         let one = made.get(name);
         if (!one) made.set(name, one = fillCells(source, [cell]));
         all.set(one, n * each);

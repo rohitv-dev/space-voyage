@@ -164,7 +164,7 @@ describe('what a real galaxy looks like', () => {
 
 if (galaxyRecipe.kind !== 'galaxies') throw new Error('Not galaxies');
 const [seed, gaps, known] = galaxyRecipe.settings;
-const thinned = cook(galaxyRecipe), whole = cook({ kind: 'galaxies', settings: [seed, gaps] });
+const thinned = cook(galaxyRecipe), whole = cook({ kind: 'galaxies', key: 'bare', settings: [seed, gaps] });
 
 /** The galaxies of a cell: their numbers as made, and where they are. */
 function galaxiesIn(source: CellSource, cell: Cell) {

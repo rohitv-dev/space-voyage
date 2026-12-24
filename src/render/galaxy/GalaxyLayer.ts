@@ -3,16 +3,16 @@ import {
   type Data3DTexture, type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
 import { Fn, globalId, If, sampler, screenCoordinate, select, texture, texture3D, textureLoad, textureStore, uniform, uvec2, vec2, vec4 } from 'three/tsl';
-import { cross, dot, length, type Vec3 } from '../../space/vec3';
-import { clearOf, GALAXY_SKY } from '../../world/brightness';
-import { sidesOf, TO_CENTRE } from '../../world/directions';
-import { milkyWay } from '../../world/handcrafted';
+import { dot, type Vec3 } from '../../space/vec3';
+import { GALAXY_SKY } from '../../world/brightness';
+import { axesOf } from '../../world/home';
 import { smooth } from '../../world/galaxyShape';
-import { UP, type Place } from '../../world/types';
+import { type Place } from '../../world/types';
 import { accumulateLayer } from '../blackhole/accumulate.wgsl';
 import { BLUE_SIZE, blueNoiseTexture } from '../blueNoise';
 import { cameraRay, Eye, screenOf, type Camera } from '../Camera';
 import type { Layer, Moment, Presence, RunPass, StandIn } from '../Layer';
+import { clearSky } from '../galaxySky';
 import { haltonOffset, tableJitter } from '../jitter';
 import { storageTexture } from '../textures';
 import { from } from '../view';
@@ -28,13 +28,8 @@ import { VolumeChoice } from './VolumeChoice';
  * edge then already has a settled picture. Tracing reaches further, to feed every pixel that still accumulates.
  */
 const KEPT_WITHIN = 60, TRACED_WITHIN = 72;
-
-/** Directions along which a galaxy's shape is described. */
-function axesOf(place: Place): [Vec3, Vec3, Vec3] {
-  const y = place.axis ?? UP;
-  const x = place === milkyWay ? TO_CENTRE : sidesOf(y)[0];
-  return [x, y, cross(x, y)];
-}
+/** The share of a round galaxy's glow that is left well inside it, as eyes adapt to it. */
+const INSIDE_ROUND = 0.12;
 
 /** Draws the one galaxy that matters most as a volume of light and dust, from outside or from within. */
 export class GalaxyLayer implements Layer {
@@ -46,6 +41,8 @@ export class GalaxyLayer implements Layer {
   private readonly steps = uniform(40);
   private readonly presence = uniform(1);
   private readonly brightness = uniform(1);
+  /** How near the camera the glow gives way to stars (Space.givesWay). */
+  private readonly givesWay = uniform(0);
   private readonly offset = uniform(new Vector2());
   private readonly frame = uniform(0);
   private readonly traced = uniform(new Vector2(1, 1));
@@ -78,6 +75,7 @@ export class GalaxyLayer implements Layer {
       textureStore(direct, uvec2(globalId.xy), (traceGalaxy({
         noise, s: sampler(noise), eye: this.eye.now, ray, plan: this.plan, build: this.build, brightness: this.brightness,
         jitter: tableJitter({ still: textureLoad(starts, uvec2(globalId.xy).mod(BLUE_SIZE)).x, frame: this.frame }), maxSteps: this.steps, hidden: this.untraced,
+        givesWay: this.givesWay,
       }) as unknown as Node<'vec4'>).toVar());
       textureStore(motion, uvec2(globalId.xy), galaxyMotion({ eye: this.eye.now, ray, screen, oldEye: this.eye.before, ...this.oldAim, scale }));
     })().computeKernel([8, 8]);
@@ -145,7 +143,7 @@ export class GalaxyLayer implements Layer {
     this.kept.value.set(x, y, z, radius(KEPT_WITHIN));
   }
 
-  update({ pose, places, visited, step }: Moment): Presence {
+  update({ pose, places, visited, space, step }: Moment): Presence {
     const { scale, pixelAngle } = this.camera;
     const chosen = this.choice.choose(places, visited, pose, [scale.value.x, scale.value.y], pixelAngle.value, step);
     this.standIn = chosen?.standIn ?? [];
@@ -157,7 +155,7 @@ export class GalaxyLayer implements Layer {
     this.presence.value = presence;
 
     // Everything is turned to the galaxy's own axes here, so the shader never needs to.
-    const axes = (this.axes = axesOf(best)), local = (v: Vec3): Vec3 => [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])];
+    const { x, y, z } = axesOf(best), axes = (this.axes = [x, y, z]), local = (v: Vec3): Vec3 => [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])];
     this.eye.update(local(from(best, pose.position)), cut);
     for (const key of ['right', 'up', 'forward'] as const) {
       this.oldAim[key].value.copy(this.aim[key].value);
@@ -165,10 +163,13 @@ export class GalaxyLayer implements Layer {
       if (cut) this.oldAim[key].value.copy(this.aim[key].value);
     }
     // Eyes adapt to the crowded middle. Without this, the core would fill the whole sky with light.
-    // And from inside the Milky Way, its own stars outshine every other galaxy, as in WebLayer.
-    const clear = best === milkyWay ? 1 : clearOf(GALAXY_SKY.shapes, length(from(milkyWay, pose.position)));
-    this.brightness.value = 0.36 * (0.07 + 0.93 * smooth(0.02, 0.42, 1 / size)) * clear;
+    // And from inside a galaxy, its own stars outshine every other one, as in WebLayer.
+    const clear = clearSky(GALAXY_SKY.shapes, visited, pose.position, best);
+    this.givesWay.value = space.givesWay(best);
     const g = best.galaxy;
+    // A round galaxy has no dust to darken it: from inside, its glow is all around, and would drown its stars.
+    const round = g.arms ? 1 : INSIDE_ROUND + (1 - INSIDE_ROUND) * smooth(0.25, 1.6, 1 / size);
+    this.brightness.value = 0.36 * (0.07 + 0.93 * smooth(0.02, 0.42, 1 / size)) * round * clear;
     this.plan.value.set(g.arms, 1 / Math.tan(g.pitch), g.turn, g.seed);
     this.build.value.set(g.disc, g.thickness, g.bulge, g.bar);
     this.offset.value.set(...haltonOffset(this.count));

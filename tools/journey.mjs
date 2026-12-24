@@ -42,7 +42,7 @@ function watch(every) {
       if (before) change += Math.abs(data[i] - before[i]) + Math.abs(data[i + 2] - before[i + 2]);
     }
     before = data;
-    window.log.push({ ms: now - last, change: change / (w * h), light: light / (w * h), where: window.voyage.place() });
+    window.log.push({ at: now, ms: now - last, change: change / (w * h), light: light / (w * h), where: window.voyage.place() });
     last = now;
     if (now - window.pictured > window.every && window.pictures.length < 24) {
       window.pictured = now;
@@ -87,7 +87,33 @@ const drag = async (page, dx, dy, steps) => {
   await page.mouse.up();
 };
 
+/** Runs before the page loads: counts the cells asked for, of the stars of each galaxy but the Milky Way. */
+function count() {
+  window.asked = {};
+  const post = Worker.prototype.postMessage;
+  Worker.prototype.postMessage = function (message, ...more) {
+    const { recipe, cells } = message?.question ?? message ?? {};
+    if (recipe?.kind === 'stars' && recipe.key) window.asked[recipe.key] = (window.asked[recipe.key] ?? 0) + cells.length;
+    return post.call(this, message, ...more);
+  };
+}
+
 const flights = {
+  /** Into the disc of Andromeda by hand until among its stars, to one of them, and away. */
+  'andromeda-stars': { query: 'beside=Andromeda', fly: async (page) => {
+    await drag(page, 70, 0, 30); // past the middle, into the disc
+    await press(page, ['KeyW'], 5.4); // into the disc
+    await page.waitForTimeout(5000); // the stars come into view
+    await page.keyboard.press('KeyF');
+    await landed(page, 60);
+    await page.waitForTimeout(2000);
+    console.log(`  at ${await page.evaluate(() => `${window.voyage.place().named}: ${document.querySelector('#label').textContent}`)}`);
+    await press(page, ['ShiftLeft', 'KeyS'], 8);
+  } },
+  /** Past Andromeda at speed, which asks for none of its stars. */
+  passing: { query: 'beside=Andromeda&distance=4&yaw=22', fly: async (page) => {
+    await press(page, ['ShiftLeft', 'KeyW'], 12);
+  } },
   /** To the black hole from a light-year away, by itself. */
   hole: { query: 'shot=speck', fly: async (page) => {
     await page.evaluate(() => window.voyage.flyTo('Sagittarius A*'));
@@ -148,17 +174,18 @@ await withGame(async (open) => {
     const { query, fly, least = 0, most = Infinity } = flights[name];
     /** Flies once, with a watcher in the page. Returns its log and pictures. */
     const run = async (watcher, setting) => {
-      const page = await open(query, { width, height });
+      const page = await open(query, { width, height, before: (p) => p.addInitScript(count) });
       await page.waitForTimeout(1000);
       await page.evaluate(watcher, setting);
       await fly(page);
       await page.evaluate(() => { window.landed = true; });
       const result = [await page.evaluate(() => window.log), await page.evaluate(savePictures)];
+      console.log(`  star cells asked of other galaxies: ${await page.evaluate(() => JSON.stringify(window.asked))}`);
       await page.close();
       return result;
     };
     const [timed] = await run(time);
-    const [log, pictures] = await run(watch, name === 'void' ? 4000 : 1000);
+    const [log, pictures] = await run(watch, name === 'void' ? 4000 : name === 'andromeda-stars' ? 2000 : 1000);
 
     let pops = 0;
     for (let i = 4; i < log.length - 3; i++) {
@@ -167,6 +194,15 @@ await withGame(async (open) => {
       const usual = near[3] * Math.max(1, log[i].ms / 16.7);
       if (log[i].change > 2.5 * usual + 1) { pops++; console.log(`  pop at frame ${i}, ${log[i].where.fromEarth.toExponential(1)} m from Earth: change ${log[i].change.toFixed(2)}, usual ${usual.toFixed(2)}`); }
     }
+    // How much the whole picture's light changes within about a second, at most.
+    let jump = 0, when = 0, early = 0;
+    for (let i = 0; i < log.length; i++) {
+      while (log[i].at - log[early].at > 1000) early++;
+      const by = Math.abs(log[i].light - log[early].light);
+      if (by > jump) { jump = by; when = i; }
+    }
+    console.log(`  light ${log.map((frame) => frame.light).filter((_, i) => i % 60 === 0).map((x) => x.toFixed(1)).join(' ')}`);
+    console.log(`  largest jump of light in a second: ${jump.toFixed(2)}, at second ${((log[when].at - log[0].at) / 1000).toFixed(1)}`);
     const seconds = timed.reduce((sum, frame) => sum + frame.ms, 0) / 1000;
     if (seconds < least || seconds > most) fail(`${name} took ${seconds.toFixed(1)} s`);
     timed.forEach((frame, i) => { if (i > WARM_UP && frame.ms > 25) console.log(`  slow frame ${i} of ${timed.length}: ${frame.ms.toFixed(1)} ms, ${frame.where.fromEarth.toExponential(1)} m from Earth`); });

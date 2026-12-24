@@ -21,10 +21,14 @@ export interface Spot {
   };
   /** If that place is from a catalogue: its key there. */
   readonly real?: CatalogueKey;
+  /** If that place is an imagined star of another galaxy than the Milky Way: what that was made from. */
+  readonly galaxy?: Pick<Spot, 'imagined' | 'real'>;
+  /** If that place is an imagined star of a home that is always there, other than the Milky Way: its key. */
+  readonly home?: string;
 }
 
 /** Goes up whenever the saved form changes, and then old ones are left alone. */
-const VERSION = 2;
+const VERSION = 3;
 /** Metres: nothing in the game is further from anything. */
 const FURTHEST = 1e27;
 
@@ -56,17 +60,34 @@ function fromCatalogue(value: unknown): CatalogueKey | false {
   return { kind: kind as CatalogueKey['kind'], key: key as number | string };
 }
 
+/** The galaxy of a star: imagined or real, and only one of the two. */
+function ofGalaxy(value: unknown): Spot['galaxy'] | false {
+  if (typeof value !== 'object' || !value) return false;
+  const { imagined, real } = value as Record<string, unknown>;
+  if ((imagined === undefined) === (real === undefined)) return false;
+  const made = imagined !== undefined && madeFrom(imagined), key = real !== undefined && fromCatalogue(real);
+  if (made && made.kind === 'galaxy') return { imagined: made };
+  return key && key.kind === 'galaxy' ? { real: key } : false;
+}
+
 /** Reads what writeSpot wrote. undefined if anything is wrong with it. */
 export function readSpot(text: string): Spot | undefined {
   let saved: Record<string, unknown>;
   try { saved = JSON.parse(text) as Record<string, unknown>; } catch { return undefined; }
   if (typeof saved !== 'object' || !saved) return undefined;
-  const { version, seed, rules, near, offset, forward, up, fov, imagined, real } = saved;
+  const { version, seed, rules, near, offset, forward, up, fov, imagined, real, galaxy, home } = saved;
   if (version !== VERSION || seed !== WORLD_SEED || rules !== RULES || typeof near !== 'string') return undefined;
   if (!numbers(offset, 3) || !(length(offset as unknown as Vec3) < FURTHEST)) return undefined;
   if (!unit(forward) || !unit(up) || Math.abs(dot(forward, up)) > 1e-6) return undefined;
   if (typeof fov !== 'number' || !(fov >= 1 && fov <= 170)) return undefined;
   const spot = { near, offset: offset as unknown as Vec3, forward, up, fov };
+  if (galaxy !== undefined || home !== undefined) {
+    const star = real === undefined && madeFrom(imagined);
+    if (!star || star.kind !== 'star') return undefined;
+    if (galaxy === undefined) return typeof home === 'string' && home ? { ...spot, imagined: star, home } : undefined;
+    const from = home === undefined && ofGalaxy(galaxy);
+    return from ? { ...spot, imagined: star, galaxy: from } : undefined;
+  }
   if (real !== undefined) {
     const key = imagined === undefined && fromCatalogue(real);
     return key ? { ...spot, real: key } : undefined;

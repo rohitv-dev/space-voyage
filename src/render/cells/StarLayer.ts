@@ -53,7 +53,7 @@ fn shadeCellStar(corner: vec2f, light: vec3f, extra: vec4f) -> vec3f {
   return light * exp(-4.5 * (past * past + corner.y * corner.y));
 }`);
 
-/** The stars of the Milky Way, imagined and real, which streak past as the camera flies between them. */
+/** The stars of a galaxy, imagined and real, which streak past as the camera flies between them. */
 export class StarLayer implements Layer {
   private readonly sprites: CellSprites;
 
@@ -77,12 +77,11 @@ export class StarLayer implements Layer {
 
   update({ space, visited }: Moment): Presence {
     const stars = visited.filter((one) => one.kind === 'star');
-    for (const sprites of [this.sprites, this.real]) {
-      sprites?.update(space.starsMoved);
-      sprites?.hide(stars); // each leaves out its own
-    }
-    // Outside the galaxy there are none.
-    return Math.hypot(...this.space.starsAt) < 250000 ? 'show' : 'rest';
+    this.sprites.update(space.starsMoved);
+    this.real?.update(space.realStarsMoved);
+    for (const sprites of [this.sprites, this.real]) sprites?.hide(stars); // each leaves out its own
+    // Far from the home there are no imagined ones, and far from the Milky Way no real ones.
+    return space.starsInReach || Math.hypot(...space.realStarsAt) < 250000 ? 'show' : 'rest';
   }
 
   draw(target: RenderTarget, pass: RunPass): void {

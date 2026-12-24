@@ -10,7 +10,7 @@ import { CellStream, fillCells, STRIDE, type Cell, type MakeCells } from '../src
 import { cook, type Recipe } from '../src/world/cells.worker';
 import { boötesVoid, earth } from '../src/world/handcrafted';
 import { loadStars } from '../src/world/loadStars';
-import { cellWorker, galaxyRecipe, Space } from '../src/world/space';
+import { cellWorkers, galaxyRecipe, Space } from '../src/world/space';
 import { askable, TRIES, WAIT, type Thread } from '../src/world/worker';
 
 /** Stands in for a worker. It records what it is told, and the test answers. */
@@ -65,9 +65,9 @@ describe('a worker that is asked', () => {
   });
 
   it('serves the cells', async () => {
-    const make = cellWorker(galaxyRecipe, spawn);
+    const make = cellWorkers(spawn)(galaxyRecipe);
     const made = make([{ level: 0, x: 0, y: 0, z: 0 }]);
-    expect(Fake.made[0].told[0]).toEqual({ recipe: galaxyRecipe });
+    expect(Fake.made[0].told[0]).toMatchObject({ recipe: galaxyRecipe, cells: [{ level: 0 }] });
     Fake.made[0].answer(new Float32Array(1));
     expect(await made).toEqual(new Float32Array(1));
   });
@@ -137,7 +137,7 @@ describe('cells that cannot be made', () => {
 
   it('make start-up reject within its limits when the worker never answers', async () => {
     vi.useFakeTimers();
-    const silent = new Space((recipe) => cellWorker(recipe, spawn));
+    const silent = new Space(cellWorkers(spawn));
     const failed = expect(silent.settle(earth.position)).rejects.toThrow();
     await vi.advanceTimersByTimeAsync(WAIT * TRIES + 100);
     await failed;

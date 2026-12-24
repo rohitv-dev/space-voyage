@@ -48,12 +48,13 @@ interface Slot { readonly level: number; x: number; y: number; z: number; state:
 
 /** What an object is for good: its cell and number there, or its key in a catalogue. */
 export type Identity =
-  | { readonly from: 'cells'; readonly level: number; readonly x: number; readonly y: number; readonly z: number; readonly index: number }
+  /** of: the home whose stars these are (home.ts). Absent for galaxies and for the Milky Way's stars. */
+  | { readonly from: 'cells'; readonly level: number; readonly x: number; readonly y: number; readonly z: number; readonly index: number; readonly of?: string }
   | { readonly from: 'catalogue'; readonly key: number | string };
 
 export const sameObject = (a: Identity, b: Identity): boolean => (a.from === 'catalogue'
   ? b.from === 'catalogue' && a.key === b.key
-  : b.from === 'cells' && a.index === b.index && a.level === b.level && a.x === b.x && a.y === b.y && a.z === b.z);
+  : b.from === 'cells' && a.of === b.of && a.index === b.index && a.level === b.level && a.x === b.x && a.y === b.y && a.z === b.z);
 
 /** An object found near the camera or in some direction. */
 export interface Found {
@@ -187,8 +188,15 @@ export class CellStream extends ObjectStream {
   private failures = 0;
   /** Set when it gave up, until cells arrive again. */
   stuck = false;
+  /** The home whose cells these are (home.ts), '' for galaxies and the Milky Way. */
+  of = '';
+  /** Counts refills, so that an answer for what was there before is dropped. */
+  private generation = 0;
+  /** How strongly all of it shows, and where that is heading. */
+  private whole = 1;
+  private goal = 1;
 
-  constructor(readonly sizes: readonly number[], capacity: number, private readonly make: MakeCells) {
+  constructor(readonly sizes: readonly number[], capacity: number, private make: MakeCells) {
     super(sizes.length * PER_LEVEL, capacity);
     for (let level = 0; level < sizes.length; level++) for (let i = 0; i < PER_LEVEL; i++) {
       this.slots.push({ level, x: NaN, y: NaN, z: NaN, state: 'empty', age: 0 });
@@ -200,6 +208,7 @@ export class CellStream extends ObjectStream {
   /** at: the camera in frame units. speed: units per second. seconds: since the last frame, or negative after a jump. */
   update(at: Vec3, speed: number, seconds: number): void {
     this.updates++;
+    this.whole = eased(this.whole, this.goal, seconds);
     this.sizes.forEach((size, level) => {
       const goal = speedGoal(size, speed);
       this.strength[level] = eased(this.strength[level], goal, seconds);
@@ -208,7 +217,7 @@ export class CellStream extends ObjectStream {
     this.slots.forEach((slot, i) => {
       if (slot.state === 'full') slot.age = seconds < 0 ? APPEAR : Math.min(APPEAR, slot.age + seconds);
       const size = this.sizes[slot.level], t = slot.age / APPEAR;
-      const shows = slot.state === 'full' ? this.strength[slot.level] * t * t * (3 - 2 * t) : 0;
+      const shows = slot.state === 'full' ? this.whole * this.strength[slot.level] * t * t * (3 - 2 * t) : 0;
       const o = i * CELL_STRIDE;
       this.cells[o + 4] = shows;
       if (!shows) return;
@@ -219,6 +228,38 @@ export class CellStream extends ObjectStream {
       this.cells[o + 3] = this.cells[o + 5] = size;
     });
     this.request();
+  }
+
+  /** Ease everything out or back in, so that a refill never pops. overall: how far that has come. */
+  fadeOut(): void { this.goal = 0; }
+  fadeIn(): void { this.goal = 1; }
+  get overall(): number { return this.whole; }
+
+  /** Whether cells are there, and none is still waited for. */
+  get filled(): boolean {
+    let any = false;
+    for (const { state } of this.slots) {
+      if (state === 'wanted' || state === 'making') return false;
+      any ||= state === 'full';
+    }
+    return any;
+  }
+
+  /** Empties every slot at once, and fills them from now on with the cells of another home. */
+  refill(of: string, make: MakeCells): void {
+    this.of = of;
+    this.make = make;
+    this.generation++;
+    this.updates++;
+    this.failures = 0;
+    this.stuck = false;
+    this.slots.forEach((slot, i) => {
+      slot.x = slot.y = slot.z = NaN;
+      slot.state = 'empty';
+      slot.age = 0;
+      this.cells[i * CELL_STRIDE + 4] = 0;
+    });
+    this.corner.forEach((_, level) => { this.corner[level] = [NaN, NaN, NaN]; });
   }
 
   /** Waits until every cell asked for is there. Rejects once it has given up. */
@@ -246,7 +287,7 @@ export class CellStream extends ObjectStream {
 
   /** -1 unless its cell is in its slot and full. */
   objectAt(id: Identity): number {
-    if (id.from !== 'cells') return -1;
+    if (id.from !== 'cells' || (id.of ?? '') !== this.of) return -1;
     const { level, x, y, z, index } = id, at = slotOf(level, x, y, z), slot = this.slots[at];
     return slot.state === 'full' && slot.x === x && slot.y === y && slot.z === z ? at * this.capacity + index : -1;
   }
@@ -262,7 +303,7 @@ export class CellStream extends ObjectStream {
   protected identify(i: number, index: number) {
     const { level, x, y, z } = this.slots[i], size = this.sizes[level], start = (i * this.capacity + index) * STRIDE, d = this.data;
     const at: Vec3 = [(x + d[start]) * size, (y + d[start + 1]) * size, (z + d[start + 2]) * size];
-    return { id: { from: 'cells' as const, level, x, y, z, index }, reach: size, at };
+    return { id: { from: 'cells' as const, level, x, y, z, index, ...(this.of && { of: this.of }) }, reach: size, at };
   }
 
   /** Points the slots of a level at the cells now around the camera. */
@@ -289,12 +330,14 @@ export class CellStream extends ObjectStream {
       if (!picked.length) return;
       const cells = picked.map((i) => { const { level, x, y, z } = this.slots[i]; this.slots[i].state = 'making'; return { level, x, y, z }; });
       this.under++;
+      const generation = this.generation;
       // The camera may have moved on meanwhile.
       const still = (n: number) => {
         const slot = this.slots[picked[n]], cell = cells[n];
         return slot.state === 'making' && slot.x === cell.x && slot.y === cell.y && slot.z === cell.z ? slot : undefined;
       };
       void this.make(cells).then((made) => {
+        if (generation !== this.generation) return;
         this.failures = 0;
         this.stuck = false;
         const each = this.capacity * STRIDE;
@@ -306,6 +349,7 @@ export class CellStream extends ObjectStream {
           this.changed.push(picked[n]);
         });
       }, () => {
+        if (generation !== this.generation) return;
         cells.forEach((_, n) => { const slot = still(n); if (slot) slot.state = 'wanted'; });
         if (++this.failures >= TRIES) this.stuck = true;
       }).finally(() => { this.under--; this.request(); });

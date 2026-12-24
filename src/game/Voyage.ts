@@ -4,11 +4,12 @@ import { angleBetween, arrivalAt, planTrip, SETTLED, stepFlyTo, swingView, takeO
 import type { View } from '../render/view';
 import { displacement, move, rebase, removeFrame, type Frame, type Position } from '../space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
-import { cross, dot, length, normalize, type Vec3 } from '../space/vec3';
-import { sameObject, type Found, type Score } from '../world/cells';
-import { smooth, VOLUME_FROM } from '../world/galaxyShape';
+import { add, cross, dot, length, normalize, type Vec3 } from '../space/vec3';
+import { sameObject, type Found, type Identity, type Score } from '../world/cells';
+import { smooth, VOLUME_FROM, type GalaxyShape } from '../world/galaxyShape';
 import { galaxyPlace, starPlace } from '../world/imagined';
 import { handcrafted, milkyWay, milkyWayFrame, universe } from '../world/handcrafted';
+import { homeOf, milkyWayHome, type Home } from '../world/home';
 import { nearest, room } from '../world/nearest';
 import type { Space } from '../world/space';
 import { isPlace, type Destination, type Place } from '../world/types';
@@ -70,7 +71,14 @@ class Visit implements Visited {
   evicted = false;
   constructor(readonly place: Place, readonly frame: Frame, readonly found: Found, readonly kind: 'star' | 'galaxy', readonly forgetBeyond: number) {}
   get share(): number { return smooth(0, 1, this.progress); }
+  /** A galaxy's: what its stars are made from. */
+  home?: Home;
+  /** An imagined star's: the visit of its galaxy, unless that is one that is always there. */
+  host?: Visit;
 }
+
+/** Where an imagined star lives. */
+interface Host { readonly home: Home; readonly host?: Visit }
 
 /** The game apart from its drawing: where the camera is, where it is going, and what is there. */
 export class Voyage {
@@ -95,6 +103,7 @@ export class Voyage {
   private readonly real = handcrafted.places();
 
   constructor(readonly space: Space, opening: View, beside: Place) {
+    space.visited.length = 0;
     this.flight = startFlight(opening, beside);
     this.room = this.measureRoom();
   }
@@ -118,8 +127,8 @@ export class Voyage {
     };
     // Only a galaxy that leaves less room than the real places do matters. A hair over, so that rounding loses none.
     let pace = around;
-    for (const galaxies of this.space.streamsOf('galaxy')) {
-      const galaxy = galaxies.find(this.space.galaxiesAt, true, score, leastRoom, (pace / MEGAPARSEC) * (1 + 1e-6));
+    for (const { stream, at } of this.space.streamsOf('galaxy')) {
+      const galaxy = stream.find(at, true, score, leastRoom, (pace / MEGAPARSEC) * (1 + 1e-6));
       if (galaxy) pace = Math.min(pace, score(...galaxy.offset, galaxy.distance, galaxy.values, 0) * MEGAPARSEC);
     }
     return this.slowed(pace);
@@ -187,7 +196,9 @@ export class Voyage {
     if (this.looked) this.flight = { ...this.flight, turning: 0 };
     this.looked = undefined;
     const goal = this.recall(destination);
-    this.trip = planTrip(this.flight, goal, this.near, milkyWay);
+    // Leaving the galaxy the camera is in looks back at it.
+    const { place } = this.space.home;
+    this.trip = planTrip(this.flight, goal, this.near, place.galaxy ? place : undefined);
     this.ship = this.flight;
   }
 
@@ -197,11 +208,24 @@ export class Voyage {
     let goal = isPlace(destination) ? destination
       : this.visit(this.space.realOf(destination.catalogue.kind)!.blocks.found(destination.catalogue.key)!, destination.catalogue.kind);
     const before = this.forgotten.get(goal);
-    if (before) goal = this.visit(before.found, before.kind);
+    if (before) goal = this.revisit(before);
     const visit = this.visits.find((one) => one.place === goal);
-    if (visit) visit.evicted = false;
+    if (visit) {
+      visit.evicted = false;
+      if (visit.host) visit.host.evicted = false;
+    }
     return goal;
   }
+
+  /** Visits again what was forgotten. A star's galaxy comes back first. */
+  private revisit({ found, kind, home, host }: Visit): Place {
+    if (kind === 'galaxy' || !home) return this.visit(found, kind);
+    if (!host) return this.visit(found, kind, { home });
+    const galaxy = this.visitOf(this.revisit(host));
+    return this.visit(found, kind, { home: galaxy.home!, host: galaxy });
+  }
+
+  private visitOf(place: Place): Visit { return this.visits.find((one) => one.place === place)!; }
 
   /** Puts the camera where an automatic flight to the goal would end, at rest. The cells there are not made yet: see settle. */
   jumpTo(destination: Destination): void {
@@ -221,8 +245,9 @@ export class Voyage {
 
   /** After a jump, only the goal is still visited, and shows exactly at once. */
   private arriveAt(goal: Place): void {
+    const host = this.visits.find((visit) => visit.place === goal)?.host; // and a star's galaxy
     for (let i = this.visits.length - 1; i >= 0; i--) {
-      if (this.visits[i].place !== goal) this.remove(i);
+      if (this.visits[i].place !== goal && this.visits[i] !== host) this.remove(i);
       else this.visits[i].progress = this.visits[i].paced = 1;
     }
   }
@@ -239,27 +264,25 @@ export class Voyage {
     const { position, forward, up, fov } = this.flight;
     const spot: Spot = { near: near.name, offset: displacement(near.position, position), forward, up, fov };
     if (!visit) return spot;
-    const { kind, found: { id, values } } = visit;
-    if (id.from === 'catalogue') return { ...spot, real: { kind, key: id.key } };
-    const { level, x, y, z, index } = id;
-    return { ...spot, imagined: { kind, cell: [level, x, y, z], index, values: [...values] } };
+    // Whose an imagined star is, unless it is the Milky Way's.
+    const { host, home } = visit;
+    const whose = host ? { galaxy: madeOf(host) } : visit.kind === 'star' && home?.key ? { home: home.key } : {};
+    return { ...spot, ...madeOf(visit), ...whose };
   }
 
   /** Comes back to a saved spot, at rest. False if it makes no sense here, and then nothing has changed. */
-  restore({ near, offset, forward, up, fov, imagined, real }: Spot): boolean {
+  restore({ near, offset, forward, up, fov, imagined, real, galaxy, home }: Spot): boolean {
     let place = this.real.find((one) => one.name === near);
-    if (imagined) {
-      const { kind, cell: [level, x, y, z], index, values } = imagined;
-      const stream = kind === 'star' ? this.space.stars : this.space.galaxies;
-      if (level >= stream.sizes.length || index >= stream.capacity) return false;
-      const size = stream.sizes[level], at: Vec3 = [(x + values[0]) * size, (y + values[1]) * size, (z + values[2]) * size];
-      const id = { from: 'cells' as const, level, x, y, z, index };
-      place = this.visit({ id, at, reach: size, values: Float32Array.from(values), offset: [0, 0, 0], distance: 0 }, kind);
-    }
-    if (real) {
-      const found = this.space.realOf(real.kind)?.blocks.found(real.key);
-      if (!found) return false;
-      place = this.visit(found, real.kind);
+    if (imagined || real) {
+      // Everything is looked up before anything is visited.
+      const own = this.foundAgain({ imagined, real }), from = galaxy && this.foundAgain(galaxy);
+      const fixed = this.space.fixed.find((one) => one.key === home);
+      if (!own || (galaxy && !from) || (home !== undefined && !fixed)) return false;
+      const galaxyVisit = from && this.visitOf(this.visit(from.found, from.kind));
+      const host: Host | undefined = galaxyVisit ? { home: galaxyVisit.home!, host: galaxyVisit } : fixed && { home: fixed };
+      // A star of another home than the Milky Way is told apart by whose it is.
+      const id: Identity = host && own.found.id.from === 'cells' ? { ...own.found.id, of: host.home.key } : own.found.id;
+      place = this.visit({ ...own.found, id }, own.kind, host);
     }
     const position = place && rebase(move(place.position, offset));
     // A little inside the limit is rounding: the camera is held exactly on it.
@@ -273,6 +296,20 @@ export class Voyage {
     this.trip = this.ship = this.looked = undefined;
     this.flight = { position, velocity: [0, 0, 0], drive: [0, 0, 0], forward, right, up: cross(right, forward), fov, turning: 0 };
     return true;
+  }
+
+  /** What a saved spot's object was made from, as it is found. */
+  private foundAgain({ imagined, real }: Pick<Spot, 'imagined' | 'real'>): { found: Found; kind: 'star' | 'galaxy' } | undefined {
+    if (real) {
+      const found = this.space.realOf(real.kind)?.blocks.found(real.key);
+      return found && { found, kind: real.kind };
+    }
+    const { kind, cell: [level, x, y, z], index, values } = imagined!;
+    const stream = kind === 'star' ? this.space.stars : this.space.galaxies;
+    if (level >= stream.sizes.length || index >= stream.capacity) return undefined;
+    const size = stream.sizes[level], at: Vec3 = [(x + values[0]) * size, (y + values[1]) * size, (z + values[2]) * size];
+    const id = { from: 'cells' as const, level, x, y, z, index };
+    return { found: { id, at, reach: size, values: Float32Array.from(values), offset: [0, 0, 0], distance: 0 }, kind };
   }
 
   /** Ends an automatic flight, wherever it is. The view stays as it is. */
@@ -290,13 +327,14 @@ export class Voyage {
   lookedAt(): Place | undefined {
     const { position, forward } = this.flight;
     let best: Place | undefined, least = 0.12; // radians from the middle of the view
-    // From inside the Milky Way its stars stand in front of every other galaxy, however large that one looks.
-    const home = length(displacement(position, milkyWay.position)) < milkyWay.radius;
+    // From inside a galaxy its stars stand in front of every other one, however large that one looks.
+    const own = this.space.home.place;
+    const inside = !!own.galaxy && length(displacement(position, own.position)) < own.radius;
     for (const place of this.places) {
       const way = displacement(position, place.position), distance = length(way);
       if (distance < place.radius * Math.max(1, place.closest)) continue;
-      // One visited from its sprite is picked as that sprite would be: a small one, or a galaxy seen from inside ours.
-      if ((place.radius / distance < SMALL || (home && place.galaxy)) && this.visits.some((visit) => visit.place === place)) continue;
+      // One visited from its sprite is picked as that sprite would be: a small one, or a galaxy seen from inside one.
+      if ((place.radius / distance < SMALL || (inside && place.galaxy)) && this.visits.some((visit) => visit.place === place)) continue;
       // Anything large counts from its edge.
       const angle = Math.max(0, Math.acos(Math.min(1, Math.max(-1, dot(way, forward) / distance))) - place.radius / distance);
       if (angle < least) { least = angle; best = place; }
@@ -309,26 +347,41 @@ export class Voyage {
       return Math.acos(Math.min(1, cosine)) + 0.004 * Math.log(1 + (distance * distance) / data[start + 3]);
     };
     const value = (found?: Found) => (found ? score(...found.offset, found.distance, found.values, 0) : Infinity);
-    const bestOf = (kind: 'star' | 'galaxy', at: Vec3) => this.space.streamsOf(kind).map((stream) => stream.find(at, false, score))
+    const host = this.hosting();
+    const bestOf = (kind: 'star' | 'galaxy') => this.space.streamsOf(kind)
+      .map(({ stream, at }) => (stream === this.space.stars && !host ? undefined : stream.find(at, false, score)))
       .reduce((least, found) => (value(found) < value(least) ? found : least));
-    const galaxy = bestOf('galaxy', this.space.galaxiesAt), star = bestOf('star', this.space.starsAt);
+    const galaxy = bestOf('galaxy'), star = bestOf('star');
     if (!galaxy && !star) return undefined;
-    return value(star) <= value(galaxy) ? this.visit(star!, 'star') : this.visit(galaxy!, 'galaxy');
+    // Inside another galaxy its stars come before every galaxy, which is most often the very one the camera is in.
+    const first = inside && own !== milkyWay && !!star;
+    return first || value(star) <= value(galaxy) ? this.visit(star!, 'star', host) : this.visit(galaxy!, 'galaxy');
+  }
+
+  /** Where an imagined star picked now would live. undefined while none can be seen. */
+  private hosting(): Host | undefined {
+    const { home, starsInReach, fixed } = this.space;
+    if (!starsInReach) return undefined;
+    const host = this.visits.find((one) => one.home?.key === home.key);
+    if (host) return { home: host.home!, host };
+    return fixed.includes(home) ? { home } : undefined;
   }
 
   /** Visits by itself a star or galaxy that the camera has come slowly near. */
   private reach(): void {
     const speed = length(this.flight.velocity);
     // The nearest of each kind, imagined and real, so that none keeps another waiting.
-    for (const stars of this.space.streamsOf('star')) {
-      const star = stars.find(this.space.starsAt, true, (_x, _y, _z, distance, _data, start) => {
-        const share = distance / stars.reachAt(start);
+    for (const { stream, at } of this.space.streamsOf('star')) {
+      const host = this.hosting(); // again each time: a visit may have made room
+      if (stream === this.space.stars && !host) continue;
+      const star = stream.find(at, true, (_x, _y, _z, distance, _data, start) => {
+        const share = distance / stream.reachAt(start);
         return share < STAR_NEAR ? share : Infinity;
       });
-      if (star && star.distance * LIGHT_YEAR > speed * SLOW) this.visit(star, 'star');
+      if (star && star.distance * LIGHT_YEAR > speed * SLOW) this.visit(star, 'star', host);
     }
-    for (const galaxies of this.space.streamsOf('galaxy')) {
-      const galaxy = galaxies.find(this.space.galaxiesAt, true, (_x, _y, _z, distance, data, start) => {
+    for (const { stream, at } of this.space.streamsOf('galaxy')) {
+      const galaxy = stream.find(at, true, (_x, _y, _z, distance, data, start) => {
         const radii = distance / data[start + 4];
         return radii < GALAXY_NEAR ? radii : Infinity;
       });
@@ -336,55 +389,73 @@ export class Voyage {
     }
   }
 
-  /** Gives a star or galaxy a frame of its own, or finds the one it has. */
-  private visit(found: Found, kind: 'star' | 'galaxy'): Place {
+  /**
+   * Gives a star or galaxy a frame of its own, or finds the one it has. host: where an imagined star lives, if not in the
+   * Milky Way, where the real ones are too.
+   */
+  private visit(found: Found, kind: 'star' | 'galaxy', host?: Host): Place {
     const known = this.visits.find((one) => one.kind === kind && sameObject(one.found.id, found.id));
     if (known) {
       known.evicted = false;
       return known.place;
     }
-    this.makeRoom();
-    const parent = kind === 'star' ? milkyWayFrame : universe;
-    const at: Position = { frame: parent, offset: found.at };
+    this.makeRoom(host?.host);
+    const imagined = found.id.from === 'cells';
+    const own = host?.home ?? milkyWayHome;
+    const centre = kind === 'star' && imagined ? own.place.position : undefined;
+    const parent = kind === 'galaxy' ? universe : (centre?.frame ?? milkyWayFrame);
+    const at: Position = { frame: parent, offset: centre ? add(centre.offset, found.at) : found.at };
     const place = found.id.from === 'catalogue' ? this.space.realOf(kind)!.place(found.id.key)
       : kind === 'star' ? starPlace(at, found) : galaxyPlace(at, found);
     let frame = place.position.frame;
     while (frame.parent !== parent) frame = frame.parent!;
     const forgetBeyond = kind === 'galaxy' ? 60 * place.radius : Math.max(5, STAR_FAR * found.reach) * LIGHT_YEAR;
-    this.visits.push(new Visit(place, frame, found, kind, forgetBeyond));
+    const visit = new Visit(place, frame, found, kind, forgetBeyond);
+    if (kind === 'galaxy') this.space.visited.push(visit.home = homeOf(place as Place & { galaxy: GalaxyShape }, found.id));
+    else if (imagined) { visit.home = own; visit.host = host?.host; }
+    this.visits.push(visit);
     return place;
   }
 
   /**
    * Before another joins a full list. What does not show yet goes at once. Otherwise the furthest starts to leave, and
-   * the new one waits its turn for the moment that takes.
+   * the new one waits its turn for the moment that takes. holding: the galaxy of the one joining, which must stay.
    */
-  private makeRoom(): void {
+  private makeRoom(holding?: Visit): void {
     for (let i = this.visits.length - 1; i >= 0 && this.visits.length >= MOST_VISITED; i--) {
       const { progress, paced } = this.visits[i];
-      if (!progress && !paced && this.mayGo(this.visits[i])) this.remove(i);
+      if (!progress && !paced && this.visits[i] !== holding && this.mayGo(this.visits[i])) this.remove(i);
     }
-    this.keep(MOST_VISITED - 1);
+    this.keep(MOST_VISITED - 1, holding);
   }
 
   /** Sends the furthest away until no more than this many are staying. */
-  private keep(most: number): void {
+  private keep(most: number, holding?: Visit): void {
     const staying = this.visits.filter((one) => !one.evicted);
     if (staying.length <= most) return;
     const away = ({ place }: Visit) => length(displacement(place.position, this.flight.position));
-    const furthest = staying.filter((one) => this.mayGo(one)).sort((a, b) => away(b) - away(a));
+    const furthest = staying.filter((one) => one !== holding && this.mayGo(one)).sort((a, b) => away(b) - away(a));
     for (const one of furthest.slice(0, staying.length - most)) one.evicted = true;
   }
 
-  /** Not while it is the goal, or the camera is inside its frame. */
-  private mayGo({ place, frame }: Visit): boolean {
-    for (let f: Frame | null = this.flight.position.frame; f; f = f.parent) if (f === frame) return false;
+  /**
+   * Not while it is the goal, or the camera is inside its frame. A galaxy also not while a visited star lives in it, or
+   * while it is the home and its stars can be seen.
+   */
+  private mayGo(visit: Visit): boolean {
+    const { place, frame, kind, home } = visit, { position } = this.flight;
+    for (let f: Frame | null = position.frame; f; f = f.parent) if (f === frame) return false;
+    if (kind === 'galaxy') {
+      if (home!.key === this.space.home.key && home!.inReach(position)) return false;
+      for (const one of this.visits) if (one.host === visit) return false;
+    }
     return this.trip?.goal !== place;
   }
 
   private remove(index: number): void {
     const [gone] = this.visits.splice(index, 1);
     removeFrame(gone.frame);
+    if (gone.kind === 'galaxy') this.space.visited.splice(this.space.visited.indexOf(gone.home!), 1);
     this.forgotten.set(gone.place, gone);
   }
 
@@ -414,4 +485,11 @@ export class Voyage {
 
   /** Distance from a place, in its radii. */
   distance(place: Place): number { return length(flightView(this.flight, place).position); }
+}
+
+/** What a visit was made from, as a saved spot keeps it. */
+function madeOf({ kind, found: { id, values } }: Visit): Pick<Spot, 'imagined' | 'real'> {
+  if (id.from === 'catalogue') return { real: { kind, key: id.key } };
+  const { level, x, y, z, index } = id;
+  return { imagined: { kind, cell: [level, x, y, z], index, values: [...values] } };
 }
