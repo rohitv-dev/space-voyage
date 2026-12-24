@@ -58,6 +58,8 @@ export interface Body {
   readonly seed: number;
   /** Rings, from inner to outer edge, in radii. */
   readonly rings?: readonly [number, number];
+  /** Saturn's rings, drawn by a layer of their own (world/saturnRings.ts): a ball only takes their shadow. */
+  readonly ownRings?: true;
   /** The star that lights it. */
   readonly sun?: Position;
   /** It shows that star the same face always. */
@@ -78,7 +80,8 @@ export interface Place {
   readonly closest: number;
   /** Where an automatic flight ends: distance in radii, and radians above the place's equator. */
   /** above: always on the side of its axis, whichever side the camera comes from. */
-  readonly arrival: { readonly distance: number; readonly elevation: number; readonly above?: true };
+  /** way: from the place to where the flight ends, when the side matters too. aim: what to look at there, in metres from the place. */
+  readonly arrival: { readonly distance: number; readonly elevation: number; readonly above?: true; readonly way?: Vec3; readonly aim?: Vec3 };
   /** Its north pole. Straight up if missing. */
   readonly axis?: Vec3;
   /** One short sentence for the label. */
@@ -93,6 +96,11 @@ export interface Place {
   readonly trail?: TrailShape;
   /** An empty region. It never sets the pace of flight. */
   readonly empty?: true;
+  /**
+   * A tiny moon beside its planet, drawn by a layer of its own: the star that lights it, and how near, in metres, it
+   * sets the pace of flight and names the surroundings as solid things do. Further off, its planet does.
+   */
+  readonly moonlet?: { readonly sun: Position; readonly within: number };
   /** What it is in a catalogue, if it comes from one. */
   readonly catalogue?: CatalogueKey;
 }

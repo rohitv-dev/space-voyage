@@ -35,7 +35,8 @@ describe('where a jump arrives', () => {
     for (const goal of places) {
       const flight = arrivalAt(goal, start), way = displacement(goal.position, flight.position);
       expect(length(way) / goal.radius / goal.arrival.distance, goal.name).toBeCloseTo(1, 6);
-      expect(dot(flight.forward, normalize(way)), goal.name).toBeCloseTo(-1, 9);
+      // Looking at the place, or at what it shows beside it.
+      expect(dot(flight.forward, normalize(sub(goal.arrival.aim ?? [0, 0, 0], way))), goal.name).toBeCloseTo(1, 9);
       expect(dot(flight.right, goal.axis ?? UP), goal.name).toBeCloseTo(0, 6); // level with its equator
       if (!goal.empty) expect(Math.abs(elevation(goal, way)), goal.name).toBeCloseTo(goal.arrival.elevation, 6);
       // A flight from there has nowhere left to go.

@@ -1,5 +1,5 @@
 import type { WebGPURenderer } from 'three/webgpu';
-import { sagittariusA } from '../world/handcrafted';
+import { daphnis, sagittariusA, saturn } from '../world/handcrafted';
 import { quasar, quasarJet } from '../world/quasar';
 import type { Space } from '../world/space';
 import type { Stars } from '../world/stars';
@@ -12,6 +12,7 @@ import { StarLayer } from './cells/StarLayer';
 import { WebLayer } from './cells/WebLayer';
 import type { Layer, Moment, RunPass } from './Layer';
 import { JetLayer } from './jet/JetLayer';
+import { RingsLayer } from './rings/RingsLayer';
 import { RunawayLayer } from './runaway/RunawayLayer';
 import { GalaxyLayer } from './galaxy/GalaxyLayer';
 import { Finish } from './post/Finish';
@@ -28,6 +29,7 @@ export class Scene {
   private readonly runaway: RunawayLayer;
   private readonly bodies: BodiesLayer;
   private readonly jet: JetLayer;
+  private readonly rings: RingsLayer;
   readonly finish: Finish;
   private readonly camera = new Camera();
   private readonly layers: readonly Layer[];
@@ -42,7 +44,9 @@ export class Scene {
     this.bodies = new BodiesLayer(renderer, this.camera, this.lens.noise);
     this.runaway = new RunawayLayer(renderer, this.camera, this.lens, space, this.web, this.trail);
     this.jet = new JetLayer(renderer, this.camera, quasar, quasarJet, this.lens.noise);
-    this.layers = [this.web, this.galaxy, this.trail, new StarLayer(renderer, this.camera, space), this.runaway, this.hole, this.jet, this.bodies];
+    this.rings = new RingsLayer(renderer, this.camera, this.lens.noise, saturn, daphnis);
+    this.bodies.relight = (place) => this.rings.lightOf(place);
+    this.layers = [this.web, this.galaxy, this.trail, new StarLayer(renderer, this.camera, space), this.runaway, this.hole, this.jet, this.bodies, this.rings];
     this.finish = new Finish(renderer);
   }
 

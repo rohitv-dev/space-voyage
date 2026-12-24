@@ -23,7 +23,7 @@ interface Kind {
 
 /** In order: what names the camera's surroundings first comes first. */
 const KINDS: readonly Kind[] = [
-  { is: (p) => !!(p.body || p.blackHole), limit: () => REACH, rank: room },
+  { is: (p) => !!(p.body || p.blackHole || p.moonlet), limit: () => REACH, rank: room },
   { is: (p) => !!p.galaxy, limit: (p) => AROUND * p.radius, rank: (p, _, distance) => distance / p.radius },
   { is: (p) => !!p.empty, limit: (p) => p.radius, rank: (p, _, distance) => distance / p.radius },
   // Otherwise the nearest galaxy, however far.

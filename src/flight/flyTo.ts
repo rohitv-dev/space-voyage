@@ -58,12 +58,15 @@ export function arrivalAt(goal: Place, from: Flight): Flight {
       flat = add(scale(towards, cosine), scale(aside, side * Math.sqrt(1 - cosine * cosine)));
     }
   }
-  const away = add(scale(flat, Math.cos(elevation)), scale(axis, Math.sin(elevation)));
-  const forward = scale(away, -1), upright = sub(axis, scale(forward, dot(axis, forward)));
-  const up = normalize(length(upright) > 1e-6 ? upright : sidesOf(forward)[0]);
+  const away = goal.arrival.way ?? add(scale(flat, Math.cos(elevation)), scale(axis, Math.sin(elevation)));
   const position = rebase(move(goal.position, scale(away, goal.arrival.distance * goal.radius)));
+  const forward = sight(goal, scale(away, goal.arrival.distance * goal.radius)), upright = sub(axis, scale(forward, dot(axis, forward)));
+  const up = normalize(length(upright) > 1e-6 ? upright : sidesOf(forward)[0]);
   return { position, velocity: [0, 0, 0], drive: [0, 0, 0], forward, up, right: cross(forward, up), fov: from.fov, turning: 0 };
 }
+
+/** Which way an arrival looks, from so many metres off the goal: at the goal, or at what it shows beside it. */
+const sight = ({ arrival: { aim } }: Place, offset: Vec3): Vec3 => normalize(sub(aim ?? [0, 0, 0], offset));
 
 /** An automatic flight under way. */
 export interface Trip {
@@ -114,9 +117,12 @@ export function stepFlyTo(flight: Flight, seconds: number, trip: Trip): { flight
   // Speed up gently towards the limit, but obey it at once as it falls.
   const gone = start ? Math.max(length(displacement(start.position, flight.position)) - 0.6 * start.radius, 0.4 * start.radius) : Infinity;
   const limit = warpSpeed(gone, left, stop), alone = warpSpeed(Infinity, left, stop);
-  const look = gaze(trip, flight, ahead);
+  // Near the end, the view turns on to what the arrival looks at.
+  const near = goal.arrival.aim ? smooth(Math.log(8 * stop), Math.log(1.5 * stop), Math.log(left)) : 0;
+  const sought = gaze(trip, flight, ahead);
+  const look = near ? normalize(turnTowards(sought, sight(goal, scale(offset, goal.radius)), near, axis)) : sought;
   const setOff = !!trip.behind && length(displacement(trip.behind.position, flight.position)) > trip.behind.radius;
-  const facing = look === ahead && !setOff ? 0.15 + 0.85 * smooth(0.5, 0.95, dot(flight.forward, ahead)) : 1; // look first, then go, but never brake on turning back from the galaxy behind
+  const facing = sought === ahead && !setOff ? 0.15 + 0.85 * smooth(0.5, 0.95, dot(flight.forward, ahead)) : 1; // look first, then go, but never brake on turning back from the galaxy behind
   const along = dot(flight.velocity, ahead);
   const share = Math.min(1, Math.max(0, along / limit || 0));
   const speed = limit * (facing < share ? facing : share + (facing - share) * (1 - Math.exp(-seconds / EASE)));
@@ -130,7 +136,10 @@ export function stepFlyTo(flight: Flight, seconds: number, trip: Trip): { flight
   const raised = elevation + (wantedElevation - elevation) * (1 - Math.exp(-0.45 * ending * seconds));
   const level = sub(outward, scale(axis, height));
   const flat = length(level) > 1e-6 ? normalize(level) : sidesOf(axis)[0];
-  const swung = ending > 1e-3 ? add(scale(flat, Math.cos(raised)), scale(axis, Math.sin(raised))) : outward;
+  const { way } = goal.arrival;
+  // A goal with a side of its own is come round to as well.
+  const swung = ending <= 1e-3 ? outward : way ? turnTowards(outward, way, 1 - Math.exp(-0.45 * ending * seconds))
+    : add(scale(flat, Math.cos(raised)), scale(axis, Math.sin(raised)));
 
   // Small steps from where the camera is, never from the goal: that may be too far away to be exact.
   const change = left * Math.expm1((-speed / left) * seconds);
@@ -149,7 +158,7 @@ export function stepFlyTo(flight: Flight, seconds: number, trip: Trip): { flight
   const right = normalize(cross(forward, up));
   return {
     flight: { ...flight, position: rebase(position), velocity: add(scale(ahead, speed), drift), forward, right, up: cross(right, forward), turning },
-    arrived: Math.abs(Math.log(left / stop)) < 0.01 && dot(forward, ahead) > FACING && Math.abs(wantedElevation - elevation) < 0.005,
+    arrived: Math.abs(Math.log(left / stop)) < 0.01 && dot(forward, goal.arrival.aim ? look : ahead) > FACING && (way ? Math.acos(Math.min(1, dot(outward, way))) < 0.005 : Math.abs(wantedElevation - elevation) < 0.005),
   };
 }
 

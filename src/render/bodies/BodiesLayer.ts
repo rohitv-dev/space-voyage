@@ -58,6 +58,8 @@ export class BodiesLayer implements Layer {
   private density = 1;
   private drift = 0;
   private shown: Shown[] = [];
+  /** The way to the Sun for a planet whose rings are lit their own way, in space. */
+  relight: (place: Place) => Vec3 | undefined = () => undefined;
 
   constructor(private readonly renderer: WebGPURenderer, private readonly camera: Camera, clouds: Data3DTexture) {
     const noise = texture3D(clouds), { aim, toward, sun, colour, seed, ball, rings } = this, { scale, size, pixelAngle } = camera;
@@ -140,13 +142,14 @@ export class BodiesLayer implements Layer {
     const local = (v: Vec3): Vec3 => [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])];
     for (const key of ['right', 'up', 'forward'] as const) this.aim[key].value.set(...local(this.camera.now[key].value.toArray()));
     this.toward.value.set(...local(toward));
-    this.sun.value.set(...local(sun));
+    this.sun.value.set(...local((body.ownRings && this.relight(place)) || sun));
     this.colour.value.set(...body.colour);
     this.seed.value.set(...seed);
     const own = body.kind === 'star' ? this.drift : body.kind === 'world' ? Number(body.locked ?? false) : character(place);
     this.ball.value.set(distance, Math.asin(Math.min(1, 1 / distance)), disc, own);
     if (body.surface) this.describe(body.surface);
-    this.rings.value.set(...(body.rings ?? [0, 0]));
+    const [inner, outer] = body.rings ?? [0, 0];
+    this.rings.value.set(body.ownRings ? -inner : inner, outer); // below 0: drawn by RingsLayer
     this.render(this.discs[body.kind], box);
   }
 

@@ -3,7 +3,7 @@ import { displacement } from '../space/frames';
 import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { ECLIPTIC_POLE } from '../world/solarSystem';
 import { celestial } from '../world/directions';
-import { boötesVoid, earth, milkyWay, moon, sagittariusA, solar, sun, sunInUniverse, trappist1, universe } from '../world/handcrafted';
+import { boötesVoid, daphnis, saturn, earth, milkyWay, moon, sagittariusA, solar, sun, sunInUniverse, trappist1, universe } from '../world/handcrafted';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { leftGalaxy, rbh1, runawayTrail, trailLine, trailShape } from '../world/runaway';
 import type { Place } from '../world/types';
@@ -127,6 +127,37 @@ function basis(place?: Place): [Vec3, Vec3, Vec3] {
 
 const mix = (a: Vec3, s: number, b: Vec3, t: number): Vec3 => add(scale(a, s), scale(b, t));
 
+// Saturn's rings and Daphnis. Spots are in km from Daphnis: out from Saturn, onwards round its orbit, and to the sunlit side.
+const gapAxes = (() => {
+  const out = normalize(displacement(saturn.position, daphnis.position));
+  return { out, onward: cross(saturn.axis!, out), up: daphnis.axis!, moon: displacement(saturn.position, daphnis.position) };
+})();
+function inRings(out: number, onward: number, up: number): Vec3 {
+  const { out: x, onward: z, up: y, moon } = gapAxes;
+  return add(moon, scale(add(add(scale(x, out), scale(z, onward)), scale(y, up)), 1000));
+}
+/** A shot from one point at another, both in metres from Saturn, measured from the place given. */
+function aimed(place: Place, eye: Vec3, target: Vec3, fov: number): Shot {
+  const [pole, out, side] = basis(place), at = displacement(place.position, saturn.position);
+  const way = add(at, eye), distance = Math.hypot(...way), n = scale(way, 1 / distance);
+  const elevation = Math.asin(dot(n, pole)), round = Math.atan2(dot(n, side), dot(n, out));
+  const right = add(scale(side, Math.cos(round)), scale(out, -Math.sin(round)));
+  const inward = scale(n, -1), upward = cross(right, inward), aim = normalize(sub(target, eye));
+  const degrees = (angle: number) => (angle * 180) / Math.PI;
+  return {
+    place, distance: distance / place.radius, elevation: degrees(elevation), round: degrees(round) || 1e-9,
+    yaw: degrees(Math.atan2(dot(aim, right), dot(aim, inward))), pitch: degrees(Math.asin(dot(aim, upward))), fov,
+  };
+}
+/** Above the rings on the sunlit side, so far from Saturn's middle in its radii, and round from the Sun. */
+function overSaturn(radii: number, height: number, turn: number): Vec3 {
+  const pole = daphnis.axis!, sunward = normalize(displacement(saturn.position, sun.position));
+  const level = normalize(sub(sunward, scale(pole, dot(sunward, pole))));
+  const a = (turn * Math.PI) / 180, h = (height * Math.PI) / 180;
+  const flat = add(scale(level, Math.cos(a)), scale(cross(pole, level), Math.sin(a)));
+  return scale(add(scale(flat, Math.cos(h)), scale(pole, Math.sin(h))), radii * saturn.radius);
+}
+
 export const shots = {
   /** One light-year out. */
   speck: { distance: 7.449e5, elevation: 16, yaw: 0, pitch: 0, fov: 50 },
@@ -186,6 +217,14 @@ export const shots = {
   'trappist-b': byWorld('b', 62),
   'trappist-e': byWorld('e', 44),
   'trappist-f': byWorld('f', 46),
+  /** The whole of Saturn and its rings. */
+  'saturn-rings': aimed(saturn, overSaturn(6.2, 30, 45), [0, 0, 0], 50),
+  /** Skimming the B ring, with Saturn huge. */
+  'rings-low': aimed(daphnis, inRings(-30500, -9000, 2200), inRings(-52000, 16000, 0), 62),
+  /** Daphnis and its waves from above, after Cassini's picture. */
+  daphnis: aimed(daphnis, inRings(125, -10, 105), inRings(-2, 8, 0), 44),
+  /** In the gap, where a flight to Daphnis ends. */
+  'daphnis-gap': aimed(daphnis, inRings(70, -8, 26), inRings(12.9, 10.5, 21.8), 50),
 } satisfies Record<string, Shot>;
 
 export type ShotName = keyof typeof shots;

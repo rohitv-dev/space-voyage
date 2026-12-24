@@ -19,7 +19,7 @@ function titleOf(place: Destination): (typeof TITLES)[number] {
     return length(displacement(sun.position, place.position)) > FAR ? 'Far away' : 'In our galaxy';
   }
   // The Sun, and what it lights.
-  const lit = place.body?.sun && length(displacement(sun.position, place.position)) < HOME;
+  const lit = (place.body?.sun || ('moonlet' in place && place.moonlet)) && length(displacement(sun.position, place.position)) < HOME;
   return place === sun || lit ? 'Near Earth and the Sun' : 'In our galaxy';
 }
 

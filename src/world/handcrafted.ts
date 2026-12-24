@@ -44,7 +44,7 @@ export const sagittariusA = {
 
 export const sunPosition: Position = { frame: milkyWayFrame, offset: sunOffset };
 export const solar = solarSystem(sunPosition);
-export const { sun, earth, moon } = solar;
+export const { sun, earth, moon, saturn, daphnis } = solar;
 export const trappist1 = trappist(sunPosition);
 
 const GALAXY_RADIUS = 52000; // light-years

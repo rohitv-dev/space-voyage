@@ -1,8 +1,9 @@
 import { orbitPosition, type Orbit } from '../physics/kepler';
-import { createFrame, type Frame, type Position } from '../space/frames';
+import { createFrame, displacement, type Frame, type Position } from '../space/frames';
 import { AU, KM, LIGHT_YEAR } from '../space/units';
-import { add, cross, scale, type Vec3 } from '../space/vec3';
+import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { SUN } from './brightness';
+import { KEELER } from './saturnRings';
 import { celestial } from './directions';
 import { moonAt } from './moon';
 import type { Body, Place } from './types';
@@ -22,7 +23,7 @@ interface Planet {
   readonly name: string; readonly aliases?: readonly string[]; readonly km: number;
   readonly orbit: Orbit;
   /** Right ascension and declination of its north pole, in degrees: IAU, for the year 2000. */
-  readonly pole: readonly [number, number]; readonly kind: Body['kind']; readonly colour: Vec3; readonly about: string; readonly rings?: readonly [number, number];
+  readonly pole: readonly [number, number]; readonly kind: Body['kind']; readonly colour: Vec3; readonly about: string; readonly rings?: readonly [number, number]; readonly ownRings?: true;
 }
 /** Orbits from JPL, https://ssd.jpl.nasa.gov/planets/approx_pos.html, table 1, for 1800 to 2050. Earth's is that of Earth and Moon together. */
 const PLANETS: readonly Planet[] = [
@@ -36,7 +37,7 @@ const PLANETS: readonly Planet[] = [
     orbit: { at: [1.52371034, 0.0933941, 1.84969142, -4.55343205, -23.94362959, 49.55953891], rate: [0.00001847, 0.00007882, -0.00813131, 19140.30268499, 0.44441088, -0.29257343] } },
   { name: 'Jupiter', km: 69911, pole: [268.06, 64.5], kind: 'gas', colour: [0.78, 0.64, 0.5], about: 'The largest planet.',
     orbit: { at: [5.202887, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909], rate: [-0.00011607, -0.00013253, -0.00183714, 3034.74612775, 0.21252668, 0.20469106] } },
-  { name: 'Saturn', km: 58232, pole: [40.59, 83.54], kind: 'gas', colour: [0.82, 0.72, 0.52], about: 'Its rings are mostly ice.', rings: [1.24, 2.27],
+  { name: 'Saturn', km: 58232, pole: [40.59, 83.54], kind: 'gas', colour: [0.82, 0.72, 0.52], about: 'Its rings are mostly ice.', rings: [1.24, 2.27], ownRings: true,
     orbit: { at: [9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448], rate: [-0.0012506, -0.00050991, 0.00193609, 1222.49362201, -0.41897216, -0.28867794] } },
   { name: 'Uranus', km: 25362, pole: [257.31, -15.18], kind: 'gas', colour: [0.55, 0.78, 0.82], about: 'It rolls around the Sun on its side.',
     orbit: { at: [19.18916464, 0.04725744, 0.77263783, 313.23810451, 170.9542763, 74.01692503], rate: [-0.00196176, -0.00004397, -0.00242939, 428.48202785, 0.40805281, 0.04240589] } },
@@ -66,7 +67,7 @@ function moonOffset(days: number): Vec3 {
 }
 
 /** Builds the Sun, its planets and the Moon around a position in the galaxy. */
-export function solarSystem(at: Position): { frame: Frame; sun: Place; earth: Place; moon: Place; places: Place[] } {
+export function solarSystem(at: Position): { frame: Frame; sun: Place; earth: Place; moon: Place; saturn: Place; daphnis: Place; places: Place[] } {
   const frame = createFrame('system', AU, 1e5, at);
   const sunFrame = createFrame('local', KM, 2e7, { frame, offset: [0, 0, 0] });
   const sunAt: Position = { frame: sunFrame, offset: [0, 0, 0] };
@@ -81,7 +82,7 @@ export function solarSystem(at: Position): { frame: Frame; sun: Place; earth: Pl
       name: p.name, aliases: p.aliases, origin: 'handcrafted', position: { frame: local, offset: [0, 0, 0] }, radius: p.km * KM, closest: 1.03,
       axis: celestial(...p.pole),
       arrival: { distance: p.rings ? 5.5 : 3.6, elevation: 0.25 }, about: p.about,
-      body: { kind: p.kind, colour: p.colour, seed: 10 + i, rings: p.rings, sun: sunAt },
+      body: { kind: p.kind, colour: p.colour, seed: 10 + i, rings: p.rings, ownRings: p.ownRings, sun: sunAt },
     };
   });
   const earth = planets[2];
@@ -90,7 +91,37 @@ export function solarSystem(at: Position): { frame: Frame; sun: Place; earth: Pl
     closest: 1.03, axis: ECLIPTIC_POLE, arrival: { distance: 3.6, elevation: 0.2 }, about: 'Its craters here are imagined.',
     body: { kind: 'rock', colour: [0.36, 0.35, 0.34], seed: 30, sun: sunAt },
   };
-  return { frame, sun, earth, moon, places: [earth, moon, sun, ...planets.filter((p) => p !== earth)] };
+  const saturn = planets.find((p) => p.name === 'Saturn')!;
+  const others = planets.filter((p) => p !== earth), after = others.indexOf(saturn) + 1;
+  const inGap = daphnis(saturn, sunAt);
+  others.splice(after, 0, inGap);
+  return { frame, sun, earth, moon, saturn, daphnis: inGap, places: [earth, moon, sun, ...others] };
+}
+
+/** Where the Sun stands from Daphnis on its way round: this far from straight out past it, towards where it is going. */
+const SUN_ASIDE = 40;
+/** Where a flight to Daphnis ends, in km: a little behind it, out past its gap, high enough to see the shadows lie on the far side. */
+const BESIDE = { behind: 8, out: 70, up: 26 };
+/** And what it looks at from there, in km from the moon: inwards past it, so that all of Saturn stands behind. */
+const SEEN = { out: 12.9, onward: 10.5, up: 21.8 };
+
+/** The moon in Saturn's Keeler gap. It stands still, where the low Sun throws the shadows of its waves across the rings. */
+function daphnis(saturn: Place, sunAt: Position): Place {
+  const pole = saturn.axis!, sunward = normalize(displacement(saturn.position, sunAt));
+  const level = normalize(sub(sunward, scale(pole, dot(sunward, pole))));
+  const turn = -SUN_ASIDE * DEGREE;
+  const out = add(scale(level, Math.cos(turn)), scale(cross(pole, level), Math.sin(turn))), ahead = cross(pole, out);
+  // Its north is the sunlit side, so that it is reached from there.
+  const up = scale(pole, Math.sign(dot(sunward, pole)));
+  const way = add(add(scale(ahead, -BESIDE.behind), scale(out, BESIDE.out)), scale(up, BESIDE.up));
+  const radius = 4.1 * KM, distance = (length(way) * KM) / radius;
+  return {
+    name: 'Daphnis', aliases: ['Keeler gap'], origin: 'handcrafted',
+    position: { frame: saturn.position.frame, offset: scale(out, KEELER.middle) },
+    radius, closest: 1.3, axis: up, moonlet: { sun: sunAt, within: 20000 * KM },
+    arrival: { distance, elevation: Math.asin(BESIDE.up / length(way)), way: normalize(way), aim: scale(add(add(scale(out, SEEN.out), scale(ahead, SEEN.onward)), scale(up, SEEN.up)), KM) },
+    about: 'A moon 8 km across, in Saturn\u2019s rings. Lit as at the equinox of August 2009.',
+  };
 }
 
 /** A frame for an imagined star, made when it becomes a destination. */

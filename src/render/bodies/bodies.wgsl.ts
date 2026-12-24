@@ -1,4 +1,5 @@
 import { wgsl, wgslFn } from 'three/tsl';
+import { SATURN_KM } from '../../world/saturnRings';
 import { AIR, CORONA, STARLIGHT, SUNLIGHT } from './visible';
 
 /**
@@ -519,7 +520,7 @@ fn rockLight${INPUTS} {
   return vec4f(light, 1.0) * m.cover * ball.z;
 }`, [craters]);
 
-const ringParts = wgsl(/* wgsl */ `
+export const ringParts = wgsl(/* wgsl */ `
 // How much matter the rings hold at a distance from the axis: a faint inner ring, a dense one, a dark gap and an outer one.
 fn ringMatter(noise: texture_3d<f32>, s: sampler, r: f32, rings: vec2f, seed: vec3f, blur: f32) -> f32 {
   let across = rings.y - rings.x;
@@ -592,11 +593,25 @@ fn meetRings(
   return out;
 }
 
+// What Saturn's own rings hide at a distance from the axis, in km, broadly: enough to agree with rings.wgsl.ts.
+fn saturnHides(r: f32, soft: f32) -> f32 {
+  var hides = 0.29 * smoothstep(74660.0 - soft, 74660.0 + soft, r);
+  hides = mix(hides, 0.75, smoothstep(92000.0 - soft, 92000.0 + soft, r));
+  hides = mix(hides, 0.97, smoothstep(99000.0 - soft, 106000.0 + soft, r));
+  hides = mix(hides, 0.22, smoothstep(117580.0 - soft, 117580.0 + soft, r));
+  hides = mix(hides, 0.68, smoothstep(122170.0 - soft, 122170.0 + soft, r));
+  return hides * (1.0 - smoothstep(136775.0 - soft, 136775.0 + soft, r));
+}
+
 // Sunlight left on the planet below the rings.
 fn ringShade(noise: texture_3d<f32>, s: sampler, p: vec3f, sun: vec3f, rings: vec2f, seed: vec3f, grain: f32) -> f32 {
   let height = -p.y * sun.y;
   if (height <= 0.0) { return 1.0; }
   let r = length((p + sun * (height / max(sun.y * sun.y, 1e-6))).xz);
+  if (rings.x < 0.0) {
+    let under = saturnHides(r * ${SATURN_KM}.0, (0.004 + 2.0 * grain) * ${SATURN_KM}.0);
+    return 1.0 - 0.8 * (1.0 - pow(1.0 - under, 1.0 / max(abs(sun.y), 0.2))) * smoothstep(0.0, 0.012, abs(sun.y));
+  }
   let soft = 0.03 + 2.0 * grain;
   let inside = smoothstep(rings.x - soft, rings.x + soft, r) * (1.0 - smoothstep(rings.y - soft, rings.y + soft, r));
   if (inside <= 0.0) { return 1.0; }
@@ -655,7 +670,7 @@ fn gasLight${INPUTS} {
     let light = surface * (day * SUNLIGHT + 0.0010) * mix(0.38, 1.0, pow(m.facing, 0.6));
     planet = vec4f(light, 1.0) * m.cover;
   }
-  if (rings.y > 0.0) {
+  if (rings.x > 0.0) {
     let ring = meetRings(noise, s, ray, toward, ball.x, sun, colour, seed, rings, m.pixel);
     // The plane of the rings holds the centre, so this alone tells which is in front.
     if (ring.distance < m.middle) { planet = ring.light + planet * (1.0 - ring.light.a); }
