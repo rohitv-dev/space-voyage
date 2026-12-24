@@ -13,6 +13,8 @@ export interface Spot {
   readonly fov: number;
   /** Of the world's clock, so that the planets and their daylight are as they were. */
   readonly time: number;
+  /** The planet or moon that was taking the camera along, if any. */
+  readonly held?: string;
   /** If that place is imagined: what it was made from, so that it can be visited again without a search. */
   readonly imagined?: {
     readonly kind: 'star' | 'galaxy';
@@ -77,13 +79,13 @@ export function readSpot(text: string): Spot | undefined {
   let saved: Record<string, unknown>;
   try { saved = JSON.parse(text) as Record<string, unknown>; } catch { return undefined; }
   if (typeof saved !== 'object' || !saved) return undefined;
-  const { version, seed, rules, near, offset, forward, up, fov, time, imagined, real, galaxy, home } = saved;
+  const { version, seed, rules, near, offset, forward, up, fov, time, held, imagined, real, galaxy, home } = saved;
   if (version !== VERSION || seed !== WORLD_SEED || rules !== RULES || typeof near !== 'string') return undefined;
   if (!numbers(offset, 3) || !(length(offset as unknown as Vec3) < FURTHEST)) return undefined;
   if (!unit(forward) || !unit(up) || Math.abs(dot(forward, up)) > 1e-6) return undefined;
   if (typeof fov !== 'number' || !(fov >= 1 && fov <= 170)) return undefined;
   if (typeof time !== 'number' || !(time >= 0 && time < 1e9)) return undefined;
-  const spot = { near, offset: offset as unknown as Vec3, forward, up, fov, time };
+  const spot = { near, offset: offset as unknown as Vec3, forward, up, fov, time, ...(typeof held === 'string' && { held }) };
   if (galaxy !== undefined || home !== undefined) {
     const star = real === undefined && madeFrom(imagined);
     if (!star || star.kind !== 'star') return undefined;

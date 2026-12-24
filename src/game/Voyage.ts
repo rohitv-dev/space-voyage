@@ -1,6 +1,6 @@
 import type { Moment, Visited } from '../render/Layer';
 import { flightView, startFlight, stepFlight, turnView, type Axes, type Flight, type FlightInput } from '../flight/flight';
-import { angleBetween, arrivalAt, planTrip, SETTLED, stepFlyTo, swingView, takeOver, type Trip } from '../flight/flyTo';
+import { angleBetween, arrivalAt, planTrip, SETTLED, stepFlyTo, swingView, takeOver, trueMotion, type Trip } from '../flight/flyTo';
 import type { View } from '../render/view';
 import { displacement, move, rebase, removeFrame, type Frame, type Position } from '../space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
@@ -23,16 +23,34 @@ import type { Spot } from './spot';
 /** Megaparsecs per second at most, so that the emptiest places stay under control. */
 const LIMIT = 60;
 /**
- * Imagined galaxies slow free flight too, by leaving room for it, in units of their distance: little for one that the
- * camera is heading at, much for those passing at the side. So the player can stop at any, and the rest streak past.
+ * Imagined galaxies slow free flight too, by leaving room for it, in units of their distance. The nearest, whichever
+ * way it lies, sets the cruising pace, at ASIDE. One in the way brakes harder, down to AHEAD. So the player can stop
+ * at any, and the rest streak past.
  */
 const AHEAD = 2.5, ASIDE = 30;
 /** No galaxy this far away, in megaparsecs, can leave less room than this. A hair under, against rounding. */
 const leastRoom = (distance: number) => distance * Math.min(AHEAD, ASIDE) * (1 - 1e-6);
-/** Cosines of the angles from the way of flight at which a galaxy counts as aside, and as ahead. */
+/** Seconds for the cruising pace to follow, both ways. Slow, or it would swing as galaxies come and go beside the way. */
+const CRUISE = 3;
+/**
+ * A galaxy is in the way if the line of flight misses its middle by little: so many of its radii, and such a share of
+ * its distance, for aim that is not exact. Wholly in the way within the first of each pair, not at all beyond the second.
+ */
+const MISS_RADII = [1, 2] as const, MISS_SHARE = [0.002, 0.006] as const;
+/**
+ * Cosines of the angles from the way of flight at which a galaxy counts as aside, and as ahead, for a player who has
+ * let go: more generous, so that the ship still stops before one it only roughly heads at.
+ */
 const CONE = [0.985, 0.9985] as const;
 /** Seconds for the pace to follow, when it falls and when it rises. */
 const PACE_FALLS = 0.12, PACE_RISES = 0.8;
+/**
+ * The fastest, as a difference of logarithms per second, that the pace falls while no movement key is held. Galaxies
+ * roughly ahead count at once when the keys are let go, and the ship would jolt.
+ */
+const PACE_BRAKES = 6;
+/** The most, as a difference of logarithms, that the pace counts as behind when it rises: recovering is then no jerk. */
+const MOST_BEHIND = 3;
 /**
  * A view the player turned swings back for the arrival: within this many stopping distances of the goal. From there
  * the ship needs about 8 s to settle, and half a turn takes about 6 s.
@@ -106,6 +124,15 @@ export class Voyage {
   private looked?: { idle: number; turning: number };
   /** Metres of room that set the pace of free flight. */
   private room: number;
+  /** Metres of room that the galaxies about leave, whichever way the ship flies, following slowly. */
+  private cruise = 0;
+  /**
+   * Seconds since the pace was measured afresh, counted from when the galaxies' cells have come. What was measured
+   * before that may be far off, so the cruising pace follows the faster the younger it is.
+   */
+  private age = 0;
+  /** Set when the camera has been put somewhere, until the pace is measured there. */
+  private stale = false;
   /** The places from the sprites being visited, with frames of their own, oldest first. */
   private readonly visits: Visit[] = [];
   /** What forgotten places were made from, to make them again if one is still asked for, from a list opened earlier. */
@@ -149,25 +176,53 @@ export class Voyage {
   private fitClock(): void { this.share = shareAt(this.places, this.flight.position); }
 
   /**
-   * Metres of room around the camera, which set the pace of free flight. stopping: an automatic flight is ending, so go
-   * by the way it was moving: the player may be looking elsewhere.
+   * Metres of room around the camera, which set the pace of free flight, all at once. stopping: an automatic flight is
+   * ending, so go by the way it was moving: the player may be looking elsewhere.
    */
   private measureRoom(stopping = false): number {
-    const { position, velocity, drive, forward } = this.flight;
-    const around = Math.min(room(nearest(this.real, position), position), LIMIT * MEGAPARSEC);
+    this.cruise = this.openRoom();
+    this.age = 0;
+    this.stale = false;
+    return this.slowed(this.inTheWay(Math.min(this.realRoom(), this.cruise), true, stopping));
+  }
+
+  private realRoom(): number {
+    return room(nearest(this.real, this.flight.position), this.flight.position);
+  }
+
+  /** The room that the nearest imagined galaxy leaves, whichever way it lies. Real places are left out: they do not lag. */
+  private openRoom(): number {
+    const score: Score = (_x, _y, _z, distance, data, start) => Math.max(distance, data[start + 4]) * ASIDE;
+    return this.leastByGalaxies(LIMIT * MEGAPARSEC, score, (distance) => distance * ASIDE * (1 - 1e-6));
+  }
+
+  /**
+   * The least of pace and the room that the galaxies in the way leave. wide: the player is not steering at anything, so
+   * count those roughly ahead too.
+   */
+  private inTheWay(pace: number, wide: boolean, stopping = false): number {
+    const { velocity, drive, forward } = this.flight;
     const moving = stopping ? length(velocity) > 0 : length(drive) > 0.05;
     const [a, b, c] = moving ? normalize(velocity) : forward;
     const score: Score = (x, y, z, distance, data, start) => {
-      const ahead = smooth(...CONE, (x * a + y * b + z * c) / distance);
-      return Math.max(distance, data[start + 4]) * Math.exp(Math.log(ASIDE) + Math.log(AHEAD / ASIDE) * ahead);
+      const along = x * a + y * b + z * c, radius = data[start + 4];
+      if (along <= 0) return Infinity;
+      const miss = Math.sqrt(Math.max(0, distance * distance - along * along));
+      const inner = MISS_RADII[0] * radius + MISS_SHARE[0] * distance, outer = MISS_RADII[1] * radius + MISS_SHARE[1] * distance;
+      const ahead = Math.max(1 - smooth(inner, outer, miss), wide ? smooth(...CONE, along / distance) : 0);
+      return ahead ? Math.max(distance, radius) * Math.exp(Math.log(ASIDE) + Math.log(AHEAD / ASIDE) * ahead) : Infinity;
     };
-    // Only a galaxy that leaves less room than the real places do matters. A hair over, so that rounding loses none.
-    let pace = around;
+    return this.leastByGalaxies(pace, score, leastRoom);
+  }
+
+  /** The least of pace, in metres, and what any imagined galaxy scores, in megaparsecs. atLeast: see CellStream.find. */
+  private leastByGalaxies(pace: number, score: Score, atLeast: (distance: number) => number): number {
     for (const { stream, at } of this.space.streamsOf('galaxy')) {
-      const galaxy = stream.find(at, true, score, leastRoom, (pace / MEGAPARSEC) * (1 + 1e-6));
+      // Only a galaxy that leaves less room matters. A hair over, so that rounding loses none.
+      const galaxy = stream.find(at, true, score, atLeast, (pace / MEGAPARSEC) * (1 + 1e-6));
       if (galaxy) pace = Math.min(pace, score(...galaxy.offset, galaxy.distance, galaxy.values, 0) * MEGAPARSEC);
     }
-    return this.slowed(pace);
+    return pace;
   }
 
   /** The room with the visited places counted. Each counts by how far it has taken over, evenly in ratios. */
@@ -179,10 +234,17 @@ export class Voyage {
   }
 
   /** The room, following with a short delay, so that passing galaxies cause no jerks. Real places count at once. */
-  private updateRoom(seconds: number): void {
-    const now = this.measureRoom(), change = Math.log(now / this.room);
-    const eased = this.room * Math.exp(change * (1 - Math.exp(-seconds / (change < 0 ? PACE_FALLS : PACE_RISES))));
-    this.room = Math.min(eased, this.slowed(room(nearest(this.real, this.flight.position), this.flight.position)));
+  private updateRoom(seconds: number, wide: boolean): void {
+    // A settle that the game overtook has measured nothing, and the pace is still that of the place left.
+    if (this.stale) this.room = this.measureRoom();
+    if (this.age || this.space.galaxies.filled) this.age += seconds;
+    const follow = this.age ? 1 - Math.exp(-seconds / Math.min(CRUISE, this.age)) : 1;
+    this.cruise *= (this.openRoom() / this.cruise) ** follow;
+    const now = this.slowed(this.inTheWay(Math.min(this.realRoom(), this.cruise), wide));
+    const change = Math.min(MOST_BEHIND, Math.log(now / this.room));
+    const eased = change * (1 - Math.exp(-seconds / (change < 0 ? PACE_FALLS : PACE_RISES)));
+    const limited = wide ? Math.max(-PACE_BRAKES * seconds, eased) : eased;
+    this.room = Math.min(this.room * Math.exp(limited), this.slowed(this.realRoom()));
   }
 
   /** Moves on by one frame. Movement takes back control from an automatic flight. Turning only looks around. */
@@ -191,7 +253,7 @@ export class Voyage {
     this.moveWorld(seconds);
     if (this.trip) this.fly(input.turn, seconds);
     else {
-      this.updateRoom(seconds);
+      this.updateRoom(seconds, !input.move.some(Boolean));
       this.flight = stepFlight(this.flight, input, seconds, this.near, this.room);
     }
     this.space.update(this.flight.position, seconds);
@@ -242,11 +304,12 @@ export class Voyage {
   flyTo(destination: Destination): void {
     // A view of the player's own turns to the new goal gently, not at the old flight's rate of turning.
     if (this.looked) this.flight = { ...this.flight, turning: 0 };
+    this.flight = trueMotion(this.flight);
     this.looked = undefined;
     const goal = this.recall(destination);
     // Leaving the galaxy the camera is in looks back at it.
     const { place } = this.space.home;
-    this.trip = planTrip(this.flight, goal, this.near, place.galaxy ? place : undefined);
+    this.trip = planTrip(this.flight, goal, this.near, place.galaxy ? place : undefined, this.places);
     this.ship = this.flight;
   }
 
@@ -312,10 +375,11 @@ export class Voyage {
 
   /**
    * Once the camera has been put somewhere, the planets' hold on it and the clock suit the spot at once. along: the
-   * place to go with if it moves, rather than whatever is near.
+   * place to go with if it moves, rather than whatever is near. The pace is to be measured there.
    */
-  private takeUp(along?: Place): void {
-    this.carry.snap(this.places, this.flight.position, along);
+  private takeUp(along?: Place, held?: Place): void {
+    this.stale = true;
+    this.carry.snap(this.places, this.flight.position, along, held);
     this.fitClock();
   }
 
@@ -329,7 +393,8 @@ export class Voyage {
   get spot(): Spot {
     const near = this.near, visit = this.ofPlace(near);
     const { position, forward, up, fov } = this.flight;
-    const spot: Spot = { near: near.name, offset: displacement(near.position, position), forward, up, fov, time: this.time };
+    const offset = displacement(near.position, position), held = this.carry.holding?.name;
+    const spot: Spot = { near: near.name, offset, forward, up, fov, time: this.time, held };
     if (!visit) return spot;
     // Whose an imagined star is, unless it is the Milky Way's.
     const { host, home } = visit;
@@ -338,7 +403,7 @@ export class Voyage {
   }
 
   /** Comes back to a saved spot, at rest. False if it makes no sense here, and then nothing has changed. */
-  restore({ near, offset, forward, up, fov, time, imagined, real, galaxy, home }: Spot): boolean {
+  restore({ near, offset, forward, up, fov, time, held, imagined, real, galaxy, home }: Spot): boolean {
     const before = this.time;
     let place = this.real.find((one) => one.name === near);
     // Everything is looked up before anything is visited.
@@ -367,7 +432,7 @@ export class Voyage {
     const right = normalize(cross(forward, up));
     this.trip = this.ship = this.looked = undefined;
     this.flight = { position, velocity: [0, 0, 0], drive: [0, 0, 0], forward, right, up: cross(right, forward), fov, turning: 0 };
-    this.takeUp();
+    this.takeUp(undefined, this.places.find((one) => one.name === held));
     return true;
   }
 
@@ -389,6 +454,7 @@ export class Voyage {
   stop(): void {
     const stopping = !!this.trip;
     this.trip = this.ship = this.looked = undefined;
+    this.flight = trueMotion(this.flight);
     this.room = this.measureRoom(stopping);
     this.flight = takeOver(this.flight, this.room);
   }

@@ -54,7 +54,9 @@ function paceScore(voyage: Voyage): Score {
   const { velocity, drive, forward } = voyage.flight;
   const [a, b, c] = length(drive) > 0.05 ? normalize(velocity) : forward;
   return (x, y, z, distance, data, start) => {
-    const ahead = smooth(0.985, 0.9985, (x * a + y * b + z * c) / distance);
+    const along = x * a + y * b + z * c, radius = data[start + 4], miss = Math.sqrt(Math.max(0, distance * distance - along * along));
+    const inTheWay = along > 0 ? 1 - smooth(radius + 0.002 * distance, 2 * radius + 0.006 * distance, miss) : 0;
+    const ahead = Math.max(inTheWay, smooth(0.985, 0.9985, along / distance));
     return Math.max(distance, data[start + 4]) * Math.exp(Math.log(30) + Math.log(2.5 / 30) * ahead);
   };
 }
@@ -71,7 +73,7 @@ const make = () => (cells: Parameters<typeof fillCells>[1]) => Promise.resolve(f
 const galaxiesAt = (at: Position) => scale(displacement(milkyWay.position, at), 1 / MEGAPARSEC);
 
 describe('searching only the cells that can win', () => {
-  it('leaves exactly the same room as searching them all, and finds the same galaxy', async () => {
+  it('leaves the same room as searching them all, and finds the same galaxy', async () => {
     const space = new Space(make), voyage = new Voyage(space, viewFromShot(shots.earth), earth), inside = voyage as unknown as Inside;
     const { galaxies } = space, random = seededRandom(7);
     const unit = (): Vec3 => normalize([random() - 0.5, random() - 0.5, random() - 0.5]);
@@ -90,7 +92,8 @@ describe('searching only the cells that can win', () => {
       before = performance.now();
       const got = inside.measureRoom();
       prunedTime += performance.now() - before;
-      expect(got === expected, `${got} is not ${expected} at ${at}`).toBe(true);
+      // Measured in two parts, so the last digit may round differently.
+      expect(Math.abs(got / expected - 1) < 1e-14, `${got} is not ${expected} at ${at}`).toBe(true);
 
       // The galaxy itself, and how many were scored for it, with the same start as the game has.
       const pace = paceScore(voyage);

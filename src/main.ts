@@ -67,7 +67,7 @@ async function start(): Promise<void> {
   const store = asksForAnything(location.search) ? undefined : spotStore(() => sessionStorage);
   const saved = store?.load(), restored = !!saved && voyage.restore(saved);
   if (saved && !restored) store!.forget();
-  await (restored ? voyage.settle() : space.settle(voyage.flight.position)).catch(failed);
+  await voyage.settle().catch(failed);
   const scene = new Scene(renderer, space, stars);
   scene.hole.pass.truth = options.truth;
   const overlay = new Overlay(renderer, element('#overlay'), gpuName);

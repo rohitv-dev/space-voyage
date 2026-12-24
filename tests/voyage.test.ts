@@ -3,16 +3,18 @@ import { shots, viewFromShot } from '../src/debug/shots';
 import type { FlightInput } from '../src/flight/flight';
 import { angleBetween, SETTLED, swingView } from '../src/flight/flyTo';
 import { turnView, type Axes } from '../src/flight/flight';
+import { readSpot, writeSpot } from '../src/game/spot';
 import { Voyage } from '../src/game/Voyage';
-import { displacement } from '../src/space/frames';
+import { displacement, move } from '../src/space/frames';
 import { AU, MEGAPARSEC } from '../src/space/units';
-import { dot, length, normalize } from '../src/space/vec3';
-import { fillCells } from '../src/world/cells';
+import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../src/space/vec3';
+import { fillCells, STRIDE } from '../src/world/cells';
 import { cook } from '../src/world/cells.worker';
-import { boötesVoid, earth, handcrafted, milkyWay, milkyWayFrame, moon, sagittariusA, universe } from '../src/world/handcrafted';
+import { boötesVoid, daphnis, earth, handcrafted, milkyWay, milkyWayFrame, moon, sagittariusA, saturn, trappist1, universe } from '../src/world/handcrafted';
 import { orbitTo } from '../src/world/orbiting';
-import { Space } from '../src/world/space';
+import { Space, starRecipe } from '../src/world/space';
 import type { Place } from '../src/world/types';
+import { cachedCells } from './cachedCells';
 
 const step = 1 / 60;
 const still: FlightInput = { move: [0, 0, 0], turn: [0, 0, 0], boost: false };
@@ -27,6 +29,26 @@ async function begin(shot: (typeof shots)[keyof typeof shots], place: Place): Pr
   return voyage;
 }
 const distance = (voyage: Voyage, place: Place) => length(displacement(place.position, voyage.flight.position));
+
+const cells = cachedCells();
+/** A game without stars, to save time: between galaxies they have no say in the pace. */
+async function starless(shot: (typeof shots)[keyof typeof shots], place: Place): Promise<Voyage> {
+  const space = new Space((recipe) => recipe.kind === 'stars'
+    ? (wanted) => Promise.resolve(new Float32Array(wanted.length * cook(starRecipe).capacity * STRIDE))
+    : cells(recipe));
+  for (const { orbit } of handcrafted.places()) if (orbit) orbitTo(orbit, 0);
+  const voyage = new Voyage(space, viewFromShot(shot), place);
+  await voyage.settle();
+  return voyage;
+}
+const speed = (voyage: Voyage) => length(voyage.flight.velocity) / MEGAPARSEC;
+async function go(voyage: Voyage, input: FlightInput): Promise<void> {
+  voyage.step(input, step);
+  for (let i = 0; i < 4; i++) await Promise.resolve(); // lets new cells arrive
+}
+const boosted: FlightInput = { ...ahead, boost: true };
+/** A view of the Milky Way from far enough out that galaxies set the pace. */
+const farOut = (yaw: number, elevation: number) => starless({ ...shots['milky-way'], distance: 300, yaw, elevation }, milkyWay);
 
 describe('a voyage', () => {
   it('starts above Earth, and nothing moves until the player acts', async () => {
@@ -96,6 +118,147 @@ describe('a voyage', () => {
     expect(fastest).toBeGreaterThan(8);
     expect(jerk).toBeLessThan(1.1);
   }, 20000);
+
+  it('flies round a planet that stands in the way, smoothly, and can be taken over there', async () => {
+    const voyage = await begin(shots.earth, earth);
+    voyage.jumpTo(daphnis); // Saturn is between it and TRAPPIST-1
+    voyage.flyTo(trappist1.star);
+    const held = saturn.radius * saturn.closest;
+    let low = Infinity, sharpest = 0, taken = false, from = displacement(saturn.position, voyage.flight.position), moved: Vec3 | undefined;
+    /** A frame on: how much the camera's motion beside Saturn changed, as a share of it, with a little for standing still. */
+    const change = (input = still) => {
+      voyage.step(input, step);
+      const to = displacement(saturn.position, voyage.flight.position), by = sub(to, from);
+      const share = moved ? length(sub(by, moved)) / (length(moved) + held * step) : 0;
+      [from, moved] = [to, by];
+      low = Math.min(low, length(to) / held);
+      return share;
+    };
+    for (let i = 0; i < 90 * 60 && voyage.trip; i++) {
+      const share = change();
+      if (length(from) < 5 * held) sharpest = Math.max(sharpest, share);
+      // Once, moving mostly aside and still beside it: the keys take over in a game of its own.
+      if (!taken && length(from) < 5 * held && length(voyage.flight.swerve ?? [0, 0, 0]) > 0.5 * length(voyage.flight.velocity)) {
+        taken = true;
+        const other = await begin(shots.earth, earth);
+        other.jumpTo(daphnis);
+        other.flyTo(trappist1.star);
+        for (let j = 0; j < i; j++) other.step(still, step);
+        const at = () => displacement(saturn.position, other.flight.position);
+        const a = at();
+        other.step(still, step);
+        const b = at();
+        other.step(ahead, step);
+        expect(other.trip).toBeUndefined();
+        expect(length(sub(sub(at(), b), sub(b, a))) / length(sub(b, a))).toBeLessThan(0.1);
+        voyage.setTime(voyage.clock.time); // the other game has moved the planets they share
+      }
+    }
+    expect(taken).toBe(true);
+    expect(voyage.trip).toBeUndefined();
+    expect(low).toBeGreaterThan(1);
+    expect(sharpest).toBeLessThan(0.12);
+    expect(distance(voyage, trappist1.star) / trappist1.star.radius).toBeCloseTo(trappist1.star.arrival.distance, 0);
+  }, 30000);
+
+  it('comes back from a refresh still carried by the planet that was holding on', async () => {
+    const voyage = await begin(shots.earth, earth);
+    // Out past where Earth takes hold, but not past where it lets go.
+    const away = normalize(displacement(earth.position, voyage.flight.position));
+    voyage.flight = { ...voyage.flight, position: move(earth.position, scale(away, 1.1 * earth.orbit!.within)) };
+    voyage.step(still, step);
+    const next = await begin(shots.earth, earth);
+    expect(next.restore(readSpot(writeSpot(voyage.spot))!)).toBe(true);
+    const before = distance(next, earth);
+    run(next, 600);
+    expect(distance(next, earth) / before).toBeCloseTo(1, 6);
+  });
+
+  it('keeps the hold that a flight gave through a refresh, until the camera moves away', async () => {
+    const voyage = await begin(shots.earth, earth);
+    const mars = voyage.places.find((one) => one.name === 'Mars')!;
+    voyage.flyTo(mars);
+    // Held as the goal, from far beyond where it would take hold of a camera by itself.
+    const held = () => voyage.spot.held === mars.name && distance(voyage, mars) > 2 * mars.orbit!.within;
+    for (let i = 0; i < 90 * 60 && !held(); i++) voyage.step(still, step);
+    expect(held()).toBe(true);
+    const spot = readSpot(writeSpot(voyage.spot))!;
+    const next = await begin(shots.earth, earth);
+    expect(next.restore(spot)).toBe(true);
+    const before = distance(next, mars);
+    run(next, 600);
+    expect(next.spot.held).toBe(mars.name);
+    expect(distance(next, mars) / before).toBeCloseTo(1, 6);
+    const away = normalize(displacement(mars.position, next.flight.position));
+    next.flight = { ...next.flight, position: move(next.flight.position, scale(away, before)) };
+    next.step(still, step);
+    expect(next.spot.held).not.toBe(mars.name);
+  }, 30000);
+
+  it('flies steadily past the galaxies, and still stops before one ahead', async () => {
+    // A course with no galaxy dead ahead.
+    const passing = await farOut(20, 50);
+    let fastest = 0, worst = 1;
+    for (let i = 0; i < 40 * 60; i++) {
+      await go(passing, boosted);
+      if (i < 15 * 60) continue;
+      fastest = Math.max(fastest, speed(passing));
+      worst = Math.min(worst, speed(passing) / fastest);
+    }
+    expect(worst).toBeGreaterThan(1 / 3);
+
+    // At speed, turned at a galaxy far ahead, or so many degrees beside it. Flies for 8 s, and lets go of the keys so many megaparsecs before it.
+    const approach = async (boost: boolean, letGo = 0, beside = 0) => {
+      const voyage = await farOut(170, 0);
+      for (let i = 0; i < 9 * 60; i++) await go(voyage, boosted);
+      const { forward, up, drive, velocity } = voyage.flight, { stream, at } = voyage.space.streamsOf('galaxy')[0];
+      const goal = stream.find(at, false, (x, y, z, d) => (d > 16 && x * forward[0] + y * forward[1] + z * forward[2] > 0.95 * d ? d : Infinity))!;
+      const straight = normalize(goal.offset), aim = (beside * Math.PI) / 180;
+      const way = normalize(add(straight, scale(normalize(cross(straight, up)), Math.tan(aim)))), right = normalize(cross(way, up));
+      voyage.flight = { ...voyage.flight, forward: way, right, up: cross(right, way), drive: scale(way, length(drive)), velocity: scale(way, length(velocity)) };
+      /** Megaparsecs to go, negative once past. */
+      const left = () => { const to = sub(goal.at, voyage.space.galaxiesAt); return Math.sign(dot(to, way)) * length(to); };
+      let released = false;
+      for (let i = 0; i < 8 * 60; i++) {
+        released ||= left() < letGo;
+        await go(voyage, released ? still : { ...ahead, boost });
+      }
+      return { radii: left() / goal.values[4], speed: speed(voyage) };
+    };
+    const held = await approach(false);
+    expect(held.radii).toBeGreaterThan(0);
+    expect(held.radii).toBeLessThan(10);
+    expect(held.speed).toBeLessThan(0.05);
+    // Only roughly at it: it is in the way only for a player who lets go.
+    const released = await approach(true, 15, 2);
+    expect(released.radii).toBeGreaterThan(0);
+    expect(released.speed).toBeLessThan(0.01);
+  }, 60000);
+
+  it('slows without a jolt when the keys are let go', async () => {
+    const voyage = await farOut(20, 50);
+    voyage['reach'] = () => {}; // a visited place takes over the pace by a rule of its own
+    for (let i = 0; i < 5 * 60; i++) await go(voyage, boosted);
+    let worst = 1;
+    for (let turn = 0; turn < 8; turn++) {
+      for (let i = 0; i < 90; i++) {
+        const before = speed(voyage);
+        await go(voyage, still);
+        worst = Math.min(worst, speed(voyage) / before);
+      }
+      for (let i = 0; i < 150; i++) await go(voyage, boosted);
+    }
+    expect(worst).toBeGreaterThan(0.85);
+  }, 30000);
+
+  it('soon finds its pace after taking over a fast flight', async () => {
+    const voyage = await starless(shots.earth, earth);
+    voyage.flyTo(boötesVoid);
+    for (let i = 0; i < 76 * 60; i++) await go(voyage, still);
+    expect(voyage.trip).toBeDefined();
+    for (let i = 0; i < 2 * 60; i++) await go(voyage, ahead);
+    expect(speed(voyage)).toBeLessThan(17);
+  }, 30000);
 
   it('gives the controls back at once, without a jolt', async () => {
     const voyage = await begin(shots.earth, earth);

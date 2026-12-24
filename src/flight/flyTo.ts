@@ -1,4 +1,4 @@
-import { displacement, move, rebase } from '../space/frames';
+import { displacement, move, rebase, type Position } from '../space/frames';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { UP, type Place } from '../world/types';
 import { sidesOf } from '../world/directions';
@@ -75,16 +75,108 @@ export interface Trip {
   readonly start?: Place;
   /** Something worth looking back at once it can be seen whole: the galaxy being left. */
   readonly behind?: Place;
+  /** Bodies ahead, to go round any that comes to stand in the straight way. */
+  readonly round?: readonly Round[];
+  /** The way round the place being left, where that stands in the way. */
+  readonly around?: Around;
+}
+
+/** A body ahead where the flight began: metres along the way from abreast of it to there (less than 0), and to the arrival. */
+interface Round { readonly body: Place; readonly from: number; readonly to: number }
+
+/** The way round a body being left, as it was where the flight began. */
+interface Around {
+  /** As Round's. */
+  readonly from: number;
+  /** From the middle of the body to the camera, and square to that, the side to go round by. Both unit vectors. */
+  readonly out: Vec3;
+  readonly side: Vec3;
+  /** Metres from the middle: at the beginning, and the least on the way. */
+  readonly height: number;
+  readonly floor: number;
+  /** How far above the floor it already follows the straight flight's height again, less half of SOFT. */
+  readonly lift: number;
+  /** Metres of the straight flight in which to get round. */
+  readonly span: number;
+}
+
+/** A way round keeps this many held radii from the middle of a body, less half of SOFT at most. */
+const CLEAR = 1.15, SOFT = 0.15;
+/** Seconds to move across, so that a planet that sweeps through the way does not jolt the camera. */
+const SWERVE = 0.25;
+/** And never fewer than this, even at a body, or the camera would jump. */
+const SOONEST = 0.08;
+
+/**
+ * Every body ahead but the goal and the start, which has a way round of its own. Not only those in the way now:
+ * as the goal takes the camera along, a planet can come into it.
+ */
+function roundAbout(flight: Flight, goal: Place, places: readonly Place[], start?: Place): Round[] {
+  const way = displacement(flight.position, goal.position), far = length(way), u = scale(way, 1 / far);
+  return places.flatMap((body) => {
+    if (!body.body || body === goal || body === start) return [];
+    const from = dot(displacement(body.position, flight.position), u), to = from + far - goal.arrival.distance * goal.radius;
+    return from < -body.radius * body.closest && to > 0 ? [{ body, from, to }] : [];
+  });
+}
+
+/** 0 up to 0, then x less half of soft, with no sudden change of slope or bend between. */
+const above = (x: number, soft: number) =>
+  (x <= 0 ? 0 : x < soft ? (x / soft) ** 3 * (soft - x / 2) : x - soft / 2);
+
+/** A way round the body being left, only if the straight flight would run into it. */
+function roundStart(flight: Flight, goal: Place, start?: Place): Around | undefined {
+  if (!start?.body) return undefined;
+  const offset = displacement(start.position, flight.position), way = displacement(flight.position, goal.position);
+  const u = normalize(way), from = dot(offset, u), miss = length(sub(offset, scale(u, from)));
+  const held = start.radius * start.closest, travel = length(way) - goal.arrival.distance * goal.radius;
+  if (from >= 0 || miss >= held || travel <= -from - Math.sqrt(held * held - miss * miss)) return undefined;
+  const height = length(offset), out = scale(offset, 1 / height), square = sub(u, scale(out, dot(u, out)));
+  // Exactly in line, any side will do, but it has to be the same one all the way.
+  const side = length(square) > 1e-6 ? normalize(square) : sidesOf(out)[0];
+  // Where there is room, begin level with the camera and level off below, so that one on its way down is not stopped short.
+  const half = (SOFT / 2) * held, lift = height >= held + half ? half : 0;
+  const floor = lift ? Math.max(held, Math.min(CLEAR * held, height - half)) : height;
+  return { from, out, side, height, floor, lift, span: Math.min(travel, Math.max(-2 * from, 4 * floor)) };
+}
+
+/**
+ * How far aside of the straight flight the camera is, going round the body it is leaving. It may begin right at the
+ * closest distance and head for the middle, where no push square to the way is quick enough. So it swings round the
+ * body instead, never lower than the floor, and joins the straight flight once past, or at the latest on arriving. at:
+ * on the straight flight.
+ */
+function circle({ from, out, side, height, floor, lift, span }: Around, body: Place, goal: Place, at: Position): Vec3 {
+  const offset = displacement(body.position, at), held = body.radius * body.closest, soft = SOFT * held;
+  const target = displacement(body.position, goal.position), stop = goal.arrival.distance * goal.radius;
+  // The way from where the flight began: from close by the goal, the way to it would swing about.
+  const u = normalize(sub(target, scale(out, height)));
+  const along = dot(offset, u), gone = along - from, joined = smooth(span, 2 * span, gone);
+  // Wholly round until the body is behind, however near to it the goal is.
+  const room = Math.max(length(target) - stop - (CLEAR + SOFT) * held, soft);
+  const arriving = smooth(0, room, length(displacement(at, goal.position)) - stop);
+  if (joined === 1 || !arriving) return [0, 0, 0];
+  const share = smooth(0, span, gone);
+  const distance = floor + above(length(offset) - floor + lift, soft);
+  let turn = Math.atan2(dot(u, side), dot(u, out));
+  if (turn < -Math.PI / 2) turn += 2 * Math.PI; // a goal that has just crossed the line: go on round
+  // Short of the straight flight's own side by what it is off the line, taken softly abreast, where that is sudden.
+  const angle = share * (turn - Math.atan2(length(sub(offset, scale(u, along))), Math.hypot(along, held)));
+  // At first, move as the straight flight does in all but coming down, so that a moving camera keeps its speed.
+  const since = sub(offset, scale(out, height)), down = dot(since, out);
+  const across = sub(since, scale(out, lift ? down : Math.min(0, down)));
+  const round = add(add(scale(out, distance * Math.cos(angle)), scale(side, distance * Math.sin(angle))), scale(across, 1 - share));
+  return scale(sub(round, offset), (1 - joined) * arriving);
 }
 
 /** Plans a flight from where the camera is. near: the place that sets the pace of free flight there. */
-export function planTrip(flight: Flight, goal: Place, near: Place, home?: Place): Trip {
+export function planTrip(flight: Flight, goal: Place, near: Place, home?: Place, places: readonly Place[] = []): Trip {
   // A galaxy or trail is flown out of, not away from.
   const start = near === goal || near.galaxy || near.trail ? undefined : near;
   // Look back only when leaving a galaxy for something far outside it.
   const leaves = home && length(displacement(home.position, flight.position)) < home.radius
     && length(displacement(home.position, goal.position)) > 40 * home.radius;
-  return { goal, start, behind: leaves ? home : undefined };
+  return { goal, start, behind: leaves ? home : undefined, round: roundAbout(flight, goal, places, start), around: roundStart(flight, goal, start) };
 }
 
 /** Looks back while the galaxy behind is this many of its radii away: turn from the first to the second, and back again. */
@@ -105,17 +197,44 @@ function gaze({ behind }: Trip, flight: Flight, ahead: Vec3): Vec3 {
 }
 
 /**
+ * How far aside of the straight flight the camera is, going round. It swells from nothing where the flight began to its
+ * most abreast of a body, and goes again well after, or by the arrival. The straight flight knows nothing of it, so
+ * takes no longer. taken: how far aside it was.
+ */
+function aside(round: readonly Round[], goal: Place, at: Position, taken?: Vec3): Vec3 {
+  const way = displacement(at, goal.position), left = length(way), u = scale(way, 1 / left);
+  return round.reduce<Vec3>((sum, { body, from, to }) => {
+    const offset = displacement(body.position, at), along = dot(offset, u), held = body.radius * body.closest;
+    // From the middle of the body, square to the way, also once it is behind: to the camera itself would turn the push
+    // forwards on passing. Only a body beyond the goal is measured from the goal.
+    const across = add(offset, scale(u, Math.min(left, -along))), off = length(across);
+    if (off >= CLEAR * held) return sum;
+    let side = off > 1e-3 * held ? scale(across, 1 / off) : sidesOf(u)[0];
+    // Where the way goes nearly through the middle, keep to the side taken, or it could flip to and fro.
+    const kept = taken && off < 0.25 * held ? sub(taken, scale(u, dot(taken, u))) : undefined;
+    if (kept && length(kept) > 0) side = normalize(kept);
+    // Far behind, a planet that crosses the way is left alone.
+    const share = smooth(from, 0, along) * (1 - smooth(held, Math.max(20 * held, -from), along))
+      * smooth(0, to, left - goal.arrival.distance * goal.radius);
+    return add(sum, scale(side, share * above(CLEAR * held - dot(across, side), SOFT * held)));
+  }, [0, 0, 0]);
+}
+
+/**
  * One step of an automatic flight. It turns to face the goal, speeds up, levels out with the goal's equator, then
  * eases to a stop. arrived turns true once it has settled.
  */
-export function stepFlyTo(flight: Flight, seconds: number, trip: Trip): { flight: Flight; arrived: boolean } {
-  const { goal, start } = trip, axis = goal.axis ?? UP;
+export function stepFlyTo(from: Flight, seconds: number, trip: Trip): { flight: Flight; arrived: boolean } {
+  // All is worked out for the straight flight, from which a way round stands aside.
+  const flight = from.detour ? { ...from, position: move(from.position, scale(from.detour, -1)) } : from;
+  const { goal, start, round = [], around } = trip, axis = goal.axis ?? UP;
   const offset = scale(displacement(goal.position, flight.position), 1 / goal.radius);
   const distance = length(offset), left = distance * goal.radius, stop = goal.arrival.distance * goal.radius;
   const outward = scale(offset, 1 / distance), ahead = scale(outward, -1);
 
   // Speed up gently towards the limit, but obey it at once as it falls.
-  const gone = start ? Math.max(length(displacement(start.position, flight.position)) - 0.6 * start.radius, 0.4 * start.radius) : Infinity;
+  // Going round it, by where the camera is: the straight flight may pass through its middle.
+  const gone = start ? Math.max(length(displacement(start.position, (around ? from : flight).position)) - 0.6 * start.radius, 0.4 * start.radius) : Infinity;
   const limit = warpSpeed(gone, left, stop), alone = warpSpeed(Infinity, left, stop);
   // Near the end, the view turns on to what the arrival looks at.
   const near = goal.arrival.aim ? smooth(Math.log(8 * stop), Math.log(1.5 * stop), Math.log(left)) : 0;
@@ -146,7 +265,26 @@ export function stepFlyTo(flight: Flight, seconds: number, trip: Trip): { flight
   let step = add(scale(outward, change), scale(drift, seconds));
   if (swung !== outward) step = add(step, scale(sub(swung, outward), left + change));
   let position = move(flight.position, step);
-  if (start) position = holdOutside(position, start);
+  if (start && !around) position = holdOutside(position, start);
+  let detour: Vec3 | undefined, swerve: Vec3 | undefined;
+  if (around || round.length) {
+    // Held out as well, should a planet come too fast.
+    const straight = position;
+    const last = from.detour ?? [0, 0, 0];
+    // The way round the start follows the straight flight exactly; only the ways round the others lag.
+    const circled = around ? circle(around, start!, goal, position) : [0, 0, 0] as const;
+    const others = around && from.detour ? sub(last, circle(around, start!, goal, flight.position)) : last;
+    const wanted = aside(round, goal, position, from.detour && others);
+    // Quicker when a body is nearly reached: a planet can cross the way late.
+    const reach = Math.min(...round.map(({ body }) => length(displacement(body.position, from.position)) - body.radius * body.closest));
+    const lag = Math.max(SOONEST, Math.min(SWERVE, Math.max(reach, 0) / (2 * length(flight.velocity)) || 0));
+    const across = add(circled, add(others, scale(sub(wanted, others), 1 - Math.exp(-seconds / lag))));
+    position = round.reduce((at, { body }) => holdOutside(at, body), move(position, across));
+    if (start) position = holdOutside(position, start);
+    const by = displacement(straight, position);
+    if (by.some(Boolean)) detour = by;
+    if (detour || from.detour) swerve = scale(sub(by, last), 1 / seconds);
+  }
 
   const away = Math.acos(Math.min(1, Math.max(-1, dot(flight.forward, look))));
   const turning = turnRate(away, flight.turning ?? 0, seconds);
@@ -157,7 +295,7 @@ export function stepFlyTo(flight: Flight, seconds: number, trip: Trip): { flight
   const up = ending > 1e-3 && length(upright) > 1e-3 ? normalize(turnTowards(leaning, normalize(upright), turn * ending)) : leaning;
   const right = normalize(cross(forward, up));
   return {
-    flight: { ...flight, position: rebase(position), velocity: add(scale(ahead, speed), drift), forward, right, up: cross(right, forward), turning },
+    flight: { ...flight, position: rebase(position), detour, swerve, velocity: add(scale(ahead, speed), drift), forward, right, up: cross(right, forward), turning },
     arrived: Math.abs(Math.log(left / stop)) < 0.01 && dot(forward, goal.arrival.aim ? look : ahead) > FACING && (way ? Math.acos(Math.min(1, dot(outward, way))) < 0.005 : Math.abs(wantedElevation - elevation) < 0.005),
   };
 }
@@ -194,6 +332,13 @@ export function swingView(view: Axes, to: Axes, turning: number, seconds: number
   const turned = { right: rotate(view.right), up: rotate(view.up), forward: rotate(view.forward) };
   return { view: turnView(turned, [0, 0, 0]), turning: rate, aligned: false };
 }
+
+/**
+ * The flight with the camera's true motion as its velocity, and no longer aside of anything: for whatever takes over
+ * from an automatic flight.
+ */
+export const trueMotion = (flight: Flight): Flight =>
+  (flight.swerve ? { ...flight, velocity: add(flight.velocity, flight.swerve), detour: undefined, swerve: undefined } : flight);
 
 /** Hands the controls to the player without a jolt. space: the room that sets the pace of free flight here. */
 export const takeOver = (flight: Flight, space: number): Flight =>

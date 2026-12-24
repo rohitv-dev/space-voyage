@@ -7,10 +7,10 @@ import { readSpot, spotStore, writeSpot } from '../src/game/spot';
 import { Voyage } from '../src/game/Voyage';
 import { displacement, move, type Position } from '../src/space/frames';
 import { AU, LIGHT_YEAR, MEGAPARSEC } from '../src/space/units';
-import { dot, length, normalize, sub } from '../src/space/vec3';
+import { dot, length, normalize, scale, sub } from '../src/space/vec3';
 import { fillCells } from '../src/world/cells';
 import { cook } from '../src/world/cells.worker';
-import { boötesVoid, earth, handcrafted, sagittariusA, sun } from '../src/world/handcrafted';
+import { boötesVoid, earth, handcrafted, milkyWay, sagittariusA, sun } from '../src/world/handcrafted';
 import { RULES, Space, WORLD_SEED } from '../src/world/space';
 import { UP, type Place } from '../src/world/types';
 
@@ -198,6 +198,21 @@ describe('a load that was overtaken', () => {
     expect(state(space)).toEqual(there);
     expect([...space.galaxies.cells]).toEqual(cells);
     expect(room()).toBe(pace);
+  });
+
+  it('still suits the pace to the new place', async () => {
+    const { space, answer } = late();
+    const voyage = new Voyage(space, viewFromShot(shots.earth), earth);
+    await answer(voyage.settle());
+    voyage.jumpTo(milkyWay);
+    const loading = voyage.settle();
+    voyage.step(still, step); // the wait gave up
+    await answer(loading);
+    const { forward, right } = voyage.flight;
+    voyage.flight = { ...voyage.flight, forward: scale(forward, -1), right: scale(right, -1) };
+    const before = length(out(milkyWay, voyage));
+    for (let i = 0; i < 3 * 60; i++) voyage.step({ ...still, move: [0, 0, 1], boost: true }, step);
+    expect((length(out(milkyWay, voyage)) - before) / milkyWay.radius).toBeGreaterThan(0.5);
   });
 
   it('holds for a single stream too', async () => {

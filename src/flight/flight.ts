@@ -17,6 +17,10 @@ export interface Flight extends Pose {
   readonly drive: Vec3;
   /** How fast an automatic flight is turning, in radians per second. */
   readonly turning?: number;
+  /** How far aside of its straight way an automatic flight is, going round something, in metres. */
+  readonly detour?: Vec3;
+  /** How fast that is changing, in metres per second: velocity is that of the straight way alone. */
+  readonly swerve?: Vec3;
 }
 
 export const SPEED = 0.45; // share of the remaining distance covered per second

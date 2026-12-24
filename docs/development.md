@@ -58,7 +58,7 @@
 
 **Looking during a flight.** `Voyage` keeps the automatic flight apart from what the player sees, so dragging cannot change its path or speed. A view the player turned swings back only for the arrival.
 
-**Visiting.** An imagined star or galaxy becomes a `Place` with its own frames when the player picks it, or comes slowly near it. `Voyage` keeps a few at once. Each takes over from its sprite over half a second, sets the pace of flight by as much (slower where that would change the pace too fast, see `PACE_STEEPEST`), and gives it back before its frames are removed.
+**Visiting.** An imagined star or galaxy becomes a `Place` with its own frames when the player picks it, or comes slowly near it. `Voyage` keeps a few at once. Each takes over from its sprite over half a second, sets the pace of flight by as much (slower where that would change the pace too fast, see `PACE_STEEPEST`), and gives it back before its frames are removed. Among the imagined galaxies, the nearest one, whichever way it lies, sets a cruising pace that follows over seconds, and only one that the line of flight nearly hits brakes harder; once the player lets go, one roughly ahead brakes too.
 
 ## Checks
 
