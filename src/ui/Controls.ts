@@ -1,5 +1,5 @@
 import type { FlightInput } from '../flight/flight';
-import { flightInput, LOOK } from '../flight/input';
+import { flightInput, LOOK, type HandInput } from '../flight/input';
 import { HeartOffer, type Heart } from '../game/heart';
 import type { Voyage } from '../game/Voyage';
 import type { QualitySettings } from '../render/QualitySettings';
@@ -59,7 +59,7 @@ export class Controls {
   private readonly heartButton: HeartButton;
   private readonly bar: Bar;
   private readonly markers: Markers;
-  private readonly input: (seconds: number) => FlightInput;
+  private readonly input: (seconds: number) => HandInput;
   private readonly start: Start;
   private readonly help: Help;
   private readonly hints: Hints;
@@ -144,8 +144,8 @@ export class Controls {
   read(seconds: number): FlightInput {
     const input = this.input(seconds);
     this.flying = input.move.some(Boolean);
-    // Moving or rolling is looking around by oneself: the same press already does it.
-    if (this.flying || input.turn[2]) this.start.close();
+    // Moving, rolling or turning by the arrow keys is looking around by oneself: the same press already does it.
+    if (this.flying || input.turn[2] || input.byArrows) this.start.close();
     // Not in a jump, nor what was dragged during one, which is read and dropped as it ends.
     if (seconds && !this.game.jumping()) this.turned += Math.hypot(input.turn[0], input.turn[1]) / LOOK;
     return { ...input, pace: this.speed.pace };

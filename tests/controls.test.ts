@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { flightInput } from '../src/flight/input';
 import { guarded } from '../src/ui/actions';
 import { Hints, type Moment } from '../src/ui/hints';
 import { keyAction } from '../src/ui/keys';
@@ -170,6 +171,36 @@ describe('keys', () => {
     ready = true;
     actions.fly();
     expect(done).toBe(1);
+  });
+});
+
+describe('the arrow keys', () => {
+  it('look the way a drag does, except in a box or the help', () => {
+    const listeners: Record<string, (event: object) => void> = {};
+    vi.stubGlobal('addEventListener', (type: string, listener: (event: object) => void) => { listeners[type] = listener; });
+    let drag: [number, number] = [0, 0];
+    const read = flightInput([{ forward: false, take: () => drag }]);
+    vi.unstubAllGlobals();
+    let prevented = 0;
+    const press = (code: string, inside = '') => listeners.keydown({
+      code, preventDefault: () => { prevented++; }, target: { closest: (selector: string) => selector.split(', ').includes(inside) || null },
+    });
+
+    for (const [code, x, y] of [['ArrowLeft', -1, 0], ['ArrowRight', 1, 0], ['ArrowUp', 0, -1], ['ArrowDown', 0, 1]] as const) {
+      drag = [x, y];
+      const dragged = read(0).turn.map(Math.sign);
+      drag = [0, 0];
+      press(code);
+      const { turn, byArrows } = read(0.5);
+      expect(turn.map(Math.sign)).toEqual(dragged);
+      expect([Math.hypot(...turn), byArrows]).toEqual([0.5, true]);
+      listeners.keyup({ code });
+    }
+    expect(prevented).toBe(4); // the page does not scroll
+
+    press('ArrowDown', 'input');
+    press('ArrowDown', '#help');
+    expect([read(1).byArrows, prevented]).toEqual([false, 4]);
   });
 });
 

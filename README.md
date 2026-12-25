@@ -47,6 +47,7 @@ With the keyboard:
 | M | Find a destination. Enter flies there, Shift+Enter or its Jump button goes at once |
 | W A S D | Fly, or take over from an automatic flight |
 | Space / C | Up / down, or take over |
+| Arrow keys | Look around |
 | Q / E | Roll |
 | Shift | Fly faster |
 | F | Fly to what you look at, or stop |
