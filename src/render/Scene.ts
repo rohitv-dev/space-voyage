@@ -1,6 +1,7 @@
 import type { WebGPURenderer } from 'three/webgpu';
-import { daphnis, handcrafted, sagittariusA, saturn, winds } from '../world/handcrafted';
-import { quasar, quasarJet } from '../world/quasar';
+import { daphnis, handcrafted, nebulae, omega, sagittariusA, saturn, smallHolePlaces, winds } from '../world/handcrafted';
+import { oj287, ojJet } from '../world/oj287';
+import { quasar, quasarJet, type Jet } from '../world/quasar';
 import type { Space } from '../world/space';
 import type { Stars } from '../world/stars';
 import { BlackHoleLayer, placedDiscs } from './blackhole/BlackHoleLayer';
@@ -11,14 +12,18 @@ import { Camera } from './Camera';
 import { StarLayer } from './cells/StarLayer';
 import { WebLayer } from './cells/WebLayer';
 import type { Layer, Moment, RunPass } from './Layer';
+import { NebulaLayer } from './nebula/NebulaLayer';
+import { ClusterLayer } from './cluster/ClusterLayer';
 import { FieldLayer } from './field/FieldLayer';
 import { JetLayer } from './jet/JetLayer';
 import { RingsLayer } from './rings/RingsLayer';
 import { BareHoleLayer } from './bare/BareHoleLayer';
 import { GalaxyLayer } from './galaxy/GalaxyLayer';
 import { Finish } from './post/Finish';
+import { PunchLayer } from './punch/PunchLayer';
 import type { Detail } from './quality';
 import { TrailLayer } from './trail/TrailLayer';
+import { StreamLayer } from './stream/StreamLayer';
 import { volumePictures } from './Volume';
 import { WindLayer } from './wind/WindLayer';
 
@@ -31,6 +36,7 @@ export class Scene {
   private readonly trail: TrailLayer;
   private readonly wind: WindLayer;
   private readonly bare: BareHoleLayer;
+  private readonly nebula: NebulaLayer;
   private readonly bodies: BodiesLayer;
   /** The field lines of a neutron star, which the player switches. */
   readonly field: FieldLayer;
@@ -40,21 +46,29 @@ export class Scene {
   private readonly layers: readonly Layer[];
   private cut = true;
 
-  constructor(private readonly renderer: WebGPURenderer, space: Space, stars: Stars) {
+  /** ofQuasar: the jet of 3C 273, if not the usual one (?jet2). */
+  constructor(private readonly renderer: WebGPURenderer, space: Space, stars: Stars, ofQuasar: Jet = quasarJet) {
     this.lens = { table: createLightTable(renderer), noise: createNoise(7) };
     // Sagittarius A* is the first: the crowd of stars is its own.
     this.hole = new BlackHoleLayer(renderer, this.camera, this.lens, stars, sagittariusA, placedDiscs(handcrafted.places(), sagittariusA));
     this.galaxy = new GalaxyLayer(renderer, this.camera, this.lens.noise);
     this.web = new WebLayer(renderer, this.camera, space);
-    // The trail, a pulsar's cloud and a jet never show together: they are far apart, and JetLayer makes way for the cloud.
+    // The trail, a pulsar's cloud, a nebula and a jet never show together: they are far apart, and JetLayer makes way.
     const shared = volumePictures();
     this.trail = new TrailLayer(renderer, this.camera, this.lens.noise, shared);
     this.wind = new WindLayer(renderer, this.camera, this.lens.noise, shared, winds);
+    this.nebula = new NebulaLayer(renderer, this.camera, this.lens.noise, shared, nebulae);
     this.bodies = new BodiesLayer(renderer, this.camera, this.lens.noise);
     this.bare = new BareHoleLayer(renderer, this.camera, this.lens, space, this.web, this.trail, this.wind);
     this.field = new FieldLayer(renderer, this.camera, this.lens);
-    const jet = new JetLayer(renderer, this.camera, quasar, quasarJet, this.lens, shared);
+    // And OJ 287's, with a core that glares from afar, and the jets of the small holes placed by hand, such as SS 433's.
+    const jets = smallHolePlaces.flatMap((place) => (
+      place.blackHole && place.jet ? [{ key: place.name, place: { ...place, blackHole: place.blackHole }, jet: place.jet, share: 1 }] : []
+    ));
+    const blazar = { key: oj287.name, place: oj287, jet: ojJet, share: 1, glares: true as const };
+    const jet = new JetLayer(renderer, this.camera, quasar, ofQuasar, this.lens, shared, [blazar, ...jets]);
     this.rings = new RingsLayer(renderer, this.camera, this.lens.noise, saturn, daphnis);
+    const fedStar = handcrafted.places().find((place) => place.fed && place.companion)!;
     // Given once all are made. Bodies asks for lensed as it updates, so bare has to stand before it in layers.
     this.bodies.relight = (place) => this.rings.lightOf(place);
     this.bodies.lensed = () => this.bare.lensed;
@@ -62,7 +76,7 @@ export class Scene {
     this.hole.ahead = () => [this.bare.front];
     jet.ahead = () => [this.bare.front, this.hole.front];
     this.bodies.ahead = () => this.bare.front ?? this.hole.front;
-    this.layers = [this.web, this.galaxy, this.trail, this.wind, new StarLayer(renderer, this.camera, space), this.bare, this.field, this.hole, jet, this.bodies, this.rings];
+    this.layers = [this.web, this.galaxy, this.trail, this.wind, new StarLayer(renderer, this.camera, space), this.nebula, new ClusterLayer(renderer, this.camera, omega), this.bare, this.field, this.hole, new PunchLayer(renderer, this.camera), jet, this.bodies, new StreamLayer(renderer, this.camera, fedStar), this.rings];
     this.finish = new Finish(renderer);
   }
 

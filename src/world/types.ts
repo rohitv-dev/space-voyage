@@ -1,6 +1,8 @@
 import type { Position } from '../space/frames';
 import type { Vec3 } from '../space/vec3';
+import type { Cluster } from './cluster';
 import type { GalaxyShape } from './galaxyShape';
+import type { Nebula } from './nebula';
 import type { NeutronStar } from './neutronStars';
 import type { Jet } from './quasar';
 import type { Orbiting } from './orbiting';
@@ -79,10 +81,20 @@ export interface Storm {
   readonly turn: number;
 }
 
+/** The disc of gas that a neutron star's companion feeds, drawn as a small hole's (BlackHoleLayer). */
+export interface Fed {
+  /** Lengths in horizon radii of the neutron star's mass. */
+  readonly disc: BlackHole;
+  /** The disc's own axes, y its pole, after so many real seconds of play. */
+  readonly axes: (seconds: number) => readonly [Vec3, Vec3, Vec3];
+}
+
 /** Look of one star, planet or moon. */
 export interface Body {
   /** 'world': a rocky world of another star, which surface describes. */
-  readonly kind: 'star' | 'earth' | 'rock' | 'gas' | 'world';
+  readonly kind: 'star' | 'earth' | 'rock' | 'gas' | 'world' | 'io';
+  /** For Io: the longitude in its own axes, in radians eastwards, that faces its planet. */
+  readonly meridian?: number;
   readonly surface?: Surface;
   /** Main colour, 0..1. For a star, the colour of its light. */
   readonly colour: Vec3;
@@ -92,6 +104,16 @@ export interface Body {
    */
   readonly face?: number;
   readonly seed: number;
+  /**
+   * A star drawn smooth: a white dwarf, or one drawn out by its partner. shine: the light of its surface in those of a usual star. heated: added
+   * on the face towards sun. stretch: how much longer it is along the way to sun, as a share. tip: instead, drawn out to a
+   * point this many radii towards sun, as a star that loses gas there.
+   */
+  readonly dwarf?: {
+    readonly shine: number; readonly heated?: number; readonly stretch?: number; readonly tip?: number;
+    /** The colour of the heated face, blue-white if missing, and how strong bands of latitude are (a planet's). */
+    readonly hot?: Vec3; readonly bands?: number;
+  };
   /** Rings, from inner to outer edge, in radii. */
   readonly rings?: readonly [number, number];
   /** Saturn's rings, drawn by a layer of their own (world/saturnRings.ts): a ball only takes their shadow. */
@@ -129,17 +151,25 @@ export interface Place {
   readonly about?: string;
   // What it is. At most one of these.
   readonly blackHole?: BlackHole;
-  /** The star that circles a small black hole (smallHoles.ts). */
+  /** Two stars that circle the position, which is all this place itself is (closePair.ts). */
+  readonly pair?: readonly [Place, Place];
+  /** The star that circles a small black hole (smallHoles.ts) or feeds a neutron star (herculesX1.ts). */
   readonly companion?: Place;
-  /** A galaxy placed by hand: the drawn hole at its centre, offered as a button (game/heart.ts). */
+  /** A galaxy or cluster placed by hand: the drawn hole at its centre, offered as a button (game/heart.ts). */
   readonly heart?: Place;
   /** Hipparcos number of a star that this place stands in for, which the catalogue then leaves out. */
   readonly hip?: number;
+  /** The same by its Henry Draper number, for a star that has no Hipparcos number. */
+  readonly hd?: number;
   /** A black hole's jet, if it has one and is not a place of its own making (3C 273's is quasarJet). */
   readonly jet?: Jet;
   readonly neutronStar?: NeutronStar;
+  /** The disc of a neutron star that its companion feeds. */
+  readonly fed?: Fed;
   /** The cloud that a young pulsar's wind blows round it. */
   readonly wind?: Wind;
+  /** A cloud of gas and dust with its middle at the position (nebula.ts). radius is its size. */
+  readonly nebula?: Nebula;
   readonly body?: Body;
   /** How it moves, if it does while the game runs. */
   readonly orbit?: Orbiting;
@@ -148,6 +178,12 @@ export interface Place {
   readonly galaxy?: GalaxyShape;
   /** A thin line of young stars, with its centre halfway along. */
   readonly trail?: TrailShape;
+  /** A ball of stars, with its middle at the position. radius: within which half its light appears. */
+  readonly cluster?: Cluster;
+  /** A black hole that is only a candidate: what offers it says so. */
+  readonly doubted?: true;
+  /** A hole inside a cloud: its disc alone is drawn over the cloud, its shadow black. The light behind is not bent. */
+  readonly shrouded?: true;
   /** An empty region. It never sets the pace of flight. */
   readonly empty?: true;
   /**
@@ -155,8 +191,13 @@ export interface Place {
    * sets the pace of flight and names the surroundings as solid things do. Further off, its planet does.
    */
   readonly moonlet?: { readonly sun: Position; readonly within: number };
-  /** A galaxy's black hole: as moonlet.within, in metres, and further off its galaxy sets the pace and is the one near. */
+  /**
+   * A galaxy's black hole, or a star of a close pair: as moonlet.within, in metres, and further off the galaxy or pair
+   * sets the pace and is the one near.
+   */
   readonly speaksWithin?: number;
+  /** Metres within which it can be picked, if not speaksWithin. */
+  readonly picksWithin?: number;
   /** Metres within which `about` is told, so that a secret is kept from afar. */
   readonly aboutWithin?: number;
   /** Metres within which the list of places has it. 0 for never. */
@@ -200,3 +241,5 @@ export const UP: Vec3 = [0, 1, 0];
 
 /** A place with the cloud of a young pulsar round it. */
 export type Winded = Place & { readonly wind: Wind };
+
+export type Nebulous = Place & { readonly nebula: Nebula };

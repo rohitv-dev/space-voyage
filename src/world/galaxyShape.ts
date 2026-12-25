@@ -63,6 +63,8 @@ export interface GalaxyShape {
    * here are the pattern's own, before shrinking.
    */
   readonly size?: number;
+  /** Clean rings, with spokes between if said, and little else: a ring galaxy (ringGalaxies.ts). See Wheel. */
+  readonly wheel?: Wheel;
   readonly companion?: Companion;
   /** The key of the larger neighbour whose volume draws this galaxy too. This one has no volume of its own. */
   readonly host?: string;
@@ -84,6 +86,49 @@ export interface Companion {
   readonly side: Vec3;
   readonly light: number;
   readonly dust: number;
+}
+
+/**
+ * One ring of a wheel, in the disc's plane, of light and stars without dust. Lengths in galaxy radii. radius: where it
+ * is brightest. inner, outer: how far its soft sides reach from there, to nothing.
+ */
+export interface Hoop {
+  readonly radius: number;
+  readonly inner: number;
+  readonly outer: number;
+  /** Brightness of its haze, seen face on. */
+  readonly light: number;
+  readonly colour: Vec3;
+  /** Brightness of its clumps of new blue-white stars. */
+  readonly knots: number;
+  /** How crowded its separate stars are, as starDensity has it. */
+  readonly stars: number;
+  /** The share of those stars that are young, 1 if not said. */
+  readonly fresh?: number;
+  /** Its middle, along the galaxy's x and z. Left out, the galaxy's. */
+  readonly at?: readonly [number, number];
+  /** Along x and z: that way it is brighter by the length of this, below 1, and the other way dimmer. */
+  readonly uneven?: readonly [number, number];
+}
+
+/** Uneven, branching spokes from the galaxy's middle out to the first hoop. */
+export interface Spokes {
+  readonly count: number;
+  readonly light: number;
+  /** The radius they start at. */
+  readonly from: number;
+  /** How far they bend: radians for each factor of e in radius. */
+  readonly curve: number;
+  readonly stars: number;
+  readonly uneven?: readonly [number, number];
+}
+
+export interface Wheel {
+  /** The outer ring first. */
+  readonly hoops: readonly [Hoop] | readonly [Hoop, Hoop];
+  readonly spokes?: Spokes;
+  /** Multiplies the colour of the bulge and halo. */
+  readonly warmth?: Vec3;
 }
 
 /** A ring in the disc's plane, with dust and young stars of its own. width: half of it. */
@@ -138,6 +183,14 @@ export function looksOf({ armed = 1, order = 1, dust = 1, young = 1, ring = NO_R
 export function shapeVectors(shape: GalaxyShape) {
   const { armed, order, dust, young, ring, halo, flatness, pale, core, edge, pink, lanes, haze, beaded, leading } = looksOf(shape);
   const { bend } = ring, none = [0, 0, 0] as const;
+  const { hoops = [], spokes, warmth } = shape.wheel ?? {};
+  // Three of four numbers for each hoop: radius, sides and light; colour and knots; middle and unevenness.
+  const hoop = (one?: Hoop) => ({
+    band: one ? [one.radius, one.inner, one.outer, one.light] : [0, 1, 1, 0],
+    tint: one ? [...one.colour, one.knots] : [0, 0, 0, 0],
+    place: [...(one?.at ?? [0, 0]), ...(one?.uneven ?? [0, 0])],
+  });
+  const first = hoop(hoops[0]), second = hoop(hoops[1]);
   const { at = none, size: width = 0, toward = none, side = none, light = 0, dust: dark = 0 } = shape.companion ?? {}, shrunk = shape.size ?? 1;
   return {
     plan: [shape.arms, 1 / Math.tan(shape.pitch), shape.turn, shape.seed],
@@ -158,6 +211,11 @@ export function shapeVectors(shape: GalaxyShape) {
     ball: [at[0] / shrunk, at[1] / shrunk, at[2] / shrunk, width / shrunk],
     toward: [...toward, light],
     side: [...side, dark],
+    hoopA: first.band, tintA: first.tint, placeA: first.place,
+    hoopB: second.band, tintB: second.tint, placeB: second.place,
+    spokes: [spokes?.count ?? 0, spokes?.light ?? 0, spokes?.from ?? 0, spokes?.curve ?? 0],
+    spokeWay: [...(spokes?.uneven ?? [0, 0]), 0, 0],
+    warmth: warmth ? [...warmth, 1] : [0, 0, 0, 0],
   } as const;
 }
 
@@ -203,6 +261,34 @@ export function ringLift({ radius, bend }: Ring, x: number, z: number): number {
  */
 export const BULGE_END = { from: 0.55, to: 1, radius: 1 } as const;
 
+/** How much of a hoop there is at (x, z): 1 where it is brightest. As in the shader, without its noise. */
+export function hoopAt({ radius, inner, outer, at = [0, 0], uneven = [0, 0] }: Hoop, x: number, z: number): number {
+  const u = x - at[0], v = z - at[1], r = Math.hypot(u, v);
+  const lean = (u * uneven[0] + v * uneven[1]) / Math.max(r, 1e-4);
+  return smooth(radius - inner, radius, r) * (1 - smooth(radius, radius + outer, r)) * (1 + lean);
+}
+
+/** The same for the spokes, between their start and the first hoop. */
+export function spokeAt({ hoops: [rim], spokes }: Wheel, x: number, z: number): number {
+  if (!spokes) return 0;
+  const { count, from, curve, uneven = [0, 0] } = spokes, r = Math.hypot(x, z);
+  const angle = Math.atan2(z, x) + curve * Math.log(Math.max(r, 0.05));
+  const [cx, cz] = rim.at ?? [0, 0], out = Math.hypot(x - cx, z - cz);
+  const lean = (x * uneven[0] + z * uneven[1]) / Math.max(r, 1e-4);
+  return (0.5 + 0.5 * Math.cos(count * angle)) ** 6 * smooth(from * 0.8, from * 1.3, r) * (1 - smooth(rim.radius - rim.inner, rim.radius, out)) * (1 + lean);
+}
+
+/** A wheel's stars in its plane at (x, z), and the young ones among them. */
+function wheelStars(wheel: Wheel, x: number, z: number): [all: number, young: number] {
+  let all = (wheel.spokes?.stars ?? 0) * spokeAt(wheel, x, z), young = 0;
+  for (const hoop of wheel.hoops) {
+    const own = hoop.stars * hoopAt(hoop, x, z);
+    all += own;
+    young += own * (hoop.fresh ?? 1);
+  }
+  return [all, young];
+}
+
 /** 0 between the arms, 1 along their middle. */
 export function armStrength(shape: GalaxyShape, x: number, z: number): number {
   if (shape.spiral !== undefined) return spiralArm(shape.spiral, shape.turn, x, z);
@@ -223,7 +309,7 @@ export function starDensity(shape: GalaxyShape, x: number, y: number, z: number)
  */
 export function densityParts(shape: GalaxyShape, x: number, y: number, z: number): [disc: number, bulge: number, arm: number, fresh: number] {
   const { armed, young, ring, halo, flatness, edge, haze, size } = looksOf(shape);
-  const arm = armStrength(shape, x, z) * armed + 0.375 * (1 - armed); // 0.375 is its average
+  let arm = armStrength(shape, x, z) * armed + 0.375 * (1 - armed); // 0.375 is its average
   x /= size;
   y /= size;
   z /= size;
@@ -235,7 +321,16 @@ export function densityParts(shape: GalaxyShape, x: number, y: number, z: number
   const ringShare = own > 0 ? Math.min(1, (1.4 * own) / disc) : 0;
   const round = Math.hypot(r, y * flatness);
   const bulge = 1.6 * (Math.exp(-round / shape.bulge) + halo.light * Math.exp(-round / halo.size));
-  return [disc, bulge, arm + (1 - arm) * ringShare, Math.min(1, young + (1 - Math.min(1, young)) * ringShare)];
+  let fresh = Math.min(1, young + (1 - Math.min(1, young)) * ringShare);
+  arm += (1 - arm) * ringShare;
+  if (!shape.wheel) return [disc, bulge, arm, fresh];
+  const [all, blue] = wheelStars(shape.wheel, x, z), thin = Math.exp(-height), more = all * thin, sum = disc + more;
+  // Nearly all of a wheel's young stars are as in an arm.
+  if (more > 0) {
+    fresh = (fresh * disc + blue * thin) / sum;
+    arm = (arm * disc + more) / sum;
+  }
+  return [sum, bulge, arm, fresh];
 }
 
 /** Within this many of its radii a companion names the surroundings and holds its stars, over its larger neighbour. */

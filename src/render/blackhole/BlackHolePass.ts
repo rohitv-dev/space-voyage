@@ -27,8 +27,10 @@ export class BlackHolePass {
   readonly maxSteps = uniform(48);
   /** How strongly it shows over the layers behind it, 0..1. */
   readonly presence = uniform(1);
-  /** 1 to draw the disc alone, over a sky that another layer has bent. */
+  /** 1 to draw the disc alone, over a sky that another layer has bent; 2 with its shadow too, over a cloud. */
   readonly over = uniform(0);
+  /** A neutron star's radius in horizon radii, 0 for a hole. */
+  readonly ball = uniform(0);
   /** Average every frame of a still view, to produce a reference picture. */
   truth = false;
 
@@ -57,7 +59,7 @@ export class BlackHolePass {
     const { scale, size, pixelAngle } = camera, { now, before } = view;
     const shared = {
       lut, lutSampler: sampler(lut), noise, soft: texture3D(softenNoise(lens.noise)), noiseSampler: sampler(noise),
-      eye: eye.now, disc: this.disc, look: this.look,
+      eye: eye.now, disc: this.disc, look: this.look, ball: this.ball,
     };
     const aim = { right: now.right, up: now.up, forward: now.forward, scale };
 

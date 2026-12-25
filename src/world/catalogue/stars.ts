@@ -14,12 +14,12 @@ import { RealObjects } from './real';
 
 /** Always in the list of destinations. */
 const FEATURED = ['Sirius', 'Betelgeuse', 'Rigel', 'Polaris', 'Alcyone'];
-/** Hipparcos numbers of the stars placed by hand instead (Place.hip). */
-const BY_HAND = new Set(handcrafted.places().flatMap(({ hip }) => hip ?? []));
-
+/** Without the stars placed by hand instead (Place.hip, Place.hd), as the list stands by now. */
 function withoutByHand(all: StarCatalogue): StarCatalogue {
+  const BY_HAND = new Set(handcrafted.places().flatMap(({ hip }) => hip ?? []));
+  const BY_HAND_HD = new Set(handcrafted.places().flatMap(({ hd }) => hd ?? []));
   const keep: number[] = [];
-  for (let i = 0; i < all.count; i++) if (!BY_HAND.has(all.hip[i])) keep.push(i);
+  for (let i = 0; i < all.count; i++) if (!BY_HAND.has(all.hip[i]) && !BY_HAND_HD.has(all.hd[i])) keep.push(i);
   const pick = <T extends Float32Array | Uint32Array | Uint8Array>(from: T, each = 1): T => {
     const into = new (from.constructor as new (length: number) => T)(keep.length * each);
     keep.forEach((i, n) => into.set(from.subarray(each * i, each * (i + 1)), each * n));

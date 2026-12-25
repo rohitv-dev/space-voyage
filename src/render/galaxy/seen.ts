@@ -13,6 +13,8 @@ import type { shapeUniforms } from './shapeUniforms';
 const INSIDE_ROUND = 0.12;
 /** The same for a galaxy with a halo, whose disc is also seen edge on from inside: it has to be dimmer still. */
 const INSIDE_HALO = 0.08;
+/** And for a ring galaxy, whose ring is what there is to see from its empty middle. */
+const INSIDE_WHEEL = 0.5;
 
 /**
  * Sets the shape's uniforms for a galaxy seen from a place, and returns the rest of what traceGalaxy needs. eye: along the
@@ -30,7 +32,7 @@ export function seeGalaxy(
   const clear = clearSky(GALAXY_SKY.shapes, visited, position, place);
   // A round galaxy has no dust to darken it: from inside, its glow is all around, and would drown its stars. So is
   // the smooth light of a galaxy with a halo.
-  const all = g.arms ? smoothShare(g) : 1, left = g.halo && g.arms ? INSIDE_HALO : INSIDE_ROUND;
+  const all = g.arms ? smoothShare(g) : 1, left = g.wheel ? INSIDE_WHEEL : g.halo && g.arms ? INSIDE_HALO : INSIDE_ROUND;
   const round = 1 - all * (1 - left) * (1 - smooth(0.25, 1.6, radii));
   const brightness = 0.36 * (0.07 + 0.93 * smooth(0.02, 0.42, radii)) * round * clear * (g.glow ?? 1);
   shape.set(g);

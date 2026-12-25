@@ -126,7 +126,7 @@ export function starCells(seed: number, shape: GalaxyShape, axes: GalaxyAxes, ru
 
 /** The power that heat is raised to: the higher, the more orange. Old light is in bulges and round galaxies. */
 export function ageOf(shape: GalaxyShape, flat: number, middle: number, arm: number, fresh: number): number {
-  if (!shape.arms && !shape.ring) return 2.6;
+  if (!shape.arms && !shape.ring && !shape.wheel) return 2.6;
   const newest = shape.thickness > DWARF ? 0.8 : 1.3 + (0.55 - 1.3) * arm;
   const young = newest * fresh + 2.6 * (1 - fresh);
   return young + (2.6 - young) * (middle / (flat + middle || 1));

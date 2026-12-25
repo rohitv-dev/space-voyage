@@ -60,6 +60,15 @@ export const pages: readonly Page[] = [
     hint: 'Seek the giant that wears stripes',
   },
   {
+    id: 'io', title: 'Io', chapter: 'Home', of: 'Io',
+    facts: [
+      'It has hundreds of volcanoes, more than any other world we know.',
+      'Some of its plumes rise about 400 kilometres.',
+      'It goes round Jupiter in less than two days.',
+    ],
+    hint: 'A yellow moon of the largest planet that never stops erupting',
+  },
+  {
     id: 'saturn', title: 'Saturn', chapter: 'Home', of: 'Saturn',
     facts: [
       'It is so light for its size that it would float in water.',
@@ -223,6 +232,78 @@ export const pages: readonly Page[] = [
     hint: 'Go to the far edge of the family of seven',
   },
   {
+    id: 'omega-centauri', title: 'Omega Centauri', chapter: 'Our galaxy', of: 'Omega Centauri',
+    facts: [
+      'Nearly 10 million old stars; in the middle they are only about a third of a light-year apart.',
+      'A black hole of at least 8,200 Suns may hide at its heart, but that is not confirmed: many small ones could explain it too.',
+      'Its place and size are measured. The single stars you see are imagined.',
+    ],
+    hint: 'A fuzzy spot in the southern sky that is far more than one star',
+  },
+  {
+    id: 'eta-carinae', title: 'Eta Carinae', chapter: 'Our galaxy', of: 'Eta Carinae',
+    facts: [
+      'In the 1840s it flared until it was the second brightest star of the night sky.',
+      'The two lobes it threw off are still flying apart, at up to about 650 km a second.',
+      'At its heart are two very heavy stars that circle each other every five and a half years.',
+    ],
+    hint: 'Far in the southern sky a giant star wears two clouds of its own making',
+  },
+  {
+    id: 'red-rectangle', title: 'Red Rectangle', chapter: 'Our galaxy', of: 'Red Rectangle',
+    facts: [
+      'A dying star is shedding its outer layers. It began about 14,000 years ago.',
+      'A thick ring of dust round it and its companion squeezes what flows out into two cones.',
+      'Seen from the side the cones make an X with rungs like a ladder. Why there are rungs is still argued over.',
+    ],
+    hint: 'A small rusty ladder in the faint constellation of the Unicorn',
+  },
+  {
+    id: 'apep', title: 'Apep', chapter: 'Our galaxy', of: 'Apep',
+    facts: [
+      'Two very hot, heavy stars here make dust only when they pass close, about once in 190 years.',
+      'Four shells of it show the last 700 years. A third star has cut a great hole through them all.',
+      'How far off it is remains disputed: about 8,000 light-years, or nearly twice that.',
+    ],
+    hint: 'In the southern sky, a pinwheel of dust named for a serpent',
+  },
+  {
+    id: 'pds-70', title: 'PDS 70', chapter: 'Our galaxy', of: 'PDS 70',
+    facts: [
+      'A young star whose planets are still being made out of the disc round it.',
+      'Two of them have been seen directly, in a wide gap that they are clearing in the dust.',
+      'The outer one has a small disc of its own, where moons may be forming.',
+    ],
+    hint: 'A young star in the Centaur, with a ring round it and something growing inside',
+  },
+  {
+    id: 'wasp-12b', title: 'WASP-12b', chapter: 'Our galaxy', of: 'WASP-12b',
+    facts: [
+      'A planet wider than Jupiter that goes round its star in just 26 hours.',
+      'The star pulls it into the shape of an egg and draws gas out of it. It has a few million years left.',
+      'The stream and the ring it may feed come from computer models. Nobody has seen them.',
+    ],
+    hint: 'In the Charioteer, a giant world that its own star is slowly eating',
+  },
+  {
+    id: 'pillars', title: 'Pillars of Creation', chapter: 'Our galaxy', of: 'Pillars of Creation',
+    facts: [
+      'Towers of cold gas and dust in the Eagle Nebula, the longest about four light-years tall.',
+      'Light from hot young stars eats them away, and makes their tops glow. New stars are forming inside.',
+      'From Earth they seem side by side, but they stand at different depths.',
+    ],
+    hint: 'In the tail of the Serpent, three dark towers where stars are born',
+  },
+  {
+    id: 'ztf-j1539', title: 'ZTF J1539+5027', chapter: 'Our galaxy', of: 'ZTF J1539+5027',
+    facts: [
+      'Two white dwarfs, the cores left behind by stars, circle each other in under seven minutes.',
+      'They are only about a fifth as far apart as Earth and the Moon.',
+      'Seen from home, they take turns to pass in front of one another.',
+    ],
+    hint: 'Two tiny embers that whirl round each other in minutes',
+  },
+  {
     id: 'large-magellanic-cloud', title: 'Large Magellanic Cloud', chapter: 'Other galaxies', of: { kind: 'galaxy', key: 'ESO056-115' },
     facts: [
       'This small galaxy travels with ours, like a companion.',
@@ -279,6 +360,15 @@ export const pages: readonly Page[] = [
     hint: 'Seen almost edge-on, one galaxy shows a bright bulge and a dark rim',
   },
   {
+    id: 'perseus-a', title: 'Perseus A', chapter: 'Other galaxies', of: { kind: 'galaxy', key: 'NGC1275' },
+    facts: [
+      'The giant galaxy at the middle of the Perseus cluster, also called NGC 1275.',
+      'Red threads of gas reach far out from it, some 20,000 light-years long and only about 200 wide.',
+      'The black hole at its centre blows bubbles in the hot gas round it, and seems to draw threads up behind them.',
+    ],
+    hint: 'In the constellation of Perseus, a galaxy caught in a red net',
+  },
+  {
     id: 'm87', title: 'M87', chapter: 'Other galaxies', of: { kind: 'galaxy', key: 'NGC4486' },
     facts: [
       'This giant galaxy holds several trillion stars.',
@@ -286,6 +376,24 @@ export const pages: readonly Page[] = [
       'That black hole weighs about as much as 6.5 billion Suns.',
     ],
     hint: 'A giant smooth ball of light hides a famous shadow',
+  },
+  {
+    id: 'hoags-object', title: 'Hoag\'s Object', chapter: 'Other galaxies', of: 'Hoag\'s Object',
+    facts: [
+      'A ring of young blue stars, about 121,000 light-years across, circles an old yellow core.',
+      'How it formed is disputed: a collision, a bar that broke up, or gas slowly gathering.',
+      'Its size and place are measured. Its thickness, side view and single stars are imagined.',
+    ],
+    hint: 'A perfect blue ring with a golden ball floating in the middle',
+  },
+  {
+    id: 'cartwheel', title: 'Cartwheel Galaxy', chapter: 'Other galaxies', of: 'Cartwheel Galaxy',
+    facts: [
+      'A smaller galaxy passed through it, and a ring of new stars is still spreading outwards.',
+      'Which one did it is disputed, and so is when: from 200 to 440 million years before the light we see left it.',
+      'Its size and place are measured. Its shape and tilt are judged by eye from a picture, and its depth and stars imagined.',
+    ],
+    hint: 'A great wheel with spokes, rolling through the far southern sky',
   },
   {
     id: 'sagittarius-a', title: 'Sagittarius A*', chapter: 'Black holes', of: 'Sagittarius A*',
@@ -323,6 +431,15 @@ export const pages: readonly Page[] = [
     hint: 'Beside a great blue star, look for a small glowing whirl',
   },
   {
+    id: 'ss-433', title: 'SS 433', chapter: 'Black holes', of: 'SS 433',
+    facts: [
+      'It shoots two jets of gas, opposite ways, at about a quarter of the speed of light.',
+      'The jets swing round every 162 days, so the gas they leave behind draws two corkscrews.',
+      'What sits in the middle is probably a black hole, but its mass is disputed. No picture shows its disk.',
+    ],
+    hint: 'In our own galaxy, look for two spirals of light winding out from one point',
+  },
+  {
     id: 'hde-226868', title: 'HDE 226868', chapter: 'Black holes', of: 'HDE 226868',
     facts: [
       'This blue supergiant and a black hole circle each other every 5.6 days.',
@@ -345,6 +462,15 @@ export const pages: readonly Page[] = [
       'Of the pulsars that turn in a few thousandths of a second, it is the nearest yet seen.',
     ],
     hint: 'One tiny dead star has had its mass and size measured: its label says so',
+  },
+  {
+    id: 'hercules-x1', title: 'Hercules X-1', chapter: 'Neutron stars', of: 'Hercules X-1',
+    facts: [
+      'It pulls gas from a star a little over twice the weight of the Sun, which circles it every 1.7 days.',
+      'The side of that star which faces it is heated by its X-rays, thousands of degrees hotter than the other.',
+      'Its disk is warped and swings round every 35 days, at times hiding it from view.',
+    ],
+    hint: 'A tiny dead star is being fed: look for a disk round it and a drawn-out star beside it',
   },
   {
     id: 'vela-pulsar', title: 'Vela pulsar', chapter: 'Neutron stars', of: 'Vela pulsar',
@@ -415,6 +541,24 @@ export const pages: readonly Page[] = [
       'It fires a jet about 200,000 light-years long.',
     ],
     hint: 'It looks like a star, but it shines from unimaginably far away',
+  },
+  {
+    id: 'oj-287', title: 'OJ 287', chapter: 'The edge', of: 'OJ 287',
+    facts: [
+      'Its light set out about 3.5 billion years ago, and its jet points almost straight at us.',
+      'One explanation of what we see, which others dispute: two black holes, of 18 billion and 150 million Suns.',
+      'In that picture the small one punches through the large one’s disk twice every 12 years.',
+    ],
+    hint: 'A far beacon that flares about every dozen years',
+  },
+  {
+    id: 'glimpse-17775', title: 'GLIMPSE-17775', chapter: 'The edge', of: 'GLIMPSE-17775',
+    facts: [
+      'One of the small red dots that the Webb telescope found in the early universe.',
+      'One idea is that it is a "black hole star": a black hole wrapped in a thick cocoon of gas. This is not proven.',
+      'No one has seen it as more than a dot. The close view here is imagined.',
+    ],
+    hint: 'A tiny red dot, very far off, that may hide a hole in a cocoon',
   },
   {
     id: '3c-273-galaxy', title: 'The galaxy of 3C 273', chapter: 'The edge', of: 'The galaxy of 3C 273',

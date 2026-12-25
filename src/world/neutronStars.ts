@@ -6,13 +6,14 @@ import { move, type Position } from '../space/frames';
 import { LIGHT_YEAR, PARSEC } from '../space/units';
 import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { celestial, sidesOf } from './directions';
+import { herculesX1 } from './herculesX1';
 import { galaxyAxis } from './imagined';
 import { mixSeed, seededRandom } from './random';
 import { starFrame } from './solarSystem';
 import type { Place } from './types';
 import { CRAB_WIND, setWind, skyNorth, VELA_WIND, type WindShape } from './wind';
 
-export type NeutronStarKind = 'quiet' | 'young' | 'fast' | 'magnetar';
+export type NeutronStarKind = 'quiet' | 'young' | 'fast' | 'magnetar' | 'feeding';
 
 export interface NeutronStar {
   readonly kind: NeutronStarKind;
@@ -116,6 +117,10 @@ interface Real {
   readonly pointing: readonly [number, number];
   /** The cloud its wind blows round it, if it is drawn. */
   readonly wind?: WindShape;
+  /** A mass in Suns that is measured where the size is not. */
+  readonly solarMasses?: number;
+  /** Fed by a companion, through a disc (herculesX1.ts). */
+  readonly fed?: typeof herculesX1;
 }
 
 const REAL: readonly Real[] = [
@@ -147,6 +152,12 @@ const REAL: readonly Real[] = [
     name: 'XTE J1810-197', aliases: ['magnetar', 'J1810'], kind: 'magnetar', ascension: [18, 9, 51.087],
     declination: [-1, 19, 43, 51.93], parsecs: 2500, turn: 5.54, temperature: 3e6, pointing: [30, 65],
   },
+  // Place: Wikipedia. Turn: arXiv 2603.20768. Mass and distance: arXiv 1406.6138. Temperature chosen; its axis is
+  // taken to lie along the orbit's.
+  {
+    name: 'Hercules X-1', aliases: ['Her X-1'], kind: 'feeding', ascension: [16, 57, 49.83], declination: [1, 35, 20, 32.6],
+    parsecs: 6100, turn: 1.237652, temperature: 1e6, solarMasses: 1.5, pointing: [30, 85.1], fed: herculesX1,
+  },
 ];
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
@@ -168,6 +179,13 @@ function about(star: NeutronStar, metres: number): string {
   return `${what} ${away} light-years away that really turns ${turns}. Its mass and size are ${known}, and its look is imagined.${pace}`;
 }
 
+/** For Hercules X-1. */
+const aboutFed = (star: NeutronStar, metres: number) => `A neutron star of about ${star.solarMasses} Suns, ${
+  rounded(Number((metres / LIGHT_YEAR).toPrecision(2)))} light-years away, that turns once in ${star.turn.toFixed(2)} seconds (shown ${
+  Math.round(slowedBy(star))} times slower), fed by HZ Herculis, which circles it every 1.7 days and hides it from the Sun`
+  + ' for hours each time. From afar that runs 1,000 times faster, close by at true speed. The disc\'s 35-day swing is shown'
+  + ' 5,000 times faster. The disc is drawn flat, not warped, and far smaller than real; surfaces are imagined.';
+
 /** What is added for a star with a cloud. */
 const aboutWind = ({ measured }: WindShape) => ` It is shown steady, without flashing. The place, distance, turning and ${measured} are`
   + ' measured; colours, threads and the cloud are imagined. Rings and jets as X-ray telescopes see them, moving faster than real.';
@@ -184,15 +202,21 @@ export function neutronStars(sunAt: Position): readonly NeutronStarPlace[] {
     const [hours, minutes, seconds] = real.ascension, [sign, degrees, arcminutes, arcseconds] = real.declination;
     const sight = celestial((hours + minutes / 60 + seconds / 3600) * 15, sign * (degrees + arcminutes / 60 + arcseconds / 3600));
     const star: NeutronStar = {
-      kind: real.kind, ...(real.size ?? { solarMasses: ASSUMED_MASS, radius: ASSUMED_RADIUS }), turn: real.turn,
+      kind: real.kind, ...(real.size ?? { solarMasses: real.solarMasses ?? ASSUMED_MASS, radius: ASSUMED_RADIUS }), turn: real.turn,
       axis: axisFrom(sight, real.pointing), temperature: real.temperature, measured: real.size !== undefined,
     };
+    const position = starFrame(move(sunAt, scale(sight, real.parsecs * PARSEC)));
+    const pair = real.fed?.(position, sight);
     return {
-      name: real.name, aliases: real.aliases, origin: 'handcrafted',
-      position: starFrame(move(sunAt, scale(sight, real.parsecs * PARSEC))),
+      name: real.name, aliases: real.aliases, origin: 'handcrafted', position,
       radius: star.radius, closest: 1.3, arrival: { distance: 8, elevation: 0.2 }, axis: star.axis,
       about: about(star, real.parsecs * PARSEC) + (real.wind ? aboutWind(real.wind) : ''), neutronStar: star,
       ...(real.wind && seenFromHome(real.wind, star, sight)),
+      // A flight ends far enough off to see the whole disc, with the star aside behind.
+      ...(pair && {
+        companion: pair.companion, fed: pair.fed, faster: pair.companion.faster,
+        arrival: { distance: 24, elevation: 0.35, way: pair.way }, about: aboutFed(star, real.parsecs * PARSEC),
+      }),
     };
   });
 }

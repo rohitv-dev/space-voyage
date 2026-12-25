@@ -9,6 +9,7 @@ import { scale } from '../../space/vec3';
 import { smooth } from '../../space/smooth';
 import { magneticPole, turnedBy } from '../../world/neutronStars';
 import { LEAST_EXPOSURE } from '../post/Finish';
+import { handcrafted } from '../../world/handcrafted';
 import { UP, type Place } from '../../world/types';
 import { axesAbout } from '../../world/directions';
 import { axesOf, milkyWayHome } from '../../world/home';
@@ -56,9 +57,10 @@ export class BareHoleLayer implements Layer {
   private readonly spot = uniform(new Vector4());
   private readonly magnetar = uniform(0);
   private readonly companionFace = uniform(0);
+  private readonly companionDrawn = uniform(new Vector4());
   /** The least exposure the eye may close to in this view (Finish), so that the stars round a neutron star stay. */
   steadies = LEAST_EXPOSURE;
-  /** The star beside a small hole: its place from the hole and radius, in horizon radii, or no radius for none. */
+  /** The star beside a small hole or a fed neutron star: its place from the hole and radius, in horizon radii, or no radius for none. */
   private readonly companion = uniform(new Vector4());
   private readonly companionColour = uniform(new Vector3());
   /** As BodiesLayer has its surface: seed and drift, then its axes. */
@@ -81,7 +83,9 @@ export class BareHoleLayer implements Layer {
     web: WebLayer, trail: TrailLayer, wind: WindLayer,
   ) {
     const real = space.realStars?.blocks;
-    const capacity = space.stars.count * space.stars.capacity + (real ? real.count * real.capacity : 0);
+    // Room for the stars of one cluster too, the one with most.
+    const clusters = handcrafted.places().flatMap(({ cluster }) => (cluster ? cluster.stars().count * cluster.stars().capacity : []));
+    const capacity = space.stars.count * space.stars.capacity + (real ? real.count * real.capacity : 0) + Math.max(0, ...clusters);
     this.home = { data: new Float32Array(capacity * 8), capacity, count: 0 };
     this.stars = new StarField(renderer, camera, this.eye, lens, this.home);
     this.sky = new SiteSky(renderer, camera, lens, web, trail, wind);
@@ -102,6 +106,7 @@ export class BareHoleLayer implements Layer {
       nucleus: near, nucleusSampler: sampler(near), core, x: sky.axes[0], y: sky.axes[1], z: sky.axes[2],
       ball: this.ball, glow: uniform(new Vector3(...BALL_LIGHT)), resolved: this.resolved,
       rimLight: uniform(new Vector3(...BALL_EDGE)), spin: this.spin, spot: this.spot, magnetar: this.magnetar, companionFace: this.companionFace,
+      companionDrawn: this.companionDrawn,
       noise: texture3D(lens.noise), noiseSampler: sampler(texture3D(lens.noise)), companion: this.companion,
       companionColour: this.companionColour, companionSeed: this.companionSeed, companionX: this.companionAxes[0],
       companionY: this.companionAxes[1], companionZ: this.companionAxes[2],
@@ -122,6 +127,8 @@ export class BareHoleLayer implements Layer {
     this.companion.value.set(x, y, z, radius / horizon);
     this.companionColour.value.set(...body!.colour);
     this.companionFace.value = body!.face ?? 0;
+    const { shine = 0, heated = 0, stretch = 0, tip = 0 } = body!.dwarf ?? {};
+    this.companionDrawn.value.set(shine, heated, stretch, tip);
     this.companionSeed.value.set(...seed, (seconds / DRIFT) % 1);
     axesAbout(axis).forEach((one, i) => this.companionAxes[i].value.set(...one));
   }
@@ -134,8 +141,8 @@ export class BareHoleLayer implements Layer {
     // Only the star whose spots are known to be many has them shown, about its magnetic poles.
     this.spot.value.set(...magneticPole(star), star.kind === 'fast' ? 0.75 : 0);
     this.magnetar.value = star.kind === 'magnetar' ? 1 : 0;
-    // By a cloud, which is bright itself, the eye may close further.
-    this.steadies = LEAST_EXPOSURE + ((wind ? OPEN.cloud : OPEN.bare) - LEAST_EXPOSURE) * this.presence.value;
+    // By a cloud, which is bright itself, the eye may close further, and by the star that feeds one, or it washes out.
+    this.steadies = hole.fed ? LEAST_EXPOSURE : LEAST_EXPOSURE + ((wind ? OPEN.cloud : OPEN.bare) - LEAST_EXPOSURE) * this.presence.value;
   }
 
   /** Lifts the stars round a ball or a dark hole as the camera nears, all by the same, to show a rich sky. */
@@ -225,7 +232,7 @@ export class BareHoleLayer implements Layer {
 
   /** Takes the stars of the home around the hole, once its cells are full, and again if they were refilled. */
   private gather({ stars, realStars }: Space, visited: Moment['visited']): void {
-    const { key, home, hole } = this.sky.site;
+    const { key, home, hole, cluster } = this.sky.site;
     // A star drawn exactly elsewhere must not be drawn here too.
     fadeTaken(this.home.data, this.taken, (index) => this.stars.changed(index));
     if (stars.of !== key || !stars.filled) {
@@ -239,7 +246,8 @@ export class BareHoleLayer implements Layer {
     if (this.gathered && exact.some((one) => !this.exact.includes(one))) this.filled = SETTLED - 1;
     if (++this.filled !== SETTLED) return;
     const at = scale(displacement(home.position, hole.position), 1 / LIGHT_YEAR);
-    const streams = ours && realStars ? [stars, realStars.blocks] : [stars];
+    // A cluster's blocks have been placed by ClusterLayer, which is updated first.
+    const streams = [stars, ...(ours && realStars ? [realStars.blocks] : []), ...(cluster ? [cluster.stars()] : [])];
     const { count, taken } = gatherStars(streams, at, exact, this.home.data);
     this.home.count = count;
     this.exact = exact;

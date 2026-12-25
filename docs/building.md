@@ -9,7 +9,7 @@ How to add things, and what not to break. How each part works is in [development
 Uses go one way: `physics`, `space` → `world` → `flight` → `game` → `render`, `ui` → `main.ts`. `world`, `physics` and `space` know nothing of Three.js or the page. `flight` and `game` use only types and view maths from `render`.
 
 - A thing that exists is a `Place` (`world/types.ts`). The ones placed by hand are listed in `world/handcrafted.ts`; the list of destinations, search, labels, flights and picking follow from that list.
-- A `Place` says what it is with one field: `blackHole`, `neutronStar`, `body` (star, planet, moon), `galaxy`, `trail` or `empty`.
+- A `Place` says what it is with one field: `blackHole`, `neutronStar`, `body` (star, planet, moon), `galaxy`, `cluster`, `trail` or `empty`.
 - Positions are a frame and a 64-bit offset (`space/frames.ts`). Frames nest (universe, galaxy, system, local), each with its own unit (`space/units.ts`). Take differences with `displacement(from, to)`, in metres. Only small relative numbers go to the card.
 - `radius` is metres. `arrival.distance` and `closest` are in radii. A hole's radius is its horizon; bent light is computed in horizon radii.
 
@@ -24,6 +24,10 @@ Every recipe ends with: `npx vitest run tests/<its file>.test.ts`, then `npx tsc
 3. Optional shot in `debug/shots.ts`: `neutron('Its name')`, as `'neutron-star'` does.
 
 Follows by itself: listed, searchable, label text, a point from afar, the bent ball up close (`render/bare/site.ts`) and its field lines when switched on (`world/magneticField.ts`, `render/field`). A look of its own for a `kind` is a uniform set in `BareHoleLayer.lookAtBall` and a branch in `lensPicture` that nothing else takes; `BALL_LIGHT` is strongly blue, so a warm tint needs about 1.6 red to 0.7 blue to be seen. `unlisted: true` makes it but lists nothing. A cloud round it is data too: a `WindShape` in `world/wind.ts` (copy `VELA_WIND`, sizes in light-years, sources in a comment) and `wind:` on its row. One layer draws the nearest one, and it shows in the bent sky. Add its `shot=` views as `vela` and `vela-inside`, and check `tests/wind.test.ts`.
+
+### A nebula
+
+A cloud seen from outside and flown into (Eta Carinae, the Red Rectangle, Apep, GLIMPSE-17775, PDS 70, WASP-12b, the Pillars of Creation, the threads of Perseus A). `world/<name>.ts`: a `NebulaShape` (`world/nebula.ts`: form, size, numbers, tints, glows, seed, its point from afar), a place with `nebula: setNebula(shape, axis)`, sources in a comment; add it to `places` and `nebulae` in `world/handcrafted.ts`, and `hd` or `hip` if the star catalogue has it. A shape the forms cannot make is a new form: a name at the **end** of `NEBULA_FORMS`, a function in `render/nebula/nebula.wgsl.ts` that lays its parts into a `NebulaGas` with `nebAdd` (each with how far off it is, so that empty space is leapt over), and a branch in `traceNebula`. Add `shot=` views (as `eta-carinae`, `-side`, `-inside`) and check `tests/nebula.test.ts`. Read a surface's noise where the ray meets the surface, not under each sample, or it smears into streaks.
 
 ### A small black hole with a companion star
 
@@ -42,6 +46,10 @@ Make a `Place` with `blackHole`, `radius: horizonRadiusMetres(solarMasses)`, `cl
 
 Imagined ones are rules, not places: `SMALL_HOLES` in `world/imaginedHoles.ts`.
 
+### A star cluster
+
+`world/cluster.ts`: a `ClusterShape` (seed, how many stars are drawn, core, edge and half-light radius, the mix of kinds, the glow) and its places; copy `omegaCentauri`. `render/cluster` draws one layer for one cluster (`Scene.ts`), and `bare/SiteSky.ts` its glow from a hole in the middle. A second needs a layer of its own in `Scene`. Check `tests/cluster.test.ts`.
+
 ### A galaxy's centre with measured numbers
 
 `world/holes.ts`: a line in `REAL` by catalogue key (`NGC4594` is the Sombrero): `solarMasses`, `kind` (`quiet`, `feeding`, `jet`), `rate` (how strongly it feeds, 0..1), for a jet `jet` (copy `CEN_A_JET`) and if known `sky`. Put the source in a comment. For "none was found" use `NO_HOLE_FOUND`. Follows: the hole when the galaxy is visited, the button and B, the label, `?beside=Name&hole`. Check `tests/holes.test.ts`, then `beside=Name&hole`.
@@ -54,6 +62,14 @@ A galaxy placed by hand instead has `heart: theHole` (see `milkyWay`) and its ho
 2. Judge the shape close up with `beside=Name`, then fit `small` until `tests/galaxy.test.ts` passes (it compares the two) and run `tests/portraits.test.ts`.
 
 A new shape parameter touches `world/galaxyShape.ts`, `render/galaxy/shapeUniforms.ts`, `render/galaxy/galaxy.wgsl.ts`, `render/cells/web.wgsl.ts` if it shows from afar, and `tests/volumeModel.ts`. Left out, it must draw every other galaxy as before.
+
+### A ring galaxy
+
+`world/ringGalaxies.ts`: a `galaxy` shape with a `wheel` (up to two hoops, spokes; see `world/galaxyShape.ts`), placed by `ringGalaxy`. Then add it to `places` and `surveys` (`world/handcrafted.ts`) and `ringHomes` (`world/home.ts`), with a shot and a journal page. It has no picture from very far. Check `tests/ringGalaxies.test.ts`; `trace` in `tests/volumeModel.ts` draws it without the graphics card.
+
+### A close pair of stars
+
+`world/closePair.ts`: a place with `pair` at the middle, which is listed, and two star places that orbit it by real seconds (`body.dwarf` draws one smooth, heated and drawn out). The stars speak only from close by (`speaksWithin`, `listedWithin: 0`). Keep their `orbit.within` under their distance apart, or the camera watching the pair is carried off. Check `tests/closePair.test.ts`.
 
 ### A planet or a moon
 
@@ -93,10 +109,11 @@ Built for one place each. A second one needs the work named:
 | --- | --- | --- |
 | Pulsar cloud (`render/wind`) | any star with `wind`, the nearest one | only a `WindShape`; a new `form` (beside `torus` and `arcs`) needs its own branch in `wind.wgsl.ts` |
 | Trail and shock (`render/trail`) | RBH-1 | its own data in place of `world/runaway.ts`, and `Site.trail` as more than yes or no |
-| Jet (`render/jet`) | nearest of 3C 273 and visited galaxies | it takes any `Jet`; the glare and the distances in `jet.wgsl.ts` were made for 3C 273 |
+| Jet (`render/jet`) | nearest of 3C 273 and visited galaxies | it takes any `Jet`; the glare and the distances in `jet.wgsl.ts` were made for 3C 273. One that swings round (`precession`, `helix.wgsl.ts`) is drawn only for holes placed by hand |
 | Rings (`render/rings`) | Saturn and Daphnis | a layer with its own table; a gas planet's own rings are data (`body.rings`) |
 | Great storm | data on the body, gas planets | nothing: give `storm` |
-| Volume pictures (`volumePictures`) | shared by trail, cloud and jet | a fourth volume needs its own, unless it can never be on screen with them and resets whenever it rests |
+| Nebula (`render/nebula`) | the nearest one that shows | a place with `nebula` (and a form, if none fits) |
+| Volume pictures (`volumePictures`) | shared by trail, cloud, nebula and jet | another volume needs its own, unless it can never be on screen with them and resets whenever it rests |
 | Homes of small holes | the Milky Way | `render/bare/site.ts` sets `home` and `galaxy` for hand-placed ones |
 | Bare sky and disc | one at a time, the nearest | two close together will not both show |
 

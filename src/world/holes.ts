@@ -68,10 +68,11 @@ const M87_JET = {
 /** Where a flight to a thick ring with a jet ends, above its disc: low enough to see the jet rise from the hole. */
 const RISING = 0.7;
 /**
- * M87's jet on the sky, in degrees from north through east. From general knowledge, unsourced.
+ * M87's jet on the sky, in degrees from north through east. The jet's axis at -72 degrees, and 17.2 degrees from the line
+ * of sight (Walker et al. 2018, arXiv 1802.06166).
  * fromSight: towards us by this much from the line of sight.
  */
-const M87_SKY = { positionAngle: 290, fromSight: 17.2 };
+const M87_SKY = { positionAngle: 288, fromSight: 17.2 };
 /** Centaurus A: almost invisible to the eye, and so not in its galaxy's portrait. */
 const CEN_A_JET: Omit<Jet, 'axes'> = {
   length: 5000, opening: 0.02, speed: 0.5, strength: 0.006, seed: 5128, tint: [1.8, 1.7, 1], fade: 0.5, inside: true,

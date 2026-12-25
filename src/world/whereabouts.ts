@@ -13,6 +13,8 @@ const REACH = 3 * LIGHT_YEAR;
 const AROUND = 1.2;
 /** The place named holds on until the camera is this much further, and a rival must be this much nearer. */
 const HOLD = 1.05;
+/** A ring galaxy far off, placed by hand in its remote part of the universe, names nothing past this many of its radii. */
+const REMOTE = 100;
 
 /** A pulsar's cloud names the surroundings throughout, and from a little beyond where a flight to it ends. */
 const windReach = ({ wind, arrival, radius }: Place) => Math.max(2 * wind!.cloud.half * LIGHT_YEAR, 1.5 * arrival.distance * radius);
@@ -27,13 +29,17 @@ interface Kind {
 
 /** In order: what names the camera's surroundings first comes first. */
 const KINDS: readonly Kind[] = [
-  { is: (p) => !!(p.body || p.blackHole || p.neutronStar || p.moonlet), limit: (p) => (p.wind ? windReach(p) : REACH), rank: room },
+  { is: (p) => !!(p.body || p.blackHole || p.neutronStar || p.moonlet || p.pair), limit: (p) => (p.wind ? windReach(p) : REACH), rank: room },
+  // Among its stars, and from a little beyond where a flight to it ends.
+  { is: (p) => !!p.cluster, limit: (p) => 1.5 * p.arrival.distance * p.radius, rank: (p, _, distance) => distance / p.radius },
+  // Inside a nebula, and from a little beyond where a flight to it ends.
+  { is: (p) => !!p.nebula, limit: (p) => 1.5 * p.arrival.distance * p.radius, rank: (p, _, distance) => distance / p.radius },
   // Near a companion, though also inside its larger neighbour.
   { is: (p) => p.galaxy?.host !== undefined, limit: (p) => COMPANION_REACH * p.radius, rank: (p, _, distance) => distance / p.radius },
   { is: (p) => !!p.galaxy, limit: (p) => AROUND * p.radius, rank: (p, _, distance) => distance / p.radius },
   { is: (p) => !!p.empty, limit: (p) => p.radius, rank: (p, _, distance) => distance / p.radius },
   // Otherwise the nearest galaxy, however far.
-  { is: (p) => !!p.galaxy, limit: () => Infinity, rank: (_, __, distance) => distance },
+  { is: (p) => !!p.galaxy, limit: (p) => (p.galaxy!.wheel ? REMOTE * p.radius : Infinity), rank: (_, __, distance) => distance },
 ];
 
 /**
@@ -47,7 +53,8 @@ export function whereabouts(places: readonly Place[], at: Position, before?: Pla
       if (!is(place)) continue;
       const distance = length(displacement(place.position, at)), held = place === before;
       if (distance > limit(place) * (held ? HOLD : 1) || (place.orbit && distance > PLANET_SEEN)) continue;
-      if (place.unseen && distance > place.speaksWithin!) continue;
+      // A lone hole, one inside a cloud and a star of a pair say nothing from further off.
+      if (place.speaksWithin && (place.unseen || place.body || place.shrouded) && distance > place.speaksWithin) continue;
       const value = rank(place, at, distance) / (held ? HOLD : 1);
       if (value < least) { least = value; best = place; }
     }

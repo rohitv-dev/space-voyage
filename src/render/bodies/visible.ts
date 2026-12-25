@@ -4,6 +4,7 @@ import { smooth } from '../../space/smooth';
 import { LIGHT_YEAR } from '../../space/units';
 import { POINT, widthOf } from '../../world/brightness';
 import { starGlow } from '../../world/imagined';
+import type { Nebula } from '../../world/nebula';
 import { inHorizons, type NeutronStar } from '../../world/neutronStars';
 import { add, dot, length, normalize, scale, type Vec3, sub } from '../../space/vec3';
 import { UP, type Body, type Place } from '../../world/types';
@@ -13,6 +14,8 @@ import { from, type Pose } from '../view';
 export const MOST = 16;
 /** How far a star's glow and Earth's air reach, in radii. The shaders fade both to nothing there. */
 export const CORONA = 6, AIR = 1.03;
+/** How far Io's plume reaches, in radii (io.wgsl.ts). */
+export const PLUME = 1.27;
 /** Light of a star's surface, and of a white surface in full sunlight. */
 export const STARLIGHT = 5.5, SUNLIGHT = 0.65;
 /**
@@ -79,7 +82,7 @@ export const resolvedShare = (pixels: number): number => smooth(DISC_FROM, DISC_
 
 /** How far its rings, air or glow reach. */
 export const extent = (body: Body): number =>
-  body.kind === 'star' ? CORONA : body.kind === 'earth' || body.surface?.haze ? AIR : Math.max(1, body.rings?.[1] ?? 1);
+  body.kind === 'star' || body.dwarf ? CORONA : body.kind === 'earth' || body.surface?.haze ? AIR : body.kind === 'io' ? PLUME : Math.max(1, body.rings?.[1] ?? 1);
 
 /** Share of a full disc's light left when only part of the lit side shows. Angle between star and camera, seen from the body. */
 export function phase(cosine: number): number {
@@ -89,7 +92,8 @@ export function phase(cosine: number): number {
 
 /** Average light of the disc. */
 function surface(body: Body, lit: number): Vec3 {
-  const { colour: own, face } = body;
+  const { colour: own, face, dwarf } = body;
+  if (dwarf) return scale(own, STARLIGHT * dwarf.shine);
   if (body.kind === 'star') return scale(face ? [own[0] * own[0], own[1] * own[1], own[2] * own[2]] : own, STARLIGHT * (face ?? 1));
   const colour: Vec3 = body.kind === 'earth' ? [0.33, 0.39, 0.5] : body.colour;
   return scale(colour, SUNLIGHT * (2 / 3) * lit);
@@ -199,12 +203,31 @@ function showBall(place: Place, star: NeutronStar, pose: Pose, lens: PixelLens):
   return { place, body, toward, distance, pixels, sun: UP, disc: 0, light, covers: false, ...spread };
 }
 
+/** Apparent size of a nebula, in window pixels, between which its point gives way to the cloud itself (NebulaLayer). */
+const CLOUD_FROM = 3, CLOUD_FULL = 12;
+/** No nearer than this is its point reckoned, so that it does not blaze as the cloud takes over. */
+const CLOUD_NEAREST = 100 * LIGHT_YEAR;
+
+/** A nebula too small to show as a cloud: a soft point with its light, as a star has. */
+function showCloud(place: Place, { far }: Nebula, pose: Pose, lens: PixelLens): Shown | undefined {
+  const eye = from(place, pose.position), distance = length(eye), toward = scale(eye, -1 / distance);
+  const pixels = place.radius / (distance * place.radius) / ((2 * lens.scale[1]) / lens.size[1]);
+  const left = 1 - smooth(CLOUD_FROM, CLOUD_FULL, pixels / Math.sqrt(lens.density));
+  if (left <= 0) return undefined;
+  const light = scale(starGlow(far.colour, far, Math.max(distance * place.radius, CLOUD_NEAREST)), left);
+  const spread = pointAt(light, brightest(light) / brightest(far.colour), toward, pose, lens);
+  if (!spread.pointBox) return undefined;
+  const body: Body = { kind: 'star', colour: far.colour, seed: 0 };
+  return { place, body, toward, distance, pixels, sun: UP, disc: 0, light, covers: false, ...spread };
+}
+
 /** Everything worth drawing, furthest first. shares: how much of a visited place its sprite has handed over. */
 export function visibleBodies(places: readonly Place[], pose: Pose, lens: PixelLens, shares?: ReadonlyMap<Place, number>): Shown[] {
   const shown: Shown[] = [];
   for (const place of places) {
     const one = place.body ? show(place, place.body, pose, lens, shares?.get(place) ?? 1)
-      : place.neutronStar && showBall(place, place.neutronStar, pose, lens);
+      : place.neutronStar ? showBall(place, place.neutronStar, pose, lens)
+        : place.nebula && showCloud(place, place.nebula, pose, lens);
     if (one) shown.push(one);
   }
   if (shown.length > MOST) shown.sort((a, b) => b.pixels - a.pixels).length = MOST;

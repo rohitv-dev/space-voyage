@@ -49,6 +49,8 @@ export class Volume {
   private readonly aim = directions();
   private readonly oldAim = directions();
   private readonly steps = uniform(40);
+  private share = 1;
+  private scaled = 1;
   private readonly presence = uniform(1);
   private readonly offset = uniform(new Vector2());
   private readonly frame = uniform(0);
@@ -63,11 +65,14 @@ export class Volume {
   private readonly accumulateNodes;
   private readonly screens: QuadMesh[];
   private count = 0;
+  /** 1 while what it traces is thin bright lines: see accumulateLayer. */
+  readonly lines = uniform(0);
 
   constructor(
     private readonly renderer: WebGPURenderer, private readonly camera: Camera, private readonly name: string,
     trace: (ray: Ray) => Node<'vec4'>, private readonly large = volumePictures(), lines = false,
   ) {
+    this.lines.value = Number(lines);
     const [direct, motion] = this.small, { scale, size } = camera;
     // Where each ray starts within its step. Blue noise, as the formula of rayJitter shows as slanted lines in a smooth glow.
     const starts = blueNoiseTexture();
@@ -94,7 +99,7 @@ export class Volume {
       }).Else(() => {
         textureStore(this.large[target], uvec2(globalId.xy), accumulateLayer({
           layer: texture(direct), motion: texture(motion), history: old, historySampler: sampler(old),
-          pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: 0, turned, traced: this.traced, trust: 2.5, uncovered, lines: Number(lines),
+          pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: 0, turned, traced: this.traced, trust: 2.5, uncovered, lines: this.lines,
         }));
       });
     })().computeKernel([8, 8]));
@@ -127,9 +132,21 @@ export class Volume {
   }
 
   setDetail({ share, steps }: Pick<Detail, 'share' | 'steps'>): void {
-    const { x, y } = this.camera.size.value, room = this.small[0].image as { width: number; height: number };
-    this.traced.value.set(Math.min(room.width, Math.round(x * share)), Math.min(room.height, Math.round(y * share)));
+    this.share = share;
+    this.trace();
     this.steps.value = steps * 1.1; // this number is meant for the disc of the black hole
+  }
+
+  /** A further share of the resolution, for what is dear to trace. */
+  scale(by: number): void {
+    if (by === this.scaled) return;
+    this.scaled = by;
+    this.trace();
+  }
+
+  private trace(): void {
+    const { x, y } = this.camera.size.value, room = this.small[0].image as { width: number; height: number };
+    this.traced.value.set(Math.min(room.width, Math.round(x * this.share * this.scaled)), Math.min(room.height, Math.round(y * this.share * this.scaled)));
   }
 
   /** Forgets past frames. */

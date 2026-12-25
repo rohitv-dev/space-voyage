@@ -48,7 +48,7 @@ fn placeCellStar(
 }`, [sprite]);
 
 /** A soft point, or a soft line when it streaks. extra.x: the share of the length that is line rather than end. */
-const shadeStar = wgslFn(/* wgsl */ `
+export const shadeStar = wgslFn(/* wgsl */ `
 fn shadeCellStar(corner: vec2f, light: vec3f, extra: vec4f) -> vec3f {
   let past = max(abs(corner.x) - extra.x, 0.0) / max(1.0 - extra.x, 1e-4);
   return light * exp(-4.5 * (past * past + corner.y * corner.y));

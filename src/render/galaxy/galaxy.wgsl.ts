@@ -37,6 +37,10 @@ struct Shape {
   haze: f32, beaded: f32, leading: f32, spiral: f32,
   // The one great cloud of gas: x, z, size, light.
   cloud: vec4f,
+  // A wheel's two rings, each as radius, soft sides and light; colour and knots; middle and unevenness. All 0 if none.
+  hoopA: vec4f, tintA: vec4f, placeA: vec4f, hoopB: vec4f, tintB: vec4f, placeB: vec4f,
+  // Its spokes: count, light, start, bend; the way they are brighter. warmth: w is 1 where it tints the bulge.
+  spokes: vec4f, spokeWay: vec4f, warmth: vec4f,
 }
 
 // The noise at a point, and where it was read: unwound, the arms are straight spokes.
@@ -98,7 +102,9 @@ fn bulgeAt(p: vec3f, r: f32, top: f32, shape: Shape) -> vec3f {
   let end = length(vec2f(r / ${float(BULGE_END.radius)}, p.y / top));
   let round = length(vec2f(r, p.y * shape.flatness));
   let bulge = (exp(-round / shape.bulge) + shape.haloLight * exp(-round / shape.haloSize)) * (1.0 - smoothstep(${float(BULGE_END.from)}, ${float(BULGE_END.to)}, end));
-  return mix(mix(WARM, cream, 0.6), vec3f(1.0, 0.89, 0.80), shape.pale) * bulge * 1.5 / shape.bulge * mix(vec3f(1.0), vec3f(1.08, 0.95, 0.76), shape.beaded);
+  var light = mix(mix(WARM, cream, 0.6), vec3f(1.0, 0.89, 0.80), shape.pale) * bulge * 1.5 / shape.bulge * mix(vec3f(1.0), vec3f(1.08, 0.95, 0.76), shape.beaded);
+  if (shape.warmth.w > 0.0) { light *= shape.warmth.rgb; }
+  return light;
 }
 
 // apart: how far the camera is, to choose the detail.
@@ -311,6 +317,44 @@ fn gasCloudAt(p: vec3f, height: f32, n: Noise, shape: Shape) -> vec3f {
   return shape.cloud.w * (vec3f(1.0, 0.015, 0.06) * exp(-near * near * 1.6) + vec3f(0.22, 0.04, 0.06) * exp(-near * 7.0)) * (0.4 + 1.2 * n.fine.x);
 }
 
+// One ring of a wheel: a mottled haze, and clumps of new stars in it. As hoopAt in world/galaxyShape.ts, with noise.
+fn hoopLightAt(p: vec2f, band: vec4f, tint: vec4f, place: vec4f, close: f32, n: Noise) -> vec3f {
+  if (band.w + tint.w <= 0.0) { return vec3f(0.0); }
+  let q = p - place.xy;
+  let r = length(q);
+  // The noise moves its edges, by no more than its narrower side.
+  let out = r + ((n.mid.x - 0.5) * 0.9 + (n.fine.w - 0.5) * 0.5) * min(0.09, min(band.y, band.z));
+  let within = smoothstep(band.x - band.y, band.x, out) * (1.0 - smoothstep(band.x, band.x + band.z, out));
+  if (within <= 0.0) { return vec3f(0.0); }
+  let mottle = 0.45 + 1.1 * smoothstep(0.35, 0.65, 0.4 * n.mid.y + 0.35 * n.fine.x + 0.25 * n.broad.w);
+  let grain = 1.0 + close * 1.4 * (n.finer.x - 0.5);
+  let speck = smoothstep(0.56, 0.84, 0.55 * n.finer.y + 0.3 * n.fine.z + 0.15 * n.mid.z + 0.1);
+  // From afar the clumps are finer than pixels: their average is left.
+  // Larger clumps too, which still show from afar.
+  let clump = smoothstep(0.6, 0.78, 0.6 * n.mid.z + 0.4 * n.fine.y);
+  let knots = tint.w * (mix(0.12, speck * speck, 0.3 + 0.7 * close) + 0.45 * clump * clump);
+  let lean = 1.0 + dot(q, place.zw) / max(r, 1e-4);
+  return (tint.rgb * band.w * mottle * grain + vec3f(0.62, 0.8, 1.0) * knots * 5.0) * within * lean;
+}
+
+// Both rings of a wheel, and the spokes between the middle and the first.
+fn wheelAt(p: vec3f, r: f32, apart: f32, n: Noise, shape: Shape) -> vec3f {
+  let close = 1.0 - smoothstep(1.2, 4.5, apart);
+  var light = hoopLightAt(p.xz, shape.hoopA, shape.tintA, shape.placeA, close, n) + hoopLightAt(p.xz, shape.hoopB, shape.tintB, shape.placeB, close, n);
+  if (shape.spokes.y > 0.0) {
+    let angle = atan2(p.z, p.x) + shape.spokes.w * log(max(r, 0.05)) + (n.broad.x - 0.5) * 0.3 + (n.mid.w - 0.5) * 0.12;
+    let main = pow(0.5 + 0.5 * cos(shape.spokes.x * angle), 6.0) * (0.7 + 0.6 * smoothstep(0.35, 0.6, n.broad.z));
+    // Thinner branches between them.
+    let branch = pow(0.5 + 0.5 * cos((2.0 * shape.spokes.x + 1.0) * angle + n.broad.y * 9.0), 10.0) * smoothstep(0.42, 0.6, n.mid.y);
+    let span = smoothstep(shape.spokes.z * 0.8, shape.spokes.z * 1.3, r)
+      * (1.0 - smoothstep(shape.hoopA.x - shape.hoopA.y, shape.hoopA.x, length(p.xz - shape.placeA.xy)));
+    let lean = 1.0 + dot(p.xz, shape.spokeWay.xy) / max(r, 1e-4);
+    // With a very faint veil between them.
+    light += vec3f(0.55, 0.58, 0.68) * shape.spokes.y * (main + 0.45 * branch + 0.08) * (0.45 + 1.1 * smoothstep(0.35, 0.65, n.fine.y)) * span * lean;
+  }
+  return light;
+}
+
 // apart: as for noiseAt. outward, level: how much the ray heads away from the middle, and along the plane.
 fn matterAt(noise: texture_3d<f32>, s: sampler, p: vec3f, apart: f32, top: f32, shape: Shape, givesWay: f32, outward: f32, level: f32) -> Matter {
   let r = length(p.xz);
@@ -331,7 +375,8 @@ fn matterAt(noise: texture_3d<f32>, s: sampler, p: vec3f, apart: f32, top: f32, 
   let above = abs(aloft) / shape.thickness;
   // High above the disc and ring, or far outside them, there is only the round glow, and the noise need not be read.
   let ringNear = shape.ringDust + shape.ringYoung > 0.0 && above <= 9.0 && r > shape.ringRadius - 4.0 * shape.ringWidth - 0.1 && r < shape.ringRadius + shape.ringFade.w * shape.ringWidth + 0.1;
-  if ((height > 9.0 || r > 30.0 * shape.disc) && !ringNear) { return m; }
+  let wheeled = shape.hoopA.w + shape.hoopB.w > 0.0;
+  if ((height > 9.0 || r > 30.0 * shape.disc) && !ringNear && !(wheeled && height <= 9.0)) { return m; }
 
   let wound = log(max(r, 0.02) / 0.1) * shape.winding;
   let n = noiseAt(noise, s, p, apart, wound, shape);
@@ -352,6 +397,7 @@ fn matterAt(noise: texture_3d<f32>, s: sampler, p: vec3f, apart: f32, top: f32, 
   if (ragged) { stars += raggedCloudsAt(r, height, rim, limbs.arm, close, n, shape); }
   else if (shape.beaded > 0.0) { stars += beadStringsAt(r, jag, disc.spread, n, shape); }
   if (shape.cloud.w > 0.0) { stars += gasCloudAt(p, height, n, shape); }
+  if (wheeled) { stars += wheelAt(p, r, apart, n, shape) * exp(-height); }
 
   m.light = merged * (((disc.old + disc.fresh) * disc.faint + stars + mix(vec3f(0.60, 0.74, 1.0), ROSE * 1.5, rosy * (1.0 - shape.beaded)) * disc.knots * 15.0) / (2.0 * shape.thickness) + ball);
   // Thick dust is not black: the starlight it scatters shows it golden brown below, and darker on top.
@@ -471,6 +517,7 @@ fn traceGalaxy(
   more: vec4f, ramps: vec4f, tear: vec4f, bendX: vec4f, bendZ: vec4f, haze: f32, beaded: f32, brightness: f32, jitter: f32, maxSteps: f32, hidden: vec4f, givesWay: f32, spiral: f32,
   ball: vec4f, toward: vec4f, side: vec4f, leading: f32, cloud: vec4f,
   core: vec4f, coreDisc: vec4f, coreAside: vec4f,
+  hoopA: vec4f, tintA: vec4f, placeA: vec4f, hoopB: vec4f, tintB: vec4f, placeB: vec4f, spokes: vec4f, spokeWay: vec4f, warmth: vec4f,
 ) -> vec4f {
   volumeDepth = -1.0;
   // Well inside a planet's disc, nothing of this is seen.
@@ -487,6 +534,7 @@ fn traceGalaxy(
     bendX.xyz, bendX.w, bendZ.xyz, bendZ.w,
     haze, beaded, leading, spiral,
     cloud,
+    hoopA, tintA, placeA, hoopB, tintB, placeB, spokes, spokeWay, warmth,
   );
   // The slab and cylinder that hold everything worth drawing.
   // As slabTop in world/galaxyShape.ts.
@@ -496,7 +544,8 @@ fn traceGalaxy(
   let flat = max(dot(ray.xz, ray.xz), 1e-9);
   let middle = -dot(eye.xz, ray.xz) / flat;
   let miss = eye.xz + ray.xz * middle;
-  let half2 = (1.1025 - dot(miss, miss)) / flat;
+  // A wheel off its galaxy's middle reaches a little further.
+  let half2 = (select(1.1025, 1.44, shape.hoopA.w > 0.0) - dot(miss, miss)) / flat;
   // Of its own light: nothing of the galaxy dims it, nor its brightness.
   var nucleus = vec3f(0.0);
   if (core.w > 0.0) { nucleus = nucleusLight(core.xyz, ray, core.w, coreDisc, coreAside) * nucleusGrain(core.xyz, ray); }

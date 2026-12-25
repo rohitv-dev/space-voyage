@@ -12,8 +12,10 @@ import { cameraRay, type Camera, directions, turnDirections } from '../Camera';
 import { inShadow, type FrontLens } from '../frontLens';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
 import { ease, type Detail } from '../quality';
+import { dwarf } from './dwarf.wgsl';
 import { earth } from './earth.wgsl';
 import { gas } from './gas.wgsl';
+import { io } from './io.wgsl';
 import { rock } from './rock.wgsl';
 import { point, star } from './star.wgsl';
 import { world } from './worlds.wgsl';
@@ -59,6 +61,11 @@ export class BodiesLayer implements Layer {
   private cut = true;
 
   private readonly discs: Record<Body['kind'], Mesh>;
+  /** For white dwarfs, in place of discs.star. */
+  private readonly dwarf: Mesh;
+  private readonly stretch = uniform(0);
+  private readonly tip = uniform(0);
+  private readonly hot = uniform(new Vector4());
   private readonly point: Mesh;
   private readonly natures = new WeakMap<Place, Nature>();
   /** Three.js wants one, though the shader places everything itself. */
@@ -101,13 +108,17 @@ export class BodiesLayer implements Layer {
       noise, s: sampler(noise), ray: cameraRay({ screen: screenCoordinate.xy.div(size), ...aim, scale }), forward: aim.forward,
       toward, sun, colour, seed, ball, pixelAngle, rings, groundDetail: this.ground, storm: this.storm, tint: this.tint,
     }));
-    this.discs = { star: disc(star), earth: disc(earth), rock: disc(rock), gas: clouded, world: other };
+    this.discs = { star: disc(star), earth: disc(earth), rock: disc(rock), io: disc(io), gas: clouded, world: other };
+    this.dwarf = mesh(dwarf({
+      ray: cameraRay({ screen: screenCoordinate.xy.div(size), ...aim, scale }), forward: aim.forward,
+      toward, sun, colour, ball, pixelAngle, light: rings, stretch: this.stretch, tip: this.tip, hot: this.hot,
+    }));
     this.point = mesh(point({ pixel: screenCoordinate.xy, spot: this.spot, light: colour, softness: this.softness }));
   }
 
   prepare(target: RenderTarget): Promise<unknown> {
     this.renderer.setRenderTarget(target);
-    const draws = [this.point, ...Object.values(this.discs)].map((mesh) => this.renderer.compileAsync(mesh, this.unused));
+    const draws = [this.point, this.dwarf, ...Object.values(this.discs)].map((mesh) => this.renderer.compileAsync(mesh, this.unused));
     this.renderer.setRenderTarget(null);
     return Promise.all(draws);
   }
@@ -172,14 +183,20 @@ export class BodiesLayer implements Layer {
     this.sun.value.set(...local((body.ownRings && this.relight(place)) || sun));
     this.colour.value.set(...body.colour);
     this.seed.value.set(...seed);
-    const own = body.kind === 'star' ? this.drift : body.kind === 'world' ? Number(body.locked ?? false) : character(place);
+    const own = body.kind === 'star' ? this.drift : body.kind === 'world' ? Number(body.locked ?? false) : body.kind === 'io' ? body.meridian ?? 0 : character(place);
     this.ball.value.set(distance, Math.asin(Math.min(1, 1 / distance)), disc, own);
     if (body.surface) this.describe(body.surface);
     if (body.storm) this.brew(body.storm); else this.storm.value.set(0, 0, 0, 0);
     const [inner, outer] = body.rings ?? [0, 0];
     this.rings.value.set(body.ownRings ? -inner : inner, outer); // below 0: drawn by RingsLayer
     if (body.kind === 'star') this.rings.value.set(body.face ?? 0, 0);
-    this.render(this.discs[body.kind], box);
+    if (body.dwarf) {
+      this.rings.value.set(body.dwarf.shine, body.dwarf.heated ?? 0);
+      this.stretch.value = body.dwarf.stretch ?? 0;
+      this.tip.value = body.dwarf.tip ?? 0;
+      this.hot.value.set(...(body.dwarf.hot ?? [0.66, 0.79, 1]), body.dwarf.bands ?? 0);
+    }
+    this.render(body.dwarf ? this.dwarf : this.discs[body.kind], box);
   }
 
   /** The shader takes the ground's own colour, not that of the soft point, which has the starlight in it. */

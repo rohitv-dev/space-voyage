@@ -1,3 +1,4 @@
+import { JupiterMoons } from 'astronomy-engine';
 import { describe, expect, it } from 'vitest';
 import { shots, viewFromShot } from '../src/debug/shots';
 import { readSpot, writeSpot } from '../src/game/spot';
@@ -60,6 +61,19 @@ describe('the solar system', () => {
     // The way Earth goes round the Sun.
     expect(sense(earth) * dot(earth.axis!, ECLIPTIC_POLE)).toBeGreaterThan(0.9);
     for (const name of ['Venus', 'Uranus']) expect(sense(planet(name)), name).toBeCloseTo(-1, 9);
+  });
+
+  it('has Io where it is at the start, and keeps one face of it to Jupiter', async () => {
+    const voyage = await begin(), io = planet('Io'), jupiter = planet('Jupiter');
+    const { x, y, z } = JupiterMoons(new Date(Date.UTC(2026, 11, 23))).io;
+    const [ra, dec] = [Math.atan2(y, x), Math.asin(z / Math.hypot(x, y, z))].map((angle) => (angle * 180) / Math.PI);
+    expect(degrees(displacement(jupiter.position, io.position), celestial(ra, dec))).toBeLessThan(0.5);
+    for (let time = 0; time < (1.77 * 86400) / FASTER; time += 10) {
+      voyage.setTime(time);
+      const way = normalize(displacement(io.position, jupiter.position)), [a, b, c] = axesAt(io, time), m = io.body!.meridian!;
+      expect(degrees(way, sub(scale(a, Math.cos(m)), scale(c, Math.sin(m))))).toBeLessThan(0.1);
+      expect(dot(way, b)).toBeCloseTo(0, 6);
+    }
   });
 
   it('keeps one face of the Moon to Earth', async () => {

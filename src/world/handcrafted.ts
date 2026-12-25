@@ -2,17 +2,30 @@ import { horizonRadiusMetres, INNERMOST_STABLE_ORBIT } from '../physics/orbits';
 import { createFrame, displacement, type Position } from '../space/frames';
 import { AU, KM, LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { cross, dot, length, scale } from '../space/vec3';
+import { apep } from './apep';
+import { closePair } from './closePair';
+import { omegaCentauri } from './cluster';
 import { celestial, GALACTIC_POLE, TO_CENTRE } from './directions';
+import { etaCarinae } from './etaCarinae';
 import { starDensity, type GalaxyShape } from './galaxyShape';
+import { glimpse, glimpsePlaces } from './glimpse17775';
 import { neutronStars } from './neutronStars';
+import { oj287 } from './oj287';
+import { orion } from './orion';
+import { pds70 } from './pds70';
+import { perseusWeb } from './perseus';
+import { pillars } from './pillars';
 import { quasar, quasarPlaces } from './quasar';
+import { redRectangle } from './redRectangle';
+import { cartwheel, hoag } from './ringGalaxies';
 import { runawayPlaces } from './runaway';
 import { smallHoles } from './smallHoles';
 import { solarSystem } from './solarSystem';
 import type { GalaxyAxes } from './starCells';
 import type { Survey } from './surveys';
 import { trappist } from './trappist';
-import type { Place, Provider, Winded } from './types';
+import { wasp12 } from './wasp12';
+import type { Nebulous, Place, Provider, Winded } from './types';
 import { sunOffset, universe } from './universe';
 
 export { sunInUniverse, universe } from './universe';
@@ -48,13 +61,26 @@ export const sunPosition: Position = { frame: milkyWayFrame, offset: sunOffset }
 export const solar = solarSystem(sunPosition);
 export const { sun, earth, moon, saturn, daphnis } = solar;
 export const trappist1 = trappist(sunPosition);
-export const { cygnusX1, hde226868, gaiaBH1, gaiaStar, places: smallHolePlaces } = smallHoles(sunPosition);
+export const { cygnusX1, hde226868, gaiaBH1, gaiaStar, ss433, ss433Star, places: smallHolePlaces } = smallHoles(sunPosition);
+export const { place: omega, hole: omegaHole } = omegaCentauri(sunPosition);
+export const { pair: ztf, hot: ztfHot, cool: ztfCool, places: ztfPlaces } = closePair(sunPosition);
+export const { cloud: eta, places: etaPlaces } = etaCarinae(sunPosition);
+export const { cloud: rectangle, places: rectanglePlaces } = redRectangle(sunPosition);
+export const { cloud: apepCloud, places: apepPlaces } = apep(sunPosition);
+export const { cloud: pdsCloud, star: pdsStar, places: pdsPlaces } = pds70(sunPosition);
+export const { cloud: waspCloud, star: waspStar, planet: waspPlanet, places: waspPlaces } = wasp12(sunPosition);
+export const { cloud: pillarsCloud, places: pillarsPlaces } = pillars(sunPosition);
+/** Those drawn as clouds of gas and dust (render/nebula). */
+const clouds: Nebulous[] = [eta as Nebulous, rectangle as Nebulous, apepCloud as Nebulous, glimpse as Nebulous, pdsCloud as Nebulous, waspCloud as Nebulous, pillarsCloud as Nebulous, perseusWeb];
+export const nebulae: readonly Nebulous[] = clouds;
 /** The neutron stars, the nearest first. */
 const fromSun = (place: Place) => length(displacement(sunPosition, place.position));
 export const neutronPlaces = [...neutronStars(sunPosition)].sort((a, b) => fromSun(a) - fromSun(b));
 /** Those with the cloud of a young pulsar round them. */
 export const winds = neutronPlaces.filter((place): place is typeof place & Winded => !!place.wind);
 export const crab = winds.find((place) => place.name === 'Crab pulsar')!;
+/** The stars that feed them. */
+export const fedStars = neutronPlaces.flatMap((place) => (place.companion ? [place.companion] : []));
 
 const GALAXY_RADIUS = 52000; // light-years
 const shape: GalaxyShape = { seed: 3, arms: 4, pitch: 0.22, turn: 0.55, disc: 0.2, thickness: 0.012, bulge: 0.045, bar: 0.16 };
@@ -88,9 +114,22 @@ export const surveys: readonly Survey[] = [
   { name: 'The Local Group', of: 'galaxies', centre: milkyWay.position, radius: 1.2 * MEGAPARSEC, source: 'Its real galaxies come from the catalogue' },
   { name: 'The nearest stars', of: 'stars', centre: sunPosition, radius: 4.2 * LIGHT_YEAR, source: 'No star lies closer than Proxima Centauri' },
   { name: trappist1.star.name, of: 'stars', centre: trappist1.star.position, radius: 0.5 * LIGHT_YEAR, source: 'It is placed by hand' },
+  { name: pdsCloud.name, of: 'stars', centre: pdsCloud.position, radius: 0.5 * LIGHT_YEAR, source: 'It is placed by hand' },
+  { name: waspCloud.name, of: 'stars', centre: waspCloud.position, radius: 0.5 * LIGHT_YEAR, source: 'It is placed by hand' },
   { name: 'The galactic centre', of: 'stars', centre: sagittariusA.position, radius: 40 * LIGHT_YEAR, source: 'It has stars of its own, see stars.ts' },
   { name: quasar.name, of: 'galaxies', centre: quasar.position, radius: 0.4 * MEGAPARSEC, source: 'Its galaxy is placed by hand' },
+  { name: oj287.name, of: 'galaxies', centre: oj287.position, radius: 0.4 * MEGAPARSEC, source: 'It is placed by hand' },
+  ...[hoag, cartwheel, glimpse].map(({ name, position }) => (
+    { name, of: 'galaxies' as const, centre: position, radius: 0.4 * MEGAPARSEC, source: 'It is placed by hand' }
+  )),
 ];
 
-const places: readonly Place[] = [earth, ...solar.places.filter((p) => p !== earth), sagittariusA, milkyWay, boötesVoid, ...runawayPlaces, ...quasarPlaces, ...trappist1.places, ...neutronPlaces, ...smallHolePlaces];
+const places: Place[] = [earth, ...solar.places.filter((p) => p !== earth), sagittariusA, milkyWay, boötesVoid, ...runawayPlaces, ...quasarPlaces, oj287, hoag, cartwheel, ...trappist1.places, ...neutronPlaces, ...fedStars, ...smallHolePlaces, omega, omegaHole, ...ztfPlaces, ...etaPlaces, ...rectanglePlaces, ...apepPlaces, ...glimpsePlaces, ...pdsPlaces, ...waspPlaces, ...pillarsPlaces];
 export const handcrafted: Provider = { places: () => places };
+
+/** Adds the places that are only suggestions (?extras). Before the sky is made, and only once. */
+export function addExtras(): void {
+  const { cloud, places: its } = orion(sunPosition);
+  clouds.push(cloud as Nebulous);
+  places.push(...its);
+}

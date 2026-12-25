@@ -11,6 +11,7 @@ import { crowdNearSun, milkyWay, milkyWayAxes, sunPosition, surveys } from './ha
 import { quasarGalaxy } from './quasar';
 import { DISC_GALAXY, discPlane } from './nucleus';
 import { mixSeed } from './random';
+import { cartwheel, hoag } from './ringGalaxies';
 import { leftGalaxy, runawayHome } from './runaway';
 import { STAR_SIZES, type GalaxyAxes } from './starCells';
 import { gapsFor } from './surveys';
@@ -96,5 +97,10 @@ export const leftHome: Home = {
   holds: (at, held) => distance(leftGalaxy, at) < leftGalaxy.radius * (held ? KEEPS : 1),
 };
 
+/** The stars of the ring galaxies placed by hand. */
+export const ringHomes: readonly Home[] = [
+  homeOf(hoag, { from: 'catalogue', key: 'hoag' }), homeOf(cartwheel, { from: 'catalogue', key: 'cartwheel' }),
+];
+
 /** Every home that is always there to choose. */
-export const fixedHomes: readonly Home[] = [milkyWayHome, runawayHome, quasarHome, leftHome];
+export const fixedHomes: readonly Home[] = [milkyWayHome, runawayHome, quasarHome, leftHome, ...ringHomes];

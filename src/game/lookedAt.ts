@@ -97,7 +97,9 @@ export function lookedAt(
   // From inside a galaxy its stars stand in front of every other one, however large that one looks.
   const own = space.home.place;
   const inside = !!own.galaxy && length(displacement(position, own.position)) < own.radius;
-  const companionOf = (one: Place, other?: Place) => !!one.galaxy?.host && visits.ofPlace(one)?.host?.place === other;
+  // Or one of a pair, whose own place is the space around it and is not seen.
+  const companionOf = (one: Place, other?: Place) => (!!one.galaxy?.host && visits.ofPlace(one)?.host?.place === other)
+    || !!other?.pair?.includes(one);
   for (const place of places) {
     if (pointing && place.empty) continue;
     const way = displacement(position, place.position), distance = length(way);
@@ -105,7 +107,7 @@ export function lookedAt(
     const world = place.orbit || place.moonlet || (place.body && place.body.kind !== 'star');
     if (distance < place.radius * Math.max(1, place.closest) || (world && distance > PLANET_SEEN)) continue;
     // A galaxy's black hole is picked only from near its centre: further off, the galaxy or a star of it is meant.
-    const picked = place.unseen?.within ?? place.speaksWithin;
+    const picked = place.unseen?.within ?? place.picksWithin ?? place.speaksWithin;
     if (picked && distance > picked) continue;
     // What the camera is inside of is all around: nothing to point at.
     if (pointing && distance < place.radius) continue;

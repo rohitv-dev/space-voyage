@@ -13,12 +13,15 @@ import { galaxyHash, spiralShape } from '../spiral';
 import { UP, type CatalogueEntry, type Place } from '../types';
 import { CatalogueBlocks } from './blocks';
 import { NameIndex, type Reading } from './names';
+import { PERSEUS_ABOUT } from '../perseus';
 import { M51_GLOW, portraitNumber, portraitOf } from './portraits';
 import type { GalaxyCatalogue } from './read';
 import { RealObjects } from './real';
 
 /** Always in the list of destinations. */
-const FEATURED = ['Andromeda Galaxy', 'Triangulum Galaxy', 'Large Magellanic Cloud', 'Whirlpool Galaxy', 'Sombrero Galaxy', 'M87'];
+const FEATURED = ['Andromeda Galaxy', 'Triangulum Galaxy', 'Large Magellanic Cloud', 'Whirlpool Galaxy', 'Sombrero Galaxy', 'M87', 'Perseus A'];
+/** More for some labels: of what is drawn round a galaxy (handcrafted.ts, nebulae). */
+const ROUND_IT: Readonly<Record<string, string>> = { NGC1275: PERSEUS_ABOUT };
 /** Visited galaxies hand over from their sprites without shifting, so their blocks are smaller than the stars'. */
 const TIGHT = 8;
 
@@ -133,7 +136,7 @@ export class RealGalaxies extends RealObjects {
     }
     return {
       ...entry, position: galaxyFrame(entry.position, radius[i]), arrival,
-      axis: pole, about: [aboutOf(stage[i], uncertain[i], measured[i], !!portrait), NO_HOLE_FOUND[keys[i]]].filter(Boolean).join(' '),
+      axis: pole, about: [aboutOf(stage[i], uncertain[i], measured[i], !!portrait), NO_HOLE_FOUND[keys[i]], ROUND_IT[keys[i]]].filter(Boolean).join(' '),
       galaxy: this.paired(i, pole, realShape(keys[i], stage[i], bar[i], pole)),
     };
   }

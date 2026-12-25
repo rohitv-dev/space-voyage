@@ -11,6 +11,7 @@ import { createRenderer } from './render/device';
 import type { Moment } from './render/Layer';
 import { QualitySettings } from './render/QualitySettings';
 import { Scene } from './render/Scene';
+import { measuredQuasarJet, quasarJet } from './world/quasar';
 import { cardDone, timeFrames } from './render/speedTest';
 import { CONTROLS, Controls } from './ui/Controls';
 import { Destinations } from './ui/Destinations';
@@ -19,7 +20,7 @@ import { Label } from './ui/Label';
 import { Message } from './ui/Message';
 import { displacement } from './space/frames';
 import { length } from './space/vec3';
-import { earth, moon, sagittariusA } from './world/handcrafted';
+import { addExtras, earth, moon, sagittariusA } from './world/handcrafted';
 import { nearestGalaxy, whereabouts, type NearestGalaxy } from './world/whereabouts';
 import type { Place } from './world/types';
 import { loadCatalogue } from './world/catalogue/load';
@@ -42,6 +43,7 @@ const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => 
 
 async function start(): Promise<void> {
   const options = readOptions(location.search);
+  if (options.extras) addExtras();
   const failed = (error: unknown): never => {
     console.error(error);
     throw new PlayerError('The stars could not be made. Refresh to try again.');
@@ -72,7 +74,7 @@ async function start(): Promise<void> {
   if (saved && !restored) store!.forget();
   // The cells around the start are made while the shaders are.
   const settled = voyage.settle().catch(failed);
-  const scene = new Scene(renderer, space, stars);
+  const scene = new Scene(renderer, space, stars, options.jet2 ? measuredQuasarJet : quasarJet);
   scene.hole.pass.truth = options.truth;
   scene.field.on = options.field;
   const overlay = new Overlay(renderer, element('#overlay'), gpuName);

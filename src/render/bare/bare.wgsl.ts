@@ -1,6 +1,7 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { lensing } from '../blackhole/lensing.wgsl';
 import { common } from '../bodies/common.wgsl';
+import { dwarf } from '../bodies/dwarf.wgsl';
 import { starLooks } from '../bodies/star.wgsl';
 import { BALL_DARKENING } from '../bodies/visible';
 import { nucleusLight } from '../galaxy/nucleus.wgsl';
@@ -108,23 +109,28 @@ fn skyPatches(d: vec3f) -> f32 {
  * The star beside a small hole, seen along d, the way that a pixel's light came from: its light, to lay over the sky
  * there, and how much of the sky it hides. foot: where that light's straight path passes the hole, so that the star is
  * seen where it is though not far off. star: place from the hole and radius, in horizon radii. width: how much of the
- * sky the pixel spans. Its surface and glow are those of BodiesLayer, which draws it from further off.
+ * sky the pixel spans. Its surface and glow are those of BodiesLayer, which draws it from further off. drawn: for a star
+ * drawn smooth, its shine, heated, stretch and tip (Body.dwarf), heated from the hole's side; no shine for any other.
  */
 const companionLight = wgsl(/* wgsl */ `
 fn companionLight(
   noise: texture_3d<f32>, s: sampler, d: vec3f, foot: vec3f, star: vec4f, colour: vec3f, seed: vec4f,
-  x: vec3f, y: vec3f, z: vec3f, width: f32, face: f32,
+  x: vec3f, y: vec3f, z: vec3f, width: f32, face: f32, drawn: vec4f,
 ) -> vec4f {
   let to = star.xyz - foot;
   let far = length(to);
   let distance = far / star.w;
+  if (drawn.x > 0.0) {
+    let ball = vec4f(distance, asin(min(1.0 / distance, 1.0)), 1.0, 0.0);
+    return dwarfLight(d, d, to / far, -normalize(star.xyz), colour, ball, width, drawn.xy, drawn.z, drawn.w, vec4f(0.66, 0.79, 1.0, 0.0));
+  }
   let m = meetBall(d, d, to / far, vec4f(distance, asin(min(1.0 / distance, 1.0)), 1.0, 0.0), width);
   let air = starAir(m.angle, distance, colour) * starGas(colour, face);
   if (m.cover <= 0.0) { return vec4f(air, 0.0); }
   let p = vec3f(dot(m.normal, x), dot(m.normal, y), dot(m.normal, z));
   let light = starFace(noise, s, p, m.facing, m.grain, colour, seed.xyz, seed.w, face);
   return vec4f(mix(air, light, m.cover), m.cover);
-}`, [common, starLooks]);
+}`, [common, starLooks, dwarf as unknown as typeof common]);
 
 /**
  * The sky around a bare hole, bent, with the lensed stars over it. eye: from the hole, in horizon radii. Returns light
@@ -138,7 +144,7 @@ fn lensPicture(
   eye: vec3f, direction: vec3f, pixelAngle: f32, presence: f32, nucleus: texture_2d<f32>, nucleusSampler: sampler, core: vec4f,
   x: vec3f, y: vec3f, z: vec3f, ball: f32, glow: vec3f, resolved: f32,
   noise: texture_3d<f32>, noiseSampler: sampler, companion: vec4f, companionColour: vec3f, companionSeed: vec4f,
-  companionX: vec3f, companionY: vec3f, companionZ: vec3f, companionFace: f32, rimLight: vec3f, spin: vec4f, spot: vec4f, magnetar: f32,
+  companionX: vec3f, companionY: vec3f, companionZ: vec3f, companionFace: f32, companionDrawn: vec4f, rimLight: vec3f, spin: vec4f, spot: vec4f, magnetar: f32,
 ) -> vec4f {
   let rc = length(eye);
   let outward = eye / rc;
@@ -182,7 +188,7 @@ fn lensPicture(
       let spans = vec2f(abs(high - low) / (2.0 * half), min(1.0 / stretched, 100.0));
       let width = pixelAngle * clamp(length(part * spans) / max(length(part), 1e-6), 0.05, 100.0);
       let foot = impact * (sin(source) * outward + cos(source) * across);
-      let c = companionLight(noise, noiseSampler, d, foot, companion, companionColour, companionSeed, companionX, companionY, companionZ, width, companionFace);
+      let c = companionLight(noise, noiseSampler, d, foot, companion, companionColour, companionSeed, companionX, companionY, companionZ, width, companionFace, companionDrawn);
       light = light * (1.0 - c.a) + c.rgb;
       hidden = c.a;
     }
@@ -199,7 +205,7 @@ fn lensPicture(
         if (companion.w > 0.0) {
           let foot = impact * (sin(source) * outward + cos(source) * across);
           let width = clamp(abs(source - before), pixelAngle * 0.05, 0.05);
-          let c = companionLight(noise, noiseSampler, d, foot, companion, companionColour, companionSeed, companionX, companionY, companionZ, width, companionFace);
+          let c = companionLight(noise, noiseSampler, d, foot, companion, companionColour, companionSeed, companionX, companionY, companionZ, width, companionFace, companionDrawn);
           one = one * (1.0 - c.a) + c.rgb;
           hidden += c.a / 32.0;
         }

@@ -3,11 +3,15 @@ import { displacement } from '../space/frames';
 import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { ECLIPTIC_POLE } from '../world/solarSystem';
 import { celestial } from '../world/directions';
-import { boötesVoid, crab, cygnusX1, gaiaBH1, daphnis, saturn, earth, milkyWay, moon, neutronPlaces, sagittariusA, solar, sun, sunInUniverse, trappist1, universe } from '../world/handcrafted';
+import { boötesVoid, crab, cygnusX1, eta, rectangle, apepCloud, pdsCloud, pdsPlaces, waspCloud, waspPlanet, pillarsCloud, gaiaBH1, ss433, ztf, ztfHot, daphnis, saturn, earth, milkyWay, moon, neutronPlaces, omega, sagittariusA, solar, sun, sunInUniverse, trappist1, universe } from '../world/handcrafted';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
+import { perseusWeb } from '../world/perseus';
 import { leftGalaxy, rbh1, runawayTrail, trailLine, trailShape } from '../world/runaway';
 import type { Place } from '../world/types';
 import { quasar } from '../world/quasar';
+import { lastCrossing, oj287 } from '../world/oj287';
+import { glimpse, glimpseHole } from '../world/glimpse17775';
+import { cartwheel, hoag } from '../world/ringGalaxies';
 import { wayTo } from '../world/clock';
 
 /** A fixed view of a place. Distance is in its radii, angles in degrees. */
@@ -139,6 +143,17 @@ function overStorm(): Shot {
   return { place: jupiter, clock: STORM_SEEN, distance, elevation: 0, yaw: 0, pitch: 0, fov: 50, over: { up, ahead: normalize(sub(aim, scale(up, distance))) } };
 }
 
+/** Io from the sunlit side, turned so that Pele is just behind its edge and the plume stands against the sky. */
+function besidePele(): Shot {
+  const io = planet('Io'), [up, out, across] = basis(io), degrees = 180 / Math.PI;
+  const pele = wayTo(io, -18.7, 104.7 + io.body!.meridian! * degrees, 0);
+  const way = normalize(sub(sub(out, scale(pele, dot(out, pele))), scale(pele, 0.12)));
+  return {
+    place: io, clock: 0, distance: 3.6, elevation: Math.asin(dot(way, up)) * degrees,
+    round: Math.atan2(dot(way, across), dot(way, out)) * degrees || 1e-9, yaw: 0, pitch: 0, fov: 46,
+  };
+}
+
 /** Directions to measure a place from: its pole, the way to walk out from it, and the way round. */
 export function basis(place?: Place): [Vec3, Vec3, Vec3] {
   if (!place?.axis) return [[0, 1, 0], [0, 0, 1], [1, 0, 0]];
@@ -173,9 +188,9 @@ function aimed(place: Place, eye: Vec3, target: Vec3, fov: number): Shot {
     yaw: degrees(Math.atan2(dot(aim, right), dot(aim, inward))), pitch: degrees(Math.asin(dot(aim, upward))), fov,
   };
 }
-/** A small hole from the side where a flight ends, so many of its radii off, looking at it. */
-function besideSmall(place: Place, distance: number): Shot {
-  const [pole, out, side] = basis(place), way = place.arrival.way!, degrees = 180 / Math.PI;
+/** A small hole or a pair from the side where a flight ends, or another way, so many of its radii off, looking at it. */
+function besideSmall(place: Place, distance: number, way = place.arrival.way!): Shot {
+  const [pole, out, side] = basis(place), degrees = 180 / Math.PI;
   return {
     place, distance, elevation: Math.asin(dot(way, pole)) * degrees,
     round: Math.atan2(dot(way, side), dot(way, out)) * degrees || 1e-9, yaw: 0, pitch: 0, fov: 50,
@@ -190,14 +205,27 @@ function overSaturn(radii: number, height: number, turn: number): Vec3 {
   return scale(add(scale(flat, Math.cos(h)), scale(pole, Math.sin(h))), radii * saturn.radius);
 }
 
-/** On the side of the Sun from a pulsar with a cloud, at so much of the distance where a flight to it ends. */
-function fromHome(place: Place, share: number) {
+/** On the side of the Sun from a pulsar with a cloud, a nebula or a ring galaxy, at so much of the distance where a flight to it ends. */
+function fromArrival(place: Place, share: number) {
   const [pole, out, side] = basis(place), way = place.arrival.way!, degrees = 180 / Math.PI;
   return {
     place, distance: share * place.arrival.distance, elevation: Math.asin(dot(way, pole)) * degrees,
     round: Math.atan2(dot(way, side), dot(way, out)) * degrees,
   };
 }
+
+/** A nebula from across its axis: a right angle round it from the Sun, so many of its radii off. */
+function acrossAxis(place: Place, distance: number) {
+  const axis = place.axis!, way = normalize(cross(axis, place.arrival.way!));
+  return besideSmall(place, distance, way);
+}
+
+/** The clock a few seconds after the second hole of OJ 287 has gone through the disc for the first time. */
+const PUNCHED = (() => {
+  let clock = 30;
+  while (lastCrossing(clock).age > 4) clock += 1;
+  return clock - lastCrossing(clock).age + 4;
+})();
 
 export const shots = {
   /** One light-year out. */
@@ -218,12 +246,12 @@ export const shots = {
   magnetar: { place: neutron('XTE J1810-197'), distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
   'magnetar-wide': { place: neutron('XTE J1810-197'), distance: 17, elevation: 25, round: 90, yaw: 0, pitch: 0, fov: 50 },
   /** The Crab's rings as a flight ends, then from inside its cloud (the dearest), and its star. */
-  crab: { ...fromHome(crab, 1), yaw: 0, pitch: 0, fov: 50 },
-  'crab-inside': { ...fromHome(crab, 0.3), yaw: 0, pitch: 0, fov: 50 },
+  crab: { ...fromArrival(crab, 1), yaw: 0, pitch: 0, fov: 50 },
+  'crab-inside': { ...fromArrival(crab, 0.3), yaw: 0, pitch: 0, fov: 50 },
   'crab-star': { place: crab, distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
   /** The same of Vela. */
-  vela: { ...fromHome(neutron('Vela pulsar'), 1), yaw: 0, pitch: 0, fov: 50 },
-  'vela-inside': { ...fromHome(neutron('Vela pulsar'), 0.3), yaw: 0, pitch: 0, fov: 50 },
+  vela: { ...fromArrival(neutron('Vela pulsar'), 1), yaw: 0, pitch: 0, fov: 50 },
+  'vela-inside': { ...fromArrival(neutron('Vela pulsar'), 0.3), yaw: 0, pitch: 0, fov: 50 },
   'vela-star': { place: neutron('Vela pulsar'), distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
   /** Where the game starts: 20,000 km above Earth. */
   earth: { place: earth, distance: 4.14, elevation: 12, round: 62, yaw: -9, pitch: 3, fov: 50 },
@@ -232,6 +260,10 @@ export const shots = {
   /** Low over the ground, looking ahead across it: with the disc, the views that ask the most of the card. */
   'moon-low': { place: moon, distance: 1.12, elevation: 8, round: 75, yaw: 0, pitch: 38, fov: 50 },
   'mercury-low': { place: planet('Mercury'), distance: 1.12, elevation: 8, round: 75, yaw: 0, pitch: 38, fov: 50 },
+  /** Pele's plume on the limb, low over the ground, and the lava on the night side. */
+  io: besidePele(),
+  'io-low': { place: planet('Io'), distance: 1.12, elevation: 8, round: 40, yaw: 0, pitch: 38, fov: 50 },
+  'io-night': { place: planet('Io'), distance: 3.6, elevation: 10, round: 160, yaw: 0, pitch: 0, fov: 46 },
   mars: { place: planet('Mars'), distance: 2, elevation: 8, round: 60, yaw: 0, pitch: 0, fov: 50 },
   saturn: { place: planet('Saturn'), distance: 6, elevation: 14, round: 50, yaw: 0, pitch: 0, fov: 50 },
   sun: { place: sun, distance: 700, elevation: 10, yaw: 12, pitch: 0, fov: 50 },
@@ -268,6 +300,44 @@ export const shots = {
   'quasar-along': { ...besideJet(148000, 9000), yaw: 0, pitch: 18, fov: 64 },
   'quasar-galaxy': { place: quasar, distance: quasarRadii(150000), elevation: 16, round: roundTo(quasar, sun, 60), yaw: 0, pitch: 0, fov: 60 },
   'quasar-disc': { place: quasar, distance: 36, elevation: 14, yaw: 0, pitch: 0, fov: 56 },
+  /** The two holes of OJ 287 as a flight ends, close by, and just after the small one has gone through the disc. */
+  oj287: { place: oj287, distance: 75, elevation: 17, yaw: 0, pitch: 0, fov: 50 },
+  'oj287-disc': { place: oj287, distance: 55, elevation: 25, yaw: 0, pitch: 0, fov: 60 },
+  'oj287-splash': { place: oj287, distance: 75, elevation: 14, yaw: 0, pitch: 0, fov: 50, clock: PUNCHED },
+  /** The Homunculus as from home, from across its axis, and from inside its nearer lobe. */
+  'eta-carinae': { ...fromArrival(eta, 1), yaw: 0, pitch: 0, fov: 50 },
+  'eta-carinae-side': acrossAxis(eta, 4.5),
+  'eta-carinae-inside': { place: eta, distance: 0.6, elevation: 68, yaw: 0, pitch: 0, fov: 68 },
+  /** The Red Rectangle's X as from home, its cones from half way to its axis, and from inside one. */
+  'red-rectangle': { ...fromArrival(rectangle, 1), yaw: 0, pitch: 0, fov: 50 },
+  'red-rectangle-side': besideSmall(rectangle, 3.8, normalize(add(rectangle.axis!, scale(rectangle.arrival.way!, 0.8)))),
+  'red-rectangle-inside': { place: rectangle, distance: 0.55, elevation: 70, yaw: 0, pitch: 0, fov: 68 },
+  /** Apep's shells as from home, from across the axis of their spiral, and from among them. */
+  apep: { ...fromArrival(apepCloud, 1), yaw: 0, pitch: 0, fov: 50 },
+  'apep-side': acrossAxis(apepCloud, 5.5),
+  'apep-inside': { place: apepCloud, distance: 0.6, elevation: 40, yaw: 0, pitch: 0, fov: 68 },
+  /** GLIMPSE-17775's cocoon as a flight ends and from the other side, from within it, and by the hole. */
+  glimpse: { ...fromArrival(glimpse, 1), yaw: 0, pitch: 0, fov: 50 },
+  'glimpse-side': besideSmall(glimpse, 3.5, scale(glimpse.arrival.way!, -1)),
+  'glimpse-inside': { place: glimpse, distance: 0.45, elevation: 20, yaw: 0, pitch: 0, fov: 68 },
+  'glimpse-hole': { place: glimpseHole, distance: 40, elevation: 14, yaw: 0, pitch: 0, fov: 56 },
+  /** PDS 70's disc as from home, nearly from its edge, within the gap, and the planet c with its small disc. */
+  'pds-70': { ...fromArrival(pdsCloud, 1), yaw: 0, pitch: 0, fov: 50 },
+  'pds-70-side': acrossAxis(pdsCloud, 3.2),
+  'pds-70-inside': { place: pdsCloud, distance: 0.45, elevation: 14, yaw: 0, pitch: 0, fov: 68 },
+  'pds-70c': { place: pdsPlaces[3], distance: 6, elevation: 16, round: 55, yaw: 0, pitch: 0, fov: 50 },
+  /** WASP-12's ring and stream as a flight ends, from over its pole, and the egg-shaped planet close by. */
+  'wasp-12b': { ...fromArrival(waspCloud, 1), yaw: 0, pitch: 0, fov: 50 },
+  'wasp-12b-top': { place: waspCloud, distance: 3.6, elevation: 80, yaw: 0, pitch: 0, fov: 50 },
+  'wasp-12b-planet': { place: waspPlanet, distance: 6, elevation: 22, round: 65, yaw: 0, pitch: 0, fov: 50 },
+  /** The Pillars of Creation as from home, from their side where they stand apart, and among them. */
+  pillars: { ...fromArrival(pillarsCloud, 1), yaw: 0, pitch: 0, fov: 50 },
+  'pillars-side': besideSmall(pillarsCloud, 2.6, normalize(add(pillarsCloud.arrival.way!, scale(cross(pillarsCloud.axis!, pillarsCloud.arrival.way!), 1.6)))),
+  'pillars-inside': besideSmall(pillarsCloud, 0.9, normalize(add(pillarsCloud.arrival.way!, scale(cross(pillarsCloud.axis!, pillarsCloud.arrival.way!), 0.35)))),
+  /** The threads round Perseus A as from home, from another side, and among them. */
+  'perseus-a': { ...fromArrival(perseusWeb, 1), yaw: 0, pitch: 0, fov: 50 },
+  'perseus-a-side': besideSmall(perseusWeb, 4, normalize(add(perseusWeb.arrival.way!, scale(cross(perseusWeb.axis!, perseusWeb.arrival.way!), 1.6)))),
+  'perseus-a-inside': besideSmall(perseusWeb, 0.8, normalize(add(perseusWeb.arrival.way!, scale(perseusWeb.axis!, 0.5)))),
   trappist: overE(),
   'trappist-b': byWorld('b', 62),
   'trappist-e': byWorld('e', 44),
@@ -286,8 +356,25 @@ export const shots = {
   'cygnus-x1': besideSmall(cygnusX1, 30),
   'cygnus-x1-takes-over': besideSmall(cygnusX1, 18000),
   'cygnus-x1-afar': besideSmall(cygnusX1, 80000),
+  /** SS 433's corkscrew as a flight ends, and close by: the disc across the jets, with its star in sight. */
+  ss433: besideSmall(ss433, ss433.arrival.distance),
+  /** Hercules X-1 as a flight ends: ball, disc and the drawn-out star behind. */
+  'hercules-x1': besideSmall(neutron('Hercules X-1'), 24),
+  'ss433-disc': { ...besideSmall(ss433, 40), elevation: 20 },
+  /** The globular cluster from outside, as a flight ends, and from among its stars. */
+  'omega-centauri': { place: omega, distance: 7, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
+  'omega-centauri-inside': { place: omega, distance: 0.4, elevation: 11, yaw: 0, pitch: 0, fov: 68 },
+  /** Hoag's Object face on, as from home, and from its gap, looking across the core at the far side of the ring. */
+  hoag: { ...fromArrival(hoag, 1), yaw: 0, pitch: 0, fov: 50 },
+  'hoag-inside': { place: hoag, distance: 0.45, elevation: 16, yaw: 0, pitch: 0, fov: 80 },
+  /** The Cartwheel face on, and tilted as it is seen from home. */
+  cartwheel: { place: cartwheel, distance: 2.4, elevation: 88, yaw: 0, pitch: 0, fov: 50 },
+  'cartwheel-from-home': { ...fromArrival(cartwheel, 1), yaw: 0, pitch: 0, fov: 50 },
   /** Gaia BH1, with its star bent round it. */
   'gaia-bh1': besideSmall(gaiaBH1, 16),
+  /** The two white dwarfs as a flight ends, then close, from between the Sun's side and the hot one's: the heated face. */
+  'ztf-j1539': besideSmall(ztf, 4),
+  'ztf-j1539-close': besideSmall(ztf, 1.7, normalize(add(normalize(displacement(ztf.position, ztfHot.position)), ztf.arrival.way!))),
 } satisfies Record<string, Shot>;
 
 export type ShotName = keyof typeof shots;

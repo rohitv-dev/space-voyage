@@ -31,13 +31,17 @@ export interface Options {
   readonly turning: boolean;
   /** Starts with the field lines of neutron stars switched on. */
   readonly field: boolean;
+  /** Shows 3C 273's jet with its knots where they are measured, a suggestion (world/quasar.ts). */
+  readonly jet2: boolean;
+  /** Adds places that are only suggestions, such as the Orion Nebula. */
+  readonly extras: boolean;
   readonly quality: FixedQuality;
 }
 
 /** Every name that the game reads from the address. Nothing else can be asked for below. */
 const NAMES = [
   'shot', 'distance', 'elevation', 'round', 'yaw', 'pitch', 'fov', 'stars', 'clean', 'repeat', 'frames', 'move', 'truth', 'time',
-  'width', 'height', 'scale', 'steps', 'ground', 'beside', 'hole', 'clock', 'turning', 'field',
+  'width', 'height', 'scale', 'steps', 'ground', 'beside', 'hole', 'clock', 'turning', 'field', 'jet2', 'extras',
 ] as const;
 type Name = (typeof NAMES)[number];
 
@@ -95,6 +99,8 @@ export function readOptions(address: string): Options {
     clock: number('clock') ?? shot.clock ?? 0,
     turning: query.has('turning'),
     field: query.has('field'),
+    jet2: query.has('jet2'),
+    extras: query.has('extras'),
     quality: {
       fixed: (['clean', 'repeat', 'frames', 'scale', 'steps', 'ground'] as const).some((name) => query.has(name)),
       width: number('width'), height: number('height'), scale: number('scale'), steps: number('steps'), ground: number('ground'),

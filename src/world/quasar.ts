@@ -10,6 +10,7 @@ import { AU, KM, LIGHT_YEAR } from '../space/units';
 import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { celestial, sidesOf } from './directions';
 import type { GalaxyShape } from './galaxyShape';
+import type { Precession } from './precession';
 import { seededRandom } from './random';
 import type { Place } from './types';
 import { sunInUniverse, universe } from './universe';
@@ -84,11 +85,42 @@ export interface Jet {
   readonly back?: number;
   /** Times as strong seen from far off, where it is a thin line against its galaxy. */
   readonly shine?: number;
+  /** It swings round a cone and draws corkscrews (precession.ts). Then only length, opening, speed and strength count. */
+  readonly precession?: Precession;
 }
 
 export const quasarJet: Jet = { axes: quasarAxes, length: 200000, opening: 0.0055, speed: 0.6, strength: 0.095, seed: 273 };
 
 export const KNOTS = 12;
+
+/**
+ * A SUGGESTION, shown only with ?jet2 in the address: the jet's knots where they are measured, instead of the imagined
+ * ones. From Jester et al. 2005 (arXiv astro-ph/0410520), its table by knot: arcseconds from the core along position
+ * angle 222, and to which side of that line (+ north, - south). The length is taken to end at 23 arcseconds, so only the
+ * shares along it are measured; the size and brightness of each were chosen by eye, and how far aside it sits.
+ */
+export const JET_END = 23;
+/** Name, arcseconds out, arcseconds aside, size in half-widths, strength. */
+export const MEASURED_KNOTS = [
+  ['A', 13.0, 0, 1.1, 2.6], ['B1', 14.2, 0.1, 1, 1.2], ['B2', 15.2, -0.1, 0.8, 1.6], ['B3', 15.6, -0.1, 0.8, 1.4],
+  ['C1', 16.8, 0.1, 1, 1.9], ['C2', 17.7, 0, 1, 1.6], ['D1', 18.9, 0.1, 1, 1.4], ['D2', 19.8, -0.2, 0.9, 1.9],
+  ['H3', 20.2, -0.3, 0.8, 1.5], ['H2', 21.3, 0, 1.3, 2.8], ['H1', 22.1, -0.2, 0.9, 1],
+] as const;
+
+function measuredKnots(): Float32Array<ArrayBuffer> {
+  const knots = new Float32Array(KNOTS * 4);
+  // North of the line, on the sky.
+  const northward = add(scale(north, Math.sin(POSITION_ANGLE - Math.PI)), scale(east, -Math.cos(POSITION_ANGLE - Math.PI)));
+  const [x, , z] = quasarAxes;
+  MEASURED_KNOTS.forEach(([, out, aside, size, strength], i) => {
+    // The shader sets every knot a little off the middle: one on the line goes towards us, where it cannot be told.
+    const way = aside ? scale(northward, Math.sign(aside)) : scale(sight, -1);
+    knots.set([out / JET_END, size, strength, Math.atan2(dot(way, z), dot(way, x))], i * 4);
+  });
+  return knots;
+}
+
+export const measuredQuasarJet: Jet = { ...quasarJet, knots: measuredKnots() };
 
 /** Four numbers for each knot: its share of the length, its size in half-widths, its strength, and its way off the middle. */
 export function jetKnots(seed: number): Float32Array<ArrayBuffer> {

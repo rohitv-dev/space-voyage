@@ -43,8 +43,9 @@ export class HeartOffer {
       const share = away / (one.radius * Math.max(1, one.arrival.distance * BEYOND) * held);
       const gone = this.goal !== undefined && (this.goal === one || this.goal === its);
       if (gone && !trip && share > 1) this.goal = undefined;
-      // A companion is drawn, and holds its stars, well past its radius.
-      const inside = away <= one.radius * (one.galaxy?.host === undefined ? 1 : COMPANION_REACH) * held;
+      // A companion is drawn, and holds its stars, well past its radius. A cluster's is only that of half its light.
+      const reach = one.cluster ? one.arrival.distance * BEYOND : one.galaxy?.host === undefined ? 1 : COMPANION_REACH;
+      const inside = away <= one.radius * reach * held;
       // Below 0 for those that come first, the smallest lowest.
       const rank = inside || (gone && share <= 1) ? -1 / one.radius : share;
       if (rank <= 1 && rank < least) { galaxy = one; hole = its; least = rank; }

@@ -5,9 +5,11 @@ import {
 import { sampler, screenCoordinate, texture, uniform, vec4 } from 'three/tsl';
 import { horizonRadiusMetres } from '../../physics/orbits';
 import { LIGHT_YEAR } from '../../space/units';
+import { inHorizons } from '../../world/neutronStars';
 import { dot, length, scale, type Vec3 } from '../../space/vec3';
 import { smooth } from '../../space/smooth';
 import { axesAlong } from '../../world/holes';
+import { discAcross } from '../../world/precession';
 import type { Stars } from '../../world/stars';
 import type { BlackHole, Place } from '../../world/types';
 import { cameraRay, directions, Eye, turnDirections, type Camera } from '../Camera';
@@ -34,19 +36,43 @@ export interface Disc {
   readonly key: string;
   readonly place: Hole;
   readonly axes?: readonly [Vec3, Vec3, Vec3];
+  /** Or axes that go round with the clock. */
+  readonly turning?: (clock: number, seconds: number) => readonly [Vec3, Vec3, Vec3];
+  /** A neutron star's radius in horizon radii, which hides what is behind it. */
+  readonly ball?: number;
   readonly galaxy?: Place;
   /** A small hole's: BareHoleLayer draws the bent sky and stars round it, and this the disc alone, over them. */
   readonly over?: true;
+  /** One inside a cloud (Place.shrouded): drawn alone too, with its shadow. */
+  readonly shrouded?: true;
 }
 
 /**
  * The discs of the holes placed by hand, but the first, which the layer is made with: each of them that is not bare.
- * A disc's axes are along its hole's axis, and one with a companion is drawn over the sky of BareHoleLayer.
+ * A disc's axes are along its hole's axis, and one with a companion is drawn over the sky of BareHoleLayer. So is that of
+ * a neutron star that is fed, round its ball.
  */
 export function placedDiscs(places: readonly Place[], first: Place): Disc[] {
-  return places
+  const holes: Disc[] = places
     .filter((place): place is Hole => place !== first && !!place.blackHole && !place.blackHole.bare)
-    .map((place) => ({ key: place.name, place, axes: place.axis && axesAlong(place.axis), over: place.companion && true }));
+    .map((place) => {
+      const { jet } = place, precession = jet?.precession;
+      return {
+        key: place.name, place, axes: place.axis && axesAlong(place.axis), over: (place.companion || place.shrouded) && true, shrouded: place.shrouded,
+        // A disc across a jet that swings goes round with it.
+        turning: precession && ((clock: number) => discAcross(jet.axes, precession, jet.speed, clock)),
+      };
+    });
+  // A neutron star's place is measured in its own radius, and a disc in the horizon radii of its mass.
+  const fed = places.flatMap((place): Disc[] => {
+    const { fed, neutronStar: star } = place;
+    if (!fed || !star) return [];
+    return [{
+      key: place.name, place: { ...place, radius: horizonRadiusMetres(star.solarMasses), blackHole: fed.disc }, over: true,
+      ball: inHorizons(star), turning: (_clock, seconds) => fed.axes(seconds),
+    }];
+  });
+  return [...holes, ...fed];
 }
 
 /** Point and halo of the glare of a visited galaxy's hole that feeds the most. 3C 273's are 25 and 0.35 there. */
@@ -143,7 +169,7 @@ export class BlackHoleLayer implements Layer {
 
   setDetail({ share, steps }: Detail): void { this.pass.setDetail(share, steps); }
 
-  update({ pose, seconds, visited }: Moment): Presence {
+  update({ pose, seconds, visited, clock }: Moment): Presence {
     const discs = discsOf(this.fixed, visited);
     let near = discs[0], position: Vec3 = [0, 0, 0], lightYears = Infinity;
     for (const hole of discs) {
@@ -166,9 +192,10 @@ export class BlackHoleLayer implements Layer {
     this.near = far <= outer;
     const horizon = near.place.radius;
     this.front = !near.over && presence > 0 ? { hole: near.place, horizon, eye: position, presence, ball: 0, resolved: 0 } : undefined;
-    this.pass.over.value = near.over ? 1 : 0;
+    this.pass.over.value = near.over ? (near.shrouded ? 2 : 1) : 0;
+    this.pass.ball.value = near.ball ?? 0;
     if (!this.near) { this.pass.reset(); return this.glares ? 'show' : 'rest'; }
-    const { axes } = near, turn = (v: Vec3): Vec3 => (axes ? [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])] : v);
+    const axes = near.turning?.(clock, seconds) ?? near.axes, turn = (v: Vec3): Vec3 => (axes ? [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])] : v);
     for (const when of ['now', 'before'] as const) {
       turnDirections(this.view[when], this.camera[when], turn);
     }

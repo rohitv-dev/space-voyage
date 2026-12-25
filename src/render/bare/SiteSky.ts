@@ -21,6 +21,8 @@ import { seeGalaxy } from '../galaxy/seen';
 import { shapeUniforms } from '../galaxy/shapeUniforms';
 import type { Moment, RunPass } from '../Layer';
 import { storageTexture } from '../textures';
+import { glowOf } from '../cluster/glow';
+import { clusterGlow } from '../cluster/glow.wgsl';
 import type { TrailLayer } from '../trail/TrailLayer';
 import type { WindLayer } from '../wind/WindLayer';
 import { from } from '../view';
@@ -60,6 +62,10 @@ export class SiteSky {
   private readonly galaxyQuad: QuadMesh;
   private readonly trailQuad: QuadMesh;
   private readonly windQuad: QuadMesh;
+  /** The glow of a cluster, seen from its middle. */
+  private readonly clusterQuad: QuadMesh;
+  private readonly clusterSize = uniform(1);
+  private readonly clusterLight = uniform(new Vector3());
   private readonly jitter = uniform(0.5);
   private readonly soft = new RenderTarget(SOFT_FACE, SOFT_FACE, { type: HalfFloatType, format: RGBAFormat, depthBuffer: false });
   private readonly emptyQuad: QuadMesh;
@@ -114,6 +120,7 @@ export class SiteSky {
     this.softShowQuad = new QuadMesh(show);
     this.trailQuad = new QuadMesh(this.passMaterial(runawayHome.place.trail!.axes.map((axis) => vec3(...axis)), (ray) => trail.trace(ray)));
     this.windQuad = new QuadMesh(this.passMaterial(wind.axes, (ray) => wind.trace(ray)));
+    this.clusterQuad = new QuadMesh(this.clusterMaterial());
 
     const mean = this.mean = storageTexture(1, 1, FloatType), sky = this.picture = texture(this.atlas.texture);
     this.meanNode = Fn(() => { textureStore(mean, uvec2(globalId.xy), skyMean({ atlas: sky, s: sampler(sky) })).toWriteOnly(); })().compute(1, [1]);
@@ -237,6 +244,18 @@ export class SiteSky {
     return material;
   }
 
+  private clusterMaterial(): MeshBasicNodeMaterial {
+    const material = new MeshBasicNodeMaterial({
+      transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
+      depthTest: false, depthWrite: false,
+    });
+    material.outputNode = Fn(() => {
+      const glow = clusterGlow({ ray: this.faceRay(), centre: vec3(0, 0, 0), size: this.clusterSize }) as unknown as Node<'float'>;
+      return vec4(this.clusterLight.mul(glow), 1);
+    })();
+    return material;
+  }
+
   /** Draws the views of the nucleus if the camera or its strength changed enough. */
   drawNear(pass: RunPass): void {
     const { core, disc, aside } = this.nucleus;
@@ -256,7 +275,7 @@ export class SiteSky {
       renderer.setRenderTarget(to);
       for (const quad of quads) built.push(compileQuad(renderer, quad));
     };
-    into(this.atlas, [this.fillQuad, this.galaxyQuad, this.softShowQuad, this.trailQuad, this.windQuad]);
+    into(this.atlas, [this.fillQuad, this.galaxyQuad, this.softShowQuad, this.trailQuad, this.windQuad, this.clusterQuad]);
     into(this.soft, [this.emptyQuad, this.softGalaxyQuad]);
     return built;
   }
@@ -269,7 +288,7 @@ export class SiteSky {
     atlas.scissor.set(0, 0, 1, 1);
     atlas.scissorTest = true;
     renderer.setRenderTarget(atlas);
-    for (const quad of [this.fillQuad, this.galaxyQuad, this.softShowQuad, this.trailQuad, this.windQuad]) quad.render(renderer);
+    for (const quad of [this.fillQuad, this.galaxyQuad, this.softShowQuad, this.trailQuad, this.windQuad, this.clusterQuad]) quad.render(renderer);
     this.soft.viewport.set(0, 0, 1, 1);
     this.soft.scissor.set(0, 0, 1, 1);
     this.soft.scissorTest = true;
@@ -330,6 +349,13 @@ export class SiteSky {
       this.web.resize(this.most, this.density);
       renderer.setRenderTarget(atlas);
       (softened ? this.softShowQuad : this.galaxyQuad).render(renderer);
+      const { cluster } = this.site;
+      if (cluster) {
+        const glow = glowOf(cluster.shape, 0, camera.pixelAngle.value);
+        this.clusterSize.value = glow.size;
+        this.clusterLight.value.set(...cluster.shape.glow.colour).multiplyScalar(glow.light);
+        this.clusterQuad.render(renderer);
+      }
     }
     if (this.site.trail) this.trailQuad.render(renderer);
     if (this.site.wind) this.windQuad.render(renderer);

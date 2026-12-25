@@ -74,7 +74,7 @@ export const traceBlackHole = wgslFn(/* wgsl */ `
 fn traceBlackHole(
   lut: texture_2d<f32>, lutSampler: sampler, noise: texture_3d<f32>, soft: texture_3d<f32>, noiseSampler: sampler,
   eye: vec3f, direction: vec3f, disc: vec4f, look: vec4f, jitter: f32, maxSteps: f32, pixelAngle: f32, screen: vec2f,
-  oldEye: vec3f, oldRight: vec3f, oldUp: vec3f, oldForward: vec3f, scale: vec2f,
+  oldEye: vec3f, oldRight: vec3f, oldUp: vec3f, oldForward: vec3f, scale: vec2f, ball: f32,
 ) -> vec4f {
   let ray = aimRay(lut, lutSampler, eye, direction);
   let rc = length(eye);
@@ -98,6 +98,9 @@ fn traceBlackHole(
     }
   } else if (ray.inbound) { spans[0] = vec2f(angleOut, angleIn) - ray.start; }
   else { spans[0] = ray.start - vec2f(angleIn, angleOut); }
+
+  // A neutron star stops the rays that come nearer than its surface: nothing on their way out is seen.
+  if (ball > 0.0 && ray.inbound && path.scatter && path.apsis > 1.0 / ball) { spans[1] = vec2f(0.0); }
 
   // Height above the disc plane along the path is tilt * sin(theta - node).
   let tilt = max(length(vec2f(ray.outward.y, ray.across.y)), 1e-6);

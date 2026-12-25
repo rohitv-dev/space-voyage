@@ -2,6 +2,7 @@
 import { horizonRadiusMetres } from '../../physics/orbits';
 import { displacement, type Position } from '../../space/frames';
 import { length, scale, type Vec3 } from '../../space/vec3';
+import type { Cluster } from '../../world/cluster';
 import type { GalaxyShape } from '../../world/galaxyShape';
 import { handcrafted, milkyWay, neutronPlaces } from '../../world/handcrafted';
 import { milkyWayHome } from '../../world/home';
@@ -26,12 +27,14 @@ export interface Site {
   readonly trail: boolean;
   /** The cloud of a young pulsar, also in its sky. */
   readonly wind?: Place['wind'];
-  /** The star that circles a small hole, bent in its sky. */
+  /** The star that circles a small hole or feeds a neutron star, bent in its sky. */
   readonly companion?: Place;
   /** Whether the stars round it are shown brighter, to stand out. */
   readonly rich?: true;
   /** A lone small hole, which is at no galaxy's centre. */
   readonly lone?: true;
+  /** The star cluster it is in the middle of: its stars and glow are bent too. */
+  readonly cluster?: Cluster;
 }
 
 /**
@@ -44,20 +47,25 @@ export const rbh1Site: Site = { hole: rbh1, horizon: rbh1.radius, ball: 0, key: 
 
 const stars: readonly Site[] = neutronPlaces.map((hole): Site => ({
   hole, horizon: horizonRadiusMetres(hole.neutronStar.solarMasses), ball: inHorizons(hole.neutronStar),
-  key: milkyWayHome.key, home: milkyWay, galaxy: milkyWay, trail: false, wind: hole.wind, rich: true,
+  key: milkyWayHome.key, home: milkyWay, galaxy: milkyWay, trail: false, wind: hole.wind, companion: hole.companion,
+  // As round a small hole with a disc, the stars are as they are.
+  rich: hole.fed ? undefined : true,
 }));
 
 /**
  * The other holes placed by hand that are dark or have a companion, such as Gaia BH1 and Cygnus X-1: every one is among
  * the Milky Way's stars, but RBH-1, which has a site of its own. Round a dark one the stars are rich. A disc, if it has
- * one, BlackHoleLayer draws over its sky.
+ * one, BlackHoleLayer draws over its sky. A cluster's hole has stars enough of its own, shown as they are.
  */
 const small: readonly Site[] = handcrafted.places()
   .filter((hole) => hole !== rbh1 && hole.blackHole && (hole.companion || hole.blackHole.bare))
-  .map((hole): Site => ({
-    hole, horizon: hole.radius, ball: 0, key: milkyWayHome.key, home: milkyWay, galaxy: milkyWay, trail: false,
-    companion: hole.companion, rich: hole.blackHole!.bare,
-  }));
+  .map((hole): Site => {
+    const cluster = handcrafted.places().find((place) => place.cluster && place.heart === hole)?.cluster;
+    return {
+      hole, horizon: hole.radius, ball: 0, key: milkyWayHome.key, home: milkyWay, galaxy: milkyWay, trail: false,
+      companion: hole.companion, rich: cluster ? undefined : hole.blackHole!.bare, cluster,
+    };
+  });
 
 /** The galaxy whose volume shows a galaxy: a companion's is its larger neighbour's, which is visited whenever it is. */
 function drawnBy(place: Place, visited: readonly Visited[]): Site['galaxy'] {

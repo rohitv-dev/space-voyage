@@ -38,7 +38,9 @@ type Shape = ReturnType<typeof unpack>;
 
 /** The Shape that traceGalaxy unpacks, under its names. ring: for ringAt and ringLift, which world/galaxyShape.ts has. */
 function unpack(g: GalaxyShape) {
-  const { plan, build, look, ring: band, glow, more, ramps, tear, bendX, bendZ, haze, beaded, leading, spiral, cloud } = shapeVectors(g);
+  const packed = shapeVectors(g);
+  const { plan, build, look, ring: band, glow, more, ramps, tear, bendX, bendZ, haze, beaded, leading, spiral, cloud } = packed;
+  const { hoopA, tintA, placeA, hoopB, tintB, placeB, spokes, spokeWay, warmth } = packed;
   const [arms, winding, turn, seed] = plan, [disc, thickness, bulge, narrowLanes] = build, [armed, order, dust, young] = look;
   const [ringRadius, ringWidth, ringDust, ringYoung] = band, [haloSize, haloLight, flatness, pale] = glow, [core, pink, from, to] = more;
   const [torn, fine, wander, tall] = tear;
@@ -46,6 +48,7 @@ function unpack(g: GalaxyShape) {
     arms, winding, turn, seed, disc, thickness, bulge, narrowLanes, armed, order, dust, young, ringRadius, ringWidth, ringDust, ringYoung,
     haloSize, haloLight, flatness, pale, core, pink, edge: [from, to], ringFade: ramps, torn, fine, wander, tall, rim: bendX[3], lit: bendZ[3],
     haze, beaded, leading, spiral, cloud, ring: looksOf(g).ring, far: g.spiral,
+    hoopA, tintA, placeA, hoopB, tintB, placeB, spokes, spokeWay, warmth,
   };
 }
 const unpacked = new WeakMap<GalaxyShape, Shape>();
@@ -62,7 +65,40 @@ function bulgeAt(p: Vec3, r: number, top: number, shape: Shape): number[] {
   const round = Math.hypot(r, p[1] * shape.flatness);
   const bulge = (Math.exp(-round / shape.bulge) + shape.haloLight * Math.exp(-round / shape.haloSize))
     * (1 - smooth(BULGE_END.from, BULGE_END.to, Math.hypot(r / BULGE_END.radius, p[1] / top)));
-  return mix3(mix3(WARM, cream, 0.6), [1, 0.89, 0.8], shape.pale).map((c, i) => (c * bulge * 1.5) / shape.bulge * mix(1, [1.08, 0.95, 0.76][i], shape.beaded));
+  return mix3(mix3(WARM, cream, 0.6), [1, 0.89, 0.8], shape.pale)
+    .map((c, i) => (c * bulge * 1.5) / shape.bulge * mix(1, [1.08, 0.95, 0.76][i], shape.beaded) * (shape.warmth[3] > 0 ? shape.warmth[i] : 1));
+}
+
+function hoopLightAt(x: number, z: number, band: readonly number[], tint: readonly number[], place: readonly number[], close: number, n: Noise): number[] {
+  if (band[3] + tint[3] <= 0) return [0, 0, 0];
+  const u = x - place[0], v = z - place[1], r = Math.hypot(u, v);
+  const out = r + ((n.mid[0] - 0.5) * 0.9 + (n.fine[3] - 0.5) * 0.5) * Math.min(0.09, band[1], band[2]);
+  const within = smooth(band[0] - band[1], band[0], out) * (1 - smooth(band[0], band[0] + band[2], out));
+  if (within <= 0) return [0, 0, 0];
+  const mottle = 0.45 + 1.1 * smooth(0.35, 0.65, 0.4 * n.mid[1] + 0.35 * n.fine[0] + 0.25 * n.broad[3]);
+  const grain = 1 + close * 1.4 * (n.finer[0] - 0.5);
+  const speck = smooth(0.56, 0.84, 0.55 * n.finer[1] + 0.3 * n.fine[2] + 0.15 * n.mid[2] + 0.1);
+  const clump = smooth(0.6, 0.78, 0.6 * n.mid[2] + 0.4 * n.fine[1]);
+  const knots = tint[3] * (mix(0.12, speck * speck, 0.3 + 0.7 * close) + 0.45 * clump * clump);
+  const lean = 1 + (u * place[2] + v * place[3]) / Math.max(r, 1e-4);
+  return [0.62, 0.8, 1].map((c, i) => (tint[i] * band[3] * mottle * grain + c * knots * 5) * within * lean);
+}
+
+function wheelAt(p: Vec3, r: number, apart: number, n: Noise, shape: Shape): number[] {
+  const close = 1 - smooth(1.2, 4.5, apart);
+  const second = hoopLightAt(p[0], p[2], shape.hoopB, shape.tintB, shape.placeB, close, n);
+  const light = hoopLightAt(p[0], p[2], shape.hoopA, shape.tintA, shape.placeA, close, n).map((c, i) => c + second[i]);
+  const [count, bright, from, curve] = shape.spokes;
+  if (bright > 0) {
+    const angle = Math.atan2(p[2], p[0]) + curve * Math.log(Math.max(r, 0.05)) + (n.broad[0] - 0.5) * 0.3 + (n.mid[3] - 0.5) * 0.12;
+    const main = (0.5 + 0.5 * Math.cos(count * angle)) ** 6 * (0.7 + 0.6 * smooth(0.35, 0.6, n.broad[2]));
+    const branch = (0.5 + 0.5 * Math.cos((2 * count + 1) * angle + n.broad[1] * 9)) ** 10 * smooth(0.42, 0.6, n.mid[1]);
+    const span = smooth(from * 0.8, from * 1.3, r) * (1 - smooth(shape.hoopA[0] - shape.hoopA[1], shape.hoopA[0], Math.hypot(p[0] - shape.placeA[0], p[2] - shape.placeA[1])));
+    const lean = 1 + (p[0] * shape.spokeWay[0] + p[2] * shape.spokeWay[1]) / Math.max(r, 1e-4);
+    const shone = bright * (main + 0.45 * branch + 0.08) * (0.45 + 1.1 * smooth(0.35, 0.65, n.fine[1])) * span * lean;
+    [0.55, 0.58, 0.68].forEach((c, i) => { light[i] += c * shone; });
+  }
+  return light;
 }
 
 function noiseAt(p: Vec3, apart: number, wound: number, shape: Shape) {
@@ -238,7 +274,8 @@ function matter(p: Vec3, apart: number, top: number, g: GalaxyShape, outward: nu
   const aloft = p[1] - ringLift(shape.ring, p[0], p[2]), above = Math.abs(aloft) / shape.thickness;
   const ringNear = shape.ringDust + shape.ringYoung > 0 && above <= 9 && r > shape.ringRadius - 4 * shape.ringWidth - 0.1
     && r < shape.ringRadius + shape.ringFade[3] * shape.ringWidth + 0.1;
-  if ((height > 9 || r > 30 * shape.disc) && !ringNear) return { light: ball.map((c) => c * merged) as unknown as Vec3, dust: [0, 0, 0] };
+  const wheeled = shape.hoopA[3] + shape.hoopB[3] > 0;
+  if ((height > 9 || r > 30 * shape.disc) && !ringNear && !(wheeled && height <= 9)) return { light: ball.map((c) => c * merged) as unknown as Vec3, dust: [0, 0, 0] };
 
   const wound = Math.log(Math.max(r, 0.02) / 0.1) * shape.winding;
   const n = noiseAt(p, apart, wound, shape);
@@ -258,6 +295,7 @@ function matter(p: Vec3, apart: number, top: number, g: GalaxyShape, outward: nu
   if (ragged) raggedCloudsAt(r, height, rim, limbs.arm, close, n, shape).forEach((c, i) => { stars[i] += c; });
   else if (shape.beaded > 0) beadStringsAt(r, jag, disc.spread, n, shape).forEach((c, i) => { stars[i] += c; });
   if (shape.cloud[3] > 0) gasCloudAt(p, height, n, shape).forEach((c, i) => { stars[i] += c; });
+  if (wheeled) wheelAt(p, r, apart, n, shape).forEach((c, i) => { stars[i] += c * Math.exp(-height); });
 
   const knotted = mix3([0.6, 0.74, 1], [ROSE[0] * 1.5, ROSE[1] * 1.5, ROSE[2] * 1.5], rosy * (1 - shape.beaded));
   const scatter = (ring.lit * ring.thick * (0.45 + 2.2 * ring.glint) * mix(1.5, 0.4, smooth(-0.9, 0.9, aloft / shape.thickness))) / shape.thickness;
@@ -350,7 +388,7 @@ export function trace(g: GalaxyShape, eye: Vec3, ray: Vec3, maxSteps = 70): Vec3
   const inverse = 1 / (Math.abs(ray[1]) < 1e-6 ? 1e-6 : ray[1]);
   const a = (-top - eye[1]) * inverse, b = (top - eye[1]) * inverse;
   const flat = Math.max(ray[0] ** 2 + ray[2] ** 2, 1e-9), middle = -(eye[0] * ray[0] + eye[2] * ray[2]) / flat;
-  const miss = [eye[0] + ray[0] * middle, eye[2] + ray[2] * middle], half2 = (1.1025 - miss[0] ** 2 - miss[1] ** 2) / flat;
+  const miss = [eye[0] + ray[0] * middle, eye[2] + ray[2] * middle], half2 = ((shapeOf(g).hoopA[3] > 0 ? 1.44 : 1.1025) - miss[0] ** 2 - miss[1] ** 2) / flat;
   const light = [0, 0, 0], clear = [1, 1, 1];
   const other = companionAt(g, eye, ray), bright = 0.36 * (g.glow ?? 1), wide = Math.sqrt(Math.max(half2, 0));
   const start = Math.max(Math.min(a, b), middle - wide, 0), end = Math.min(Math.max(a, b), middle + wide);

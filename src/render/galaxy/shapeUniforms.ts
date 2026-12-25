@@ -11,6 +11,8 @@ export function shapeUniforms() {
     /** The own number of a spiral that keeps its far picture's arms, or 0. */
     spiral: number(),
     ball: vector(), toward: vector(), side: vector(),
+    hoopA: vector(), tintA: vector(), placeA: vector(), hoopB: vector(), tintB: vector(), placeB: vector(),
+    spokes: vector(), spokeWay: vector(), warmth: vector(),
   };
   const set = (shape: GalaxyShape) => {
     const values = shapeVectors(shape);

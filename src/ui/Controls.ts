@@ -158,7 +158,7 @@ export class Controls {
     const off = visit.clean || stopped || jumping;
     destinations.refresh(now, voyage.flight.position);
     this.offered = off ? undefined : this.heart.offer(voyage);
-    this.heartButton.show(this.offered?.galaxy);
+    this.heartButton.show(this.offered?.galaxy, this.offered?.hole);
     if (jumping) this.mouse.cancel();
     if (voyage.trip || jumping) this.start.close();
     this.bar.show(!!voyage.trip, jumping);

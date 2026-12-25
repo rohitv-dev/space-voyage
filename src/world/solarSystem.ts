@@ -6,7 +6,7 @@ import { AU, DEGREE, KM, LIGHT_YEAR } from '../space/units';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { SUN } from './brightness';
 import { KEELER } from './saturnRings';
-import { celestial } from './directions';
+import { axesAbout, celestial } from './directions';
 import { moonAt } from './moon';
 import type { Body, Place, Storm } from './types';
 
@@ -127,7 +127,41 @@ export function solarSystem(at: Position): { frame: Frame; sun: Place; earth: Pl
   const others = planets.filter((p) => p !== earth), after = others.indexOf(saturn) + 1;
   const inGap = daphnis(saturn, sunAt);
   others.splice(after, 0, inGap);
+  const jupiter = planets.find((p) => p.name === 'Jupiter')!;
+  others.splice(others.indexOf(jupiter) + 1, 0, io(jupiter, sunAt));
   return { frame, sun, earth, moon, saturn, daphnis: inGap, places: [earth, moon, sun, ...others] };
+}
+
+/**
+ * Io's way round Jupiter: a circle in the plane of Jupiter's equator (its true one leans 0.04 degrees from it). km and
+ * days for one turn: https://en.wikipedia.org/wiki/Io_(moon). degrees: along the orbit at time 0, from where Jupiter's
+ * equator crosses Earth's northwards, by astronomy-engine's JupiterMoons.
+ */
+export const IO = { km: 421800, days: 1.769137786, degrees: 55.55, radius: 1821.6 } as const;
+
+/** The volcanic moon. It keeps one face to Jupiter. */
+function io(jupiter: Place, sunAt: Position): Place {
+  const pole = jupiter.axis!, node = normalize(cross(celestial(0, 90), pole)), ahead = cross(pole, node);
+  const offset = (days: number): Vec3 => {
+    const angle = IO.degrees * DEGREE + (2 * Math.PI * days) / IO.days;
+    return add(scale(node, IO.km * Math.cos(angle)), scale(ahead, IO.km * Math.sin(angle)));
+  };
+  const radius = IO.radius * KM;
+  const orbit: Orbiting = {
+    at: [...offset(0)] as [number, number, number], path: (time) => offset((time * FASTER) / 86400),
+    within: RADII * radius, leaveWithin: RADII * radius, goalWithin: jupiter.orbit!.goalWithin,
+  };
+  // The longitude in its own axes that faces Jupiter at the start; it turns once an orbit, so that it stays so.
+  const [x, , z] = axesAbout(pole), toward = scale(offset(0), -1);
+  return {
+    name: 'Io', origin: 'handcrafted', position: { frame: jupiter.position.frame, offset: orbit.at }, orbit, faster: FASTER,
+    radius, closest: 1.03, axis: pole, arrival: { distance: 3.6, elevation: 0.15 },
+    about: 'The most volcanic world we know. Its named volcanoes are about where they are; the rest of its face is imagined.',
+    body: {
+      kind: 'io', colour: [0.6, 0.47, 0.17], seed: 501, sun: sunAt, day: IO.days * 86400,
+      meridian: Math.atan2(-dot(toward, z), dot(toward, x)),
+    },
+  };
 }
 
 /** Where the Sun stands from Daphnis on its way round: this far from straight out past it, towards where it is going. */

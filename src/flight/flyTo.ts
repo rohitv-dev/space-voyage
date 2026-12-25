@@ -94,8 +94,8 @@ export interface Trip {
 
 /** Plans a flight from where the camera is. near: the place that sets the pace of free flight there. */
 export function planTrip(flight: Flight, goal: Place, near: Place, home?: Place, places: readonly Place[] = []): Trip {
-  // A galaxy or trail is flown out of, not away from.
-  const start = near === goal || near.galaxy || near.trail ? undefined : near;
+  // A galaxy, cluster or trail is flown out of, not away from.
+  const start = near === goal || near.galaxy || near.cluster || near.trail ? undefined : near;
   // Look back only when leaving a galaxy for something far outside it.
   const leaves = home && length(displacement(home.position, flight.position)) < home.radius
     && length(displacement(home.position, goal.position)) > 40 * home.radius;

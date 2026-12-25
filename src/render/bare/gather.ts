@@ -24,7 +24,10 @@ export function gatherStars(streams: readonly ObjectStream[], [x, y, z]: Vec3, e
     stream.find([x, y, z], false, (dx, dy, dz, _distance, values, start) => {
       const visit = visits.get(start / STRIDE);
       if (visit) taken.push({ visit, index: count, luminosity: values[start + 3] });
-      data.set([dx, dy, dz, values[start + 3], values[start + 4], stream.reachAt(start)], 8 * count++);
+      // By index, as a cluster has tens of thousands, gathered in one frame.
+      const into = 8 * count++;
+      data[into] = dx; data[into + 1] = dy; data[into + 2] = dz;
+      data[into + 3] = values[start + 3]; data[into + 4] = values[start + 4]; data[into + 5] = stream.reachAt(start);
       return Infinity; // none is the one looked for
     });
   }

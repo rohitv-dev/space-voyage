@@ -7,8 +7,9 @@ import { displacement } from '../../space/frames';
 import { LIGHT_YEAR } from '../../space/units';
 import { dot, length, scale, type Vec3 } from '../../space/vec3';
 import { smooth } from '../../space/smooth';
+import { HELIX_POINTS, jetPoints, turnLength, turnsAt } from '../../world/precession';
 import { jetKnots, KNOTS, quasarJet, type Jet } from '../../world/quasar';
-import { winds } from '../../world/handcrafted';
+import { nebulae, winds } from '../../world/handcrafted';
 import { runawayTrail } from '../../world/runaway';
 import type { BlackHole, Place } from '../../world/types';
 import { cameraRay, type Camera } from '../Camera';
@@ -19,7 +20,9 @@ import type { Layer, Moment, Presence, RunPass, Visited } from '../Layer';
 import type { Detail } from '../quality';
 import { from } from '../view';
 import { Volume, type volumePictures } from '../Volume';
+import { nebulaShare } from '../nebula/share';
 import { windShare } from '../wind/share';
+import { traceHelix } from './helix.wgsl';
 import { coreGlare, traceJet } from './jet.wgsl';
 
 /** Pixels of its length between which the jet fades in. */
@@ -47,6 +50,8 @@ export interface Source {
   readonly jet: Jet;
   readonly galaxy?: Place;
   readonly share: number;
+  /** A quasar's core, which glares from afar as 3C 273's does. */
+  readonly glares?: true;
 }
 
 /** The hole placed by hand and those of the visited galaxies that have a jet. */
@@ -61,10 +66,17 @@ export function jetsOf(fixed: Source, visited: readonly Visited[]): readonly Sou
 
 /**
  * The jet of the nearest black hole that has one, as a volume, and the glare of the quasar's core. One layer serves them
- * all, since only one can be seen at a time.
+ * all, since only one can be seen at a time. A jet that swings round (Jet.precession) is traced by a volume of its own.
  */
 export class JetLayer implements Layer {
   private readonly volume: Volume;
+  /** For the jets that draw corkscrews, if one was placed. */
+  private readonly helix?: Volume;
+  private readonly cone = uniform(new Vector3());
+  /** A corkscrew's points, worked out once a frame for all rays (jetPoints). */
+  private readonly points = new DataTexture(new Float32Array(HELIX_POINTS * 4), HELIX_POINTS, 1, RGBAFormat, FloatType);
+  /** The companion that hides what lies behind it: see traceHelix. */
+  private readonly star = uniform(new Vector4());
   private readonly screen: QuadMesh;
   private readonly toward = uniform(new Vector3(0, 0, -1));
   private readonly widths = uniform(new Vector2(1, 1));
@@ -92,6 +104,8 @@ export class JetLayer implements Layer {
   constructor(
     private readonly renderer: WebGPURenderer, private readonly camera: Camera,
     quasar: Hole, jet: Jet, { table, noise: noiseData }: Lens, pictures: ReturnType<typeof volumePictures>,
+    /** Other holes placed by hand that have a jet. */
+    private readonly placed: readonly Source[] = [],
   ) {
     this.source = this.quasar = { key: 'g:3c273', place: quasar, jet, share: 1 };
     this.take(this.source);
@@ -100,6 +114,12 @@ export class JetLayer implements Layer {
       knots: texture(this.knots), noise, noiseSampler: sampler(noise), eye, ray, pixel: camera.pixelAngle, jitter, maxSteps: steps.mul(STEPS), hidden,
       shape: this.shape, speed: this.speed, disc: this.disc, unit: this.unit, tint: this.jetTint, fade: this.fade, hush: this.hush, back: this.back, shade: this.shade,
     }) as unknown as Node<'vec4'>, pictures, true);
+    if (placed.some((source) => source.jet.precession)) {
+      this.helix = new Volume(renderer, camera, 'jet', ({ eye, ray, hidden }) => traceHelix({
+        points: texture(this.points), eye, ray, pixel: camera.pixelAngle, hidden, shape: this.shape, helix: this.cone, disc: this.disc,
+        star: this.star, speed: this.speed,
+      }) as unknown as Node<'vec4'>, pictures, true);
+    }
     const material = new MeshBasicNodeMaterial({
       transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
       depthTest: false, depthWrite: false,
@@ -132,36 +152,45 @@ export class JetLayer implements Layer {
     this.back.value = jet.back ?? 1;
   }
 
+  private get volumes(): Volume[] { return this.helix ? [this.volume, this.helix] : [this.volume]; }
+
   prepare(target: RenderTarget): Promise<unknown> {
-    const volume = this.volume.prepare(target);
+    const volumes = this.volumes.map((volume) => volume.prepare(target));
     this.renderer.setRenderTarget(target);
     const glare = compileQuad(this.renderer, this.screen);
     this.renderer.setRenderTarget(null);
-    return Promise.all([volume, glare]);
+    return Promise.all([...volumes, glare]);
   }
 
-  resize(most: number): void { this.volume.resize(most); }
-  setDetail(detail: Detail): void { this.volume.setDetail(detail); }
+  resize(most: number): void { for (const volume of this.volumes) volume.resize(most); }
+  setDetail(detail: Detail): void { for (const volume of this.volumes) volume.setDetail(detail); }
   readonly resetWhenCovered = true;
-  reset(): void { this.volume.reset(); }
+  reset(): void { for (const volume of this.volumes) volume.reset(); }
 
-  update({ pose, visited }: Moment): Presence {
+  /** The volume that traces the jet taken. */
+  private get traced(): Volume { return this.source.jet.precession ? this.helix! : this.volume; }
+
+  update({ pose, visited, clock }: Moment): Presence {
     const fromHole = ({ place }: Source) => scale(from(place, pose.position), place.radius / LIGHT_YEAR);
     let nearest = this.quasar, way = fromHole(nearest), apart = length(way);
-    for (const other of jetsOf(this.quasar, visited).slice(1)) {
+    const { pixelAngle } = this.camera;
+    // A placed jet too small to show must not take the layer from a farther one that would.
+    const placed = this.placed.filter((one) => one.jet.length / length(fromHole(one)) / pixelAngle.value > SHOWS[0]);
+    for (const other of [...placed, ...jetsOf(this.quasar, visited).slice(1)]) {
       const its = fromHole(other), far = length(its);
       if (far < apart) { nearest = other; way = its; apart = far; }
     }
     // By the key: a galaxy forgotten and visited again has new places, but the same jet.
     if (nearest.key !== this.source.key) {
       this.take(nearest);
-      this.volume.reset();
+      this.reset();
     }
     this.source = nearest;
-    const { jet, galaxy, share } = nearest, { pixelAngle } = this.camera;
+    const { jet, galaxy, share } = nearest;
     const inside = jet.inside && galaxy ? smooth(0, 1, (1 - length(from(galaxy, pose.position))) / INWARD) : 1;
-    // A pulsar's cloud uses the same pictures. Only a visited galaxy's jet a few pixels long could show beside it.
-    const clouded = winds.some((place) => windShare(place, pose.position, pixelAngle.value) > 0);
+    // A pulsar's cloud and a nebula use the same pictures. Only a visited galaxy's jet a few pixels long could show beside it.
+    const clouded = winds.some((place) => windShare(place, pose.position, pixelAngle.value) > 0)
+      || nebulae.some((place) => nebulaShare(place, pose.position, pixelAngle.value) > 0);
     const presence = clouded ? 0 : smooth(...SHOWS, jet.length / apart / pixelAngle.value) * share * inside;
     this.jetShows = presence > 0;
     if (this.jetShows) {
@@ -169,21 +198,40 @@ export class JetLayer implements Layer {
       // By the distance in jet lengths, evenly in its logarithm, so that nothing jumps on the way in.
       const away = smooth(0, 1, Math.log(apart / jet.length / FROM_FAR[0]) / Math.log(FROM_FAR[1] / FROM_FAR[0]));
       this.shape.value.w = jet.strength * (1 + ((jet.shine ?? 1) - 1) * away);
-      this.volume.look(pose, jet.axes, [dot(way, x), dot(way, y), dot(way, z)] as Vec3, presence);
+      const { precession } = jet;
+      if (precession) this.swing(nearest, precession, clock);
+      this.traced.look(pose, jet.axes, [dot(way, x), dot(way, y), dot(way, z)] as Vec3, presence);
       const lens = lensFor(nearest.place, ...this.ahead());
       if (lens) {
         const { toward, cosine } = shadowOf(lens);
         this.shade.value.set(dot(toward, x), dot(toward, y), dot(toward, z), cosine);
       } else this.shade.value.set(0, 0, 0, 2);
-    } else this.volume.reset();
+    }
+    // They share their pictures: one that does not show forgets every frame (volumePictures).
+    for (const volume of this.volumes) if (!this.jetShows || volume !== this.traced) volume.reset();
     this.lookForGlare(pose);
     return this.jetShows || this.glares ? 'show' : 'rest';
   }
 
-  /** The quasar's alone: the other holes with jets are far fainter, and glare in BlackHoleLayer. */
+  /** Sets where a corkscrew and the star beside it are now. */
+  private swing({ place, jet }: Source, precession: NonNullable<Jet['precession']>, clock: number): void {
+    const turns = turnsAt(precession, clock);
+    this.cone.value.set(precession.angle, turns, turnLength(precession, jet.speed));
+    jetPoints(precession, jet.speed, turns, jet.length, this.points.image.data as Float32Array);
+    this.points.needsUpdate = true;
+    const { companion } = place;
+    if (!companion) return void this.star.value.set(0, 0, 0, 0);
+    const to = scale(displacement(place.position, companion.position), 1 / LIGHT_YEAR), [x, y, z] = jet.axes;
+    this.star.value.set(dot(to, x), dot(to, y), dot(to, z), companion.radius / LIGHT_YEAR);
+  }
+
+  /** The quasars' alone, the nearer of them: the other holes with jets are far fainter, and glare in BlackHoleLayer. */
   private lookForGlare(pose: Moment['pose']): void {
-    const { place } = this.quasar, { pixelAngle } = this.camera;
-    const way = scale(from(place, pose.position), place.radius / LIGHT_YEAR), apart = length(way);
+    const fromCore = ({ place }: Source) => scale(from(place, pose.position), place.radius / LIGHT_YEAR);
+    const core = this.placed.filter((one) => one.glares)
+      .reduce((best, one) => (length(fromCore(one)) < length(fromCore(best)) ? one : best), this.quasar);
+    const { place } = core, { pixelAngle } = this.camera;
+    const way = fromCore(core), apart = length(way);
     // The core outshines its galaxy from far off. Once the disc is large enough to see, only a soft halo is left.
     const near = smooth(0, 1, Math.log(SEEN[0] / apart) / Math.log(SEEN[0] / SEEN[1]));
     this.glares = near > 0;
@@ -205,7 +253,7 @@ export class JetLayer implements Layer {
   }
 
   draw(target: RenderTarget, pass: RunPass): void {
-    if (this.jetShows) this.volume.draw(target, pass);
+    if (this.jetShows) this.traced.draw(target, pass);
     if (this.glares) pass('glare', () => { this.renderer.setRenderTarget(target); this.screen.render(this.renderer); });
   }
 }
