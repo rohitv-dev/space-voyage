@@ -42,16 +42,19 @@ const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => 
 
 async function start(): Promise<void> {
   const options = readOptions(location.search);
+  const failed = (error: unknown): never => {
+    console.error(error);
+    throw new PlayerError('The stars could not be made. Refresh to try again.');
+  };
+  // Fetched and made while the card is asked for.
+  const loading = Promise.all([loadCatalogue(), loadStars(options.stars, 11).catch(failed)]);
+  loading.catch(() => {}); // thrown where it is awaited, below
   const { renderer, gpuName } = await createRenderer(element<HTMLCanvasElement>('canvas'), () => {
     window.voyageError = message.lost();
     // Nothing chosen from here may move the place that is saved for the refresh.
     for (const id of CONTROLS) element(id).hidden = true;
   });
-  const failed = (error: unknown): never => {
-    console.error(error);
-    throw new PlayerError('The stars could not be made. Refresh to try again.');
-  };
-  const [catalogue, stars] = await Promise.all([loadCatalogue(), loadStars(options.stars, 11).catch(failed)]);
+  const [catalogue, stars] = await loading;
   const space = new Space(undefined, catalogue, fixedHomes), voyage = new Voyage(space, options.opening, options.beside, options.clock);
   /** A listed place by its name, or a catalogue object. */
   const destination = (name: string) => voyage.places.find((place) => place.name === name) ?? space.catalogue!.byName(name);
@@ -67,7 +70,8 @@ async function start(): Promise<void> {
   const store = asked ? undefined : spotStore(() => sessionStorage);
   const saved = store?.load(), restored = !!saved && voyage.restore(saved);
   if (saved && !restored) store!.forget();
-  await voyage.settle().catch(failed);
+  // The cells around the start are made while the shaders are.
+  const settled = voyage.settle().catch(failed);
   const scene = new Scene(renderer, space, stars);
   scene.hole.pass.truth = options.truth;
   const overlay = new Overlay(renderer, element('#overlay'), gpuName);
@@ -86,7 +90,7 @@ async function start(): Promise<void> {
   };
 
   const quality = new QualitySettings(renderer, scene, options.quality);
-  await scene.prepare();
+  await Promise.all([settled, scene.prepare()]);
   if (!options.quality.fixed) {
     // Time the hardest views, inside the black hole's disc and low over the Moon, let the slower count, then start for real.
     const time = (shot: Shot, beside: Place, limit?: number) => {

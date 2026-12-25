@@ -1,6 +1,6 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { DAPHNIS_HALF, KEELER, LEVELS, RINGS, SATURN_KM, TABLE, TEXEL, WAVE } from '../../world/saturnRings';
-import { ringParts } from '../bodies/bodies.wgsl';
+import { ringParts } from '../bodies/gas.wgsl';
 import { SUNLIGHT } from '../bodies/visible';
 
 const km = (value: number) => value.toFixed(3);
@@ -15,6 +15,7 @@ const HIGHEST = WAVE.height * PEAK + 0.1, BAND = KEELER.half + 16;
  * never found as radius minus radius: the CPU gives the camera's own (d0), and the rest follows from the small steps.
  * eye: height over the rings, distance from Saturn's axis, that less the gap's, and how far ahead of the moon.
  */
+// waveAt below is copied as wave and edgeWave in world/saturnRings.ts, which alone are tested: change both together.
 const parts = wgsl(/* wgsl */ `
 const GAP = ${km(KEELER.middle)};
 const HALF_GAP = ${km(KEELER.half)};

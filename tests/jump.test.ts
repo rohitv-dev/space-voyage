@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { shots, viewFromShot } from '../src/debug/shots';
-import { startFlight, type FlightInput } from '../src/flight/flight';
+import { startFlight } from '../src/flight/flight';
 import { arrivalAt, planTrip, stepFlyTo } from '../src/flight/flyTo';
 import { Jump, type Ways } from '../src/game/Jump';
 import { readSpot, spotStore, writeSpot } from '../src/game/spot';
@@ -13,16 +13,15 @@ import { cook } from '../src/world/cells.worker';
 import { boötesVoid, earth, handcrafted, milkyWay, sagittariusA, sun } from '../src/world/handcrafted';
 import { RULES, Space, WORLD_SEED } from '../src/world/space';
 import { UP, type Place } from '../src/world/types';
+import { step, still, cells } from './setup';
 
-const step = 1 / 60;
-const still: FlightInput = { move: [0, 0, 0], turn: [0, 0, 0], boost: false };
 const places = handcrafted.places();
 const named = (name: string) => places.find((place) => place.name === name)!;
 const out = (from: Place, to: Voyage) => displacement(from.position, to.flight.position);
 const elevation = (goal: Place, way: ReturnType<typeof out>) => Math.asin(dot(normalize(way), goal.axis ?? UP));
 
 async function begin(place: Place = earth, shot: (typeof shots)[keyof typeof shots] = shots.earth): Promise<Voyage> {
-  const space = new Space((recipe) => { const source = cook(recipe); return (cells) => Promise.resolve(fillCells(source, cells)); });
+  const space = new Space(cells);
   const voyage = new Voyage(space, viewFromShot(shot), place);
   await voyage.settle();
   return voyage;

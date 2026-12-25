@@ -1,7 +1,8 @@
 import { starRadius } from '../../physics/stars';
+import { SOLAR_RADIUS } from '../../space/units';
 import { add, type Vec3 } from '../../space/vec3';
 import { heatOf, luminosityOf } from '../brightness';
-import { milkyWayFrame, sunPosition } from '../handcrafted';
+import { handcrafted, milkyWayFrame, sunPosition } from '../handcrafted';
 import { starTint } from '../imagined';
 import { starFrame } from '../solarSystem';
 import { STAR_SIZES } from '../starCells';
@@ -11,14 +12,10 @@ import { NameIndex, type Reading } from './names';
 import type { StarCatalogue } from './read';
 import { RealObjects } from './real';
 
-const SOLAR_RADIUS = 6.957e8; // metres
 /** Always in the list of destinations. */
 const FEATURED = ['Sirius', 'Betelgeuse', 'Rigel', 'Polaris', 'Alcyone'];
-/**
- * Hipparcos numbers of the stars placed by hand instead: HDE 226868 beside Cygnus X-1 (smallHoles.ts), which the
- * catalogue has far too near.
- */
-const BY_HAND = new Set([98298]);
+/** Hipparcos numbers of the stars placed by hand instead (Place.hip). */
+const BY_HAND = new Set(handcrafted.places().flatMap(({ hip }) => hip ?? []));
 
 function withoutByHand(all: StarCatalogue): StarCatalogue {
   const keep: number[] = [];

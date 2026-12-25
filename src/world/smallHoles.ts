@@ -5,21 +5,17 @@
 import { solveKepler } from '../physics/kepler';
 import { horizonRadiusMetres, INNERMOST_STABLE_ORBIT } from '../physics/orbits';
 import { createFrame, move, type Position } from '../space/frames';
-import { AU, KM, MEGAPARSEC } from '../space/units';
+import { AU, KM, PARSEC, SOLAR_RADIUS } from '../space/units';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
+import { bareHole, PACE } from './blackHoles';
 import { luminosityOf } from './brightness';
 import { FASTER } from './clock';
 import { celestial } from './directions';
 import { RADII, ORBITS, orbitTo, type Orbiting } from './orbiting';
 import type { BlackHole, Body, GalaxyLook, Place } from './types';
 
-const PARSEC = MEGAPARSEC / 1e6;
 const DAY = 86400;
-const SOLAR_RADIUS = 6.957e8;
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
-
-/** As Sagittarius A*: its gas seems as quick whatever the mass. */
-const PACE = { times: 80, mass: 4.3e6 };
 
 interface Pair {
   readonly name: string;
@@ -34,6 +30,8 @@ interface Pair {
     /** In Suns. */
     readonly radius: number;
     readonly body: Body;
+    /** Its Hipparcos number, if the catalogue of stars has it too: that one is then left out. */
+    readonly hip?: number;
   };
   /**
    * The orbit. days for one. au: half its long axis. tilt: degrees between it and the sky, over 90 when clockwise on the
@@ -67,6 +65,7 @@ const CYGNUS: Pair = {
   },
   companion: {
     name: 'HDE 226868', aliases: ['HD 226868', 'HIP 98298'],
+    hip: 98298, // which the catalogue has far too near
     about: 'The blue supergiant of Cygnus X-1. It is really drawn out towards the hole; here a ball, its surface imagined.',
     radius: 22.3,
     // 31,100 K. Its absolute visual magnitude, about -6.2, is from general knowledge, as if no dust dimmed it.
@@ -83,10 +82,7 @@ const GAIA: Pair = {
     + ' every 186 days. Mass, star and orbit are measured; the close view is imagined.',
   // El-Badry et al. 2023, arXiv 2209.06833.
   sky: [262.17120816, -0.58109202], parsecs: 477,
-  blackHole: {
-    solarMasses: 9.62, discInner: INNERMOST_STABLE_ORBIT, discOuter: INNERMOST_STABLE_ORBIT, discThickness: 0,
-    temperature: 0, brightness: 0, dopplerStrength: 0, timeScale: 1, bare: true,
-  },
+  blackHole: bareHole(9.62),
   companion: {
     name: "Gaia BH1's star", about: 'A star like the Sun that circles a black hole. Its size, heat and orbit are measured, its surface imagined.',
     radius: 0.99,
@@ -135,6 +131,7 @@ function place(pair: Pair, sunAt: Position): readonly [Place, Place] {
   const star: Place = {
     name: companion.name, aliases: companion.aliases, origin: 'handcrafted', position: { frame: near, offset: orbit.at },
     radius, closest: 1.3, arrival: { distance: 6, elevation: 0.1 }, orbit, faster: FASTER, about: companion.about, body: companion.body,
+    hip: companion.hip,
   };
   const hole: Place = {
     name: pair.name, aliases: pair.aliases, origin: 'handcrafted', position, radius: horizonRadiusMetres(blackHole.solarMasses),
@@ -148,9 +145,12 @@ function place(pair: Pair, sunAt: Position): readonly [Place, Place] {
 export const separation = ({ position, companion }: Place): number =>
   length(sub(companion!.position.offset, position.offset)) * position.frame.unit;
 
+/** Every real pair. One more here is listed, drawn and shown without another word. Named below only for shots and tests. */
+const PAIRS = [CYGNUS, GAIA];
+
 /** Placed from the Sun. A function, so that no frame is made unless it is called. */
 export function smallHoles(sunAt: Position) {
-  const [cygnusX1, hde226868] = place(CYGNUS, sunAt);
-  const [gaiaBH1, gaiaStar] = place(GAIA, sunAt);
-  return { cygnusX1, hde226868, gaiaBH1, gaiaStar, places: [cygnusX1, hde226868, gaiaBH1, gaiaStar] };
+  const pairs = PAIRS.map((pair) => place(pair, sunAt));
+  const [[cygnusX1, hde226868], [gaiaBH1, gaiaStar]] = pairs;
+  return { cygnusX1, hde226868, gaiaBH1, gaiaStar, places: pairs.flat() };
 }

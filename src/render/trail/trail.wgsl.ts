@@ -1,8 +1,7 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { STRETCHES, TRAIL_LENGTH } from '../../world/runaway';
 import { volumeDepth } from '../volume.wgsl';
-
-const float = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+import { float } from '../wgslNumber';
 
 /** The same arithmetic as trailLine and trailDensity in world/runaway.ts, on the same table: change both together. */
 const parts = wgsl(/* wgsl */ `

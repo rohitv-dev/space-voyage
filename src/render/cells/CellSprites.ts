@@ -109,6 +109,7 @@ export class CellSprites {
   }
 
   /** Leaves out of the sprites what is drawn exactly instead. */
+  // Copied in lightsNear (tests/lightsSetup.ts): change both together.
   hide(standIns: readonly StandIn[]): void {
     this.taken.value.set(-1, -1, -1, -1);
     this.takenShare.value.set(0, 0, 0, 0);
@@ -123,11 +124,12 @@ export class CellSprites {
 
   resize(density: number): void { this.density.value = Math.min(4, density * density); }
 
-  async prepare(target: RenderTarget): Promise<void> {
-    this.renderer.compute([this.clear, this.place]);
+  prepare(target: RenderTarget): Promise<unknown> {
+    const compute = this.renderer.compileComputeAsync([this.clear, this.place]);
     this.renderer.setRenderTarget(target);
-    await this.renderer.compileAsync(this.mesh, this.unused);
+    const draw = this.renderer.compileAsync(this.mesh, this.unused);
     this.renderer.setRenderTarget(null);
+    return Promise.all([compute, draw]);
   }
 
   /** Sends what changed to the card. moved: how far the camera travelled since the last frame. */

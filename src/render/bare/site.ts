@@ -3,7 +3,7 @@ import { horizonRadiusMetres } from '../../physics/orbits';
 import { displacement, type Position } from '../../space/frames';
 import { length, scale, type Vec3 } from '../../space/vec3';
 import type { GalaxyShape } from '../../world/galaxyShape';
-import { cygnusX1, gaiaBH1, milkyWay, neutronPlaces } from '../../world/handcrafted';
+import { handcrafted, milkyWay, neutronPlaces } from '../../world/handcrafted';
 import { milkyWayHome } from '../../world/home';
 import { inHorizons } from '../../world/neutronStars';
 import { leftGalaxy, rbh1, runawayHome } from '../../world/runaway';
@@ -47,10 +47,17 @@ const stars: readonly Site[] = neutronPlaces.map((hole): Site => ({
   key: milkyWayHome.key, home: milkyWay, galaxy: milkyWay, trail: false, wind: hole.wind, rich: true,
 }));
 
-/** Cygnus X-1 and Gaia BH1. The former has a disc too, which BlackHoleLayer draws over its sky. */
-const small: readonly Site[] = [cygnusX1, gaiaBH1].map((hole): Site => ({
-  hole, horizon: hole.radius, ball: 0, key: milkyWayHome.key, home: milkyWay, galaxy: milkyWay, trail: false, companion: hole.companion, rich: hole === gaiaBH1 || undefined,
-}));
+/**
+ * The other holes placed by hand that are dark or have a companion, such as Gaia BH1 and Cygnus X-1: every one is among
+ * the Milky Way's stars, but RBH-1, which has a site of its own. Round a dark one the stars are rich. A disc, if it has
+ * one, BlackHoleLayer draws over its sky.
+ */
+const small: readonly Site[] = handcrafted.places()
+  .filter((hole) => hole !== rbh1 && hole.blackHole && (hole.companion || hole.blackHole.bare))
+  .map((hole): Site => ({
+    hole, horizon: hole.radius, ball: 0, key: milkyWayHome.key, home: milkyWay, galaxy: milkyWay, trail: false,
+    companion: hole.companion, rich: hole.blackHole!.bare,
+  }));
 
 /** The galaxy whose volume shows a galaxy: a companion's is its larger neighbour's, which is visited whenever it is. */
 function drawnBy(place: Place, visited: readonly Visited[]): Site['galaxy'] {

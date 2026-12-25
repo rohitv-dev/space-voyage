@@ -6,8 +6,10 @@ import { horizonRadiusMetres, INNERMOST_STABLE_ORBIT } from '../physics/orbits';
 import { createFrame, displacement } from '../space/frames';
 import { AU, KM, MEGAPARSEC } from '../space/units';
 import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
+import { bareHole, PACE } from './blackHoles';
 import { celestial, sidesOf } from './directions';
-import { smooth, type GalaxyShape } from './galaxyShape';
+import { smooth } from '../space/smooth';
+import { type GalaxyShape } from './galaxyShape';
 import { WORLD_SEED } from './home';
 import { sunPosition } from './handcrafted';
 import { galaxyAxis } from './imagined';
@@ -48,8 +50,6 @@ const DULL = { tint: [1, 0.86, 0.7], wash: 0.5, until: 0.15 } as const;
 const WHITE = { tint: [1.15, 1, 0.8], wash: 0.75 } as const;
 /** Colours of the glare, over its own blue-white. */
 const GLARE = { amber: [1.4, 0.7, 0.25], white: [1.35, 1.05, 0.75], blue: [1, 1, 1], least: 0.03 } as const;
-/** As Sagittarius A*: its gas seems as quick whatever the mass. */
-const PACE = { times: 80, mass: 4.3e6 };
 
 /**
  * The jets of the kind `jet`, along the hole's axis, so at right angles to its disc. Lengths in light-years, each way;
@@ -114,11 +114,10 @@ function skyAxis({ position }: Place, { positionAngle, fromSight }: typeof M87_S
   return add(scale(sight, -Math.cos(tilt)), scale(aside, Math.sin(tilt)));
 }
 
-/** A jet for a hole of the kind `jet`. name: the galaxy's catalogue key. size, bright, seed: the seed's picks, 0..1. */
-function jetOf(name: string, axis: Vec3, solarMasses: number, size: number, bright: number, seed: number): Jet {
+/** A jet for a hole of the kind `jet`. own: a real one's. size, bright, seed: the seed's picks, 0..1. */
+function jetOf(own: Real['jet'], axis: Vec3, solarMasses: number, size: number, bright: number, seed: number): Jet {
   const axes = axesAlong(axis);
-  if (name === 'NGC4486') return { axes, ...M87_JET };
-  if (name === 'NGC5128') return { axes, ...CEN_A_JET };
+  if (own) return { axes, ...own };
   const { length, mass, least, most, vary, strength, opening, speed, tint, fade, hush, shine } = IMAGINED_JET;
   return {
     axes, opening, speed, tint, fade, hush, shine, seed: Math.floor(seed * 1e6),
@@ -127,11 +126,21 @@ function jetOf(name: string, axis: Vec3, solarMasses: number, size: number, brig
   };
 }
 
-/** Real holes by catalogue key. rate: a set feeding rate, 0..1. */
-const REAL: Readonly<Record<string, { readonly solarMasses: number; readonly kind: HoleKind; readonly rate?: number }>> = {
+interface Real {
+  readonly solarMasses: number;
+  readonly kind: HoleKind;
+  /** A set feeding rate, 0..1. */
+  readonly rate?: number;
+  /** Its own jet, and how that lies on the sky if not by the seed. */
+  readonly jet?: Omit<Jet, 'axes'>;
+  readonly sky?: typeof M87_SKY;
+}
+
+/** Real holes by catalogue key. */
+const REAL: Readonly<Record<string, Real>> = {
   NGC0224: { solarMasses: 1.4e8, kind: 'quiet' }, // Andromeda, astro-ph/0509839
-  NGC4486: { solarMasses: 6.5e9, kind: 'jet', rate: 0.05 }, // M87, arXiv 1906.11243; weak
-  NGC5128: { solarMasses: 5.5e7, kind: 'jet', rate: 0.45 }, // Centaurus A, arXiv 0812.1000; moderately bright
+  NGC4486: { solarMasses: 6.5e9, kind: 'jet', rate: 0.05, jet: M87_JET, sky: M87_SKY }, // M87, arXiv 1906.11243; weak
+  NGC5128: { solarMasses: 5.5e7, kind: 'jet', rate: 0.45, jet: CEN_A_JET }, // Centaurus A, arXiv 0812.1000; moderately bright
   NGC4594: { solarMasses: 6.6e8, kind: 'feeding', rate: 0 }, // the Sombrero, hardly feeding, arXiv 1107.1238
 };
 
@@ -189,17 +198,14 @@ export function holeOf(key: string, place: Place & { readonly galaxy: GalaxyShap
   // Most that feed do so weakly.
   const fed = real?.rate ?? rate * rate;
   const blackHole: BlackHole = kind === 'quiet'
-    ? {
-      solarMasses, discInner: INNERMOST_STABLE_ORBIT, discOuter: INNERMOST_STABLE_ORBIT, discThickness: 0,
-      temperature: 0, brightness: 0, dopplerStrength: 0, timeScale: 1, bare: true,
-    }
+    ? bareHole(solarMasses)
     : { solarMasses, ...discOf(solarMasses, fed, outer, thickness), timeScale: (PACE.times * solarMasses) / PACE.mass };
   // Andromeda's axis is that of the disc of stars round its hole, so that a flight ends with that disc level.
   const starDisc = key === DISC_GALAXY;
   const axis = starDisc ? discPlane(place, sunPosition).normal
-    : name === 'NGC4486' ? skyAxis(place, M87_SKY) : galaxyAxis(2 * height - 1, around);
+    : real?.sky ? skyAxis(place, real.sky) : galaxyAxis(2 * height - 1, around);
   const way = starDisc ? discView(place, sunPosition) : undefined;
-  const jet = kind === 'jet' ? jetOf(name, axis, solarMasses, long, bright, knots) : undefined;
+  const jet = kind === 'jet' ? jetOf(real?.jet, axis, solarMasses, long, bright, knots) : undefined;
   return { kind, axis, way, measured: !!real, blackHole, jet };
 }
 

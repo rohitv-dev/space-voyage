@@ -1,15 +1,15 @@
-import { Vector4, type Data3DTexture, type Node, type RenderTarget, type WebGPURenderer } from 'three/webgpu';
+import { Vector4, type Data3DTexture, type Node, type WebGPURenderer } from 'three/webgpu';
 import { sampler, texture3D, uniform } from 'three/tsl';
 import { LIGHT_YEAR } from '../../space/units';
 import { dot, scale, type Vec3 } from '../../space/vec3';
 import type { Place } from '../../world/types';
 import { WISP_PERIOD, type Wind } from '../../world/wind';
-import type { Disc } from '../bodies/visible';
 import type { Camera } from '../Camera';
-import type { Layer, Moment, Presence, RunPass } from '../Layer';
+import type { Moment, Presence } from '../Layer';
 import type { Detail } from '../quality';
 import { from } from '../view';
 import { Volume, type Ray, type volumePictures } from '../Volume';
+import { VolumeLayer } from '../VolumeLayer';
 import { windShare } from './share';
 import { traceWind } from './wind.wgsl';
 
@@ -20,8 +20,8 @@ import { traceWind } from './wind.wgsl';
 const SHARE = 2, STEPS = 1;
 
 /** The rings, jets and cloud round a young pulsar (world/wind.ts), as a volume. */
-export class WindLayer implements Layer {
-  private readonly volume: Volume;
+export class WindLayer extends VolumeLayer {
+  protected readonly volume: Volume;
   private readonly phase = uniform(0);
   /** Its own axes, to which everything traced is turned. */
   readonly axes: Wind['axes'];
@@ -32,6 +32,7 @@ export class WindLayer implements Layer {
     renderer: WebGPURenderer, private readonly camera: Camera, clouds: Data3DTexture, pictures: ReturnType<typeof volumePictures>,
     private readonly place: Place & { readonly wind: Wind },
   ) {
+    super();
     const { rings: [inner, outer], jet, cloud, axes } = place.wind;
     this.axes = axes;
     const four = (x: number, y: number, z: number, w: number) => uniform(new Vector4(x, y, z, w));
@@ -47,11 +48,8 @@ export class WindLayer implements Layer {
     this.volume = new Volume(renderer, camera, 'wind', (ray) => this.trace({ ...ray, pixel: camera.pixelAngle }), pictures);
   }
 
-  prepare(target: RenderTarget): Promise<void> { return this.volume.prepare(target); }
-  resize(most: number): void { this.volume.resize(most * SHARE); }
-  setDetail({ share, steps }: Detail): void { this.volume.setDetail({ share: share * SHARE, steps }); }
-  reset(): void { this.volume.reset(); }
-  hide(disc: Disc | undefined): void { this.volume.hide(disc); }
+  override resize(most: number): void { super.resize(most * SHARE); }
+  override setDetail({ share, steps }: Detail): void { super.setDetail({ share: share * SHARE, steps }); }
 
   update({ pose, seconds }: Moment): Presence {
     const presence = windShare(this.place, pose.position, this.camera.pixelAngle.value);
@@ -62,6 +60,4 @@ export class WindLayer implements Layer {
     this.volume.look(pose, this.axes, [dot(way, x), dot(way, y), dot(way, z)] as Vec3, presence);
     return 'show';
   }
-
-  draw(target: RenderTarget, pass: RunPass): void { this.volume.draw(target, pass); }
 }

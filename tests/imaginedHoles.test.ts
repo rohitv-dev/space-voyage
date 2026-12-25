@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { shots, viewFromShot } from '../src/debug/shots';
-import type { FlightInput } from '../src/flight/flight';
 import { HeartOffer } from '../src/game/heart';
 import { readSpot, writeSpot } from '../src/game/spot';
 import { Voyage } from '../src/game/Voyage';
@@ -19,9 +18,8 @@ import { orbitTo } from '../src/world/orbiting';
 import { Space } from '../src/world/space';
 import { gapsFor, inGap } from '../src/world/surveys';
 import { whereabouts } from '../src/world/whereabouts';
-import { cachedCells } from './cachedCells';
+import { still, cells } from './setup';
 
-const still: FlightInput = { move: [0, 0, 0], turn: [0, 0, 0], boost: false };
 const { cell, hint } = SMALL_HOLES.lone;
 const starAt = (index: number) => {
   const id = { from: 'cells' as const, level: 0, x: 40, y: 2, z: 3, index };
@@ -79,7 +77,7 @@ describe('the imagined holes beside stars', () => {
 
   it('are found on visiting the star, offered, listed only there, drawn and restored', async () => {
     const begin = async () => {
-      const voyage = new Voyage(new Space(cachedCells(), undefined, fixedHomes), viewFromShot(shots.earth), earth);
+      const voyage = new Voyage(new Space(cells, undefined, fixedHomes), viewFromShot(shots.earth), earth);
       await voyage.settle();
       return voyage;
     };
@@ -149,9 +147,9 @@ describe('the lone imagined holes', () => {
   });
 
   it('are hinted at near and slow only, never searched, and lead there', async () => {
-    const voyage = new Voyage(new Space(cachedCells(), undefined, fixedHomes), viewFromShot(shots.earth), earth);
-    const cells = ring(), index = cells.findIndex((one) => loneIn(milkyWayHome, one));
-    const { at } = loneIn(milkyWayHome, cells[index])!;
+    const voyage = new Voyage(new Space(cells, undefined, fixedHomes), viewFromShot(shots.earth), earth);
+    const row = ring(), index = row.findIndex((one) => loneIn(milkyWayHome, one));
+    const { at } = loneIn(milkyWayHome, row[index])!;
     const off = async (lightYears: number) => {
       const position: Position = move(milkyWay.position, scale([at[0] + lightYears, at[1], at[2]] as Vec3, LIGHT_YEAR));
       const forward: Vec3 = [-1, 0, 0];
@@ -186,7 +184,7 @@ describe('the lone imagined holes', () => {
     voyage.step({ ...still, move: [0, 0, -1] }, 1 / 60);
     expect(length(voyage.flight.velocity)).toBeLessThan(100 * hole.radius);
 
-    const next = new Voyage(new Space(cachedCells(), undefined, fixedHomes), viewFromShot(shots.earth), earth);
+    const next = new Voyage(new Space(cells, undefined, fixedHomes), viewFromShot(shots.earth), earth);
     expect(next.restore(readSpot(writeSpot(voyage.spot))!)).toBe(true);
     expect(next.near.name).toBe(hole.name);
     expect(next.distance(next.near)).toBeCloseTo(voyage.distance(hole), 2);

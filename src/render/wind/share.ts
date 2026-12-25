@@ -1,7 +1,7 @@
 import { displacement, type Position } from '../../space/frames';
 import { LIGHT_YEAR } from '../../space/units';
 import { length } from '../../space/vec3';
-import { smooth } from '../../world/galaxyShape';
+import { smooth } from '../../space/smooth';
 import type { Wind } from '../../world/wind';
 import type { Place } from '../../world/types';
 

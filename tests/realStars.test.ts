@@ -1,47 +1,35 @@
-// @ts-expect-error the game has no Node types; only this test reads files
-import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { shots, viewFromShot } from '../src/debug/shots';
-import type { FlightInput } from '../src/flight/flight';
 import { readSpot, writeSpot } from '../src/game/spot';
 import { Voyage } from '../src/game/Voyage';
 import { bolometricCorrection, starRadius, starTemperature } from '../src/physics/stars';
-import { pointLight, STARLIGHT, visibleBodies, type Lens } from '../src/render/bodies/visible';
+import { pointLight, STARLIGHT, visibleBodies } from '../src/render/bodies/visible';
 import { placeStar } from '../src/render/cells/StarLayer';
 import { OUTSIDE } from '../src/render/cells/streak.wgsl';
-import type { Pose } from '../src/render/view';
 import { displacement, move, rebase, type Position } from '../src/space/frames';
 import { LIGHT_YEAR } from '../src/space/units';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../src/space/vec3';
 import { FADE_OUT, FAINT, GLOW, HEATS, heatOf, knownShare, luminosityOf, magnitudeOf, POINT, seenOf, STARS_KNOWN, SUN, TINT, WIDEST_REACH, widthOf } from '../src/world/brightness';
 import { BLOCK } from '../src/world/catalogue/blocks';
-import { readStars } from '../src/world/catalogue/read';
 import { CELL_STRIDE, fillCells, STRIDE, type Cell, type CellSource } from '../src/world/cells';
 import { cook } from '../src/world/cells.worker';
 import { celestial } from '../src/world/directions';
-import { smooth } from '../src/world/galaxyShape';
+import { smooth } from '../src/space/smooth';
 import { earth, milkyWayFrame, solar, sun, sunPosition } from '../src/world/handcrafted';
 import { starGlow, starTint } from '../src/world/imagined';
 import { RULES, Space, starRecipe } from '../src/world/space';
 import { STAR_SIZES } from '../src/world/starCells';
 import { type CatalogueEntry, type Place } from '../src/world/types';
 import { whereabouts } from '../src/world/whereabouts';
-import { cachedCells } from './cachedCells';
+import { step, still, lens, pixelAngle, aimed, cells, loadStars } from './setup';
 
-const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
-const source = readStars(new Uint8Array(file('stars.bin')).buffer, JSON.parse(String(file('star-names.json'))) as unknown);
-const cells = cachedCells();
+const source = loadStars();
 const newSpace = () => new Space(cells, { stars: source });
 const space = newSpace(), real = space.realStars!, blocks = real.blocks;
 const sunAt = sunPosition.offset;
 /** As the game has it: without the star that is placed by hand (catalogue/stars.ts). */
 const catalogue = real.catalogue;
 
-const step = 1 / 60;
-const still: FlightInput = { move: [0, 0, 0], turn: [0, 0, 0], boost: false };
-const tangent = Math.tan((25 * Math.PI) / 180);
-const lens: Lens = { scale: [(tangent * 16) / 9, tangent], size: [1920, 1080], density: 1 };
-const pixelAngle = (2 * tangent) / 1080;
 
 const rowOf = (name: string) => catalogue.id.indexOf(real.byName(name)!.catalogue.key as number);
 /** Light-years from the Sun. */
@@ -58,11 +46,6 @@ function inBlock(i: number, { cells, data } = blocks) {
 /** The light of a point, as the sprite and the body should give it. d in light-years. */
 const glow = (luminosity: number, d: number, reach: number) => Math.max(...starGlow([1, 1, 1], { luminosity, reach }, d * LIGHT_YEAR));
 
-function aimed(position: Position, at: Position): Pose {
-  const forward = normalize(displacement(position, at));
-  const right = normalize(cross(forward, Math.abs(forward[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
-  return { position, forward, right, up: cross(right, forward), fov: 50 };
-}
 const begin = async (space = newSpace()) => {
   const voyage = new Voyage(space, viewFromShot(shots.earth), earth);
   await voyage.settle();
@@ -175,6 +158,7 @@ describe('one rule of brightness', () => {
   });
 
   it('adds little light to a streak beyond what its point or the old cap gave', () => {
+    // A copy of placeCellStar (render/cells/StarLayer.ts): change both together.
     // All the light of a streak, as placeCellStar spreads it. long: half its length in pixels.
     const total = (whole: number, long: number) => {
       const moving = smooth(...POINT.streaking, long), light = whole + (Math.min(whole, POINT.streakMost) - whole) * moving;

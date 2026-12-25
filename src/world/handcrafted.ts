@@ -1,7 +1,7 @@
 import { horizonRadiusMetres, INNERMOST_STABLE_ORBIT } from '../physics/orbits';
-import { createFrame, type Position } from '../space/frames';
+import { createFrame, displacement, type Position } from '../space/frames';
 import { AU, KM, LIGHT_YEAR, MEGAPARSEC } from '../space/units';
-import { cross, dot, scale } from '../space/vec3';
+import { cross, dot, length, scale } from '../space/vec3';
 import { celestial, GALACTIC_POLE, TO_CENTRE } from './directions';
 import { starDensity, type GalaxyShape } from './galaxyShape';
 import { neutronStars } from './neutronStars';
@@ -49,17 +49,16 @@ export const solar = solarSystem(sunPosition);
 export const { sun, earth, moon, saturn, daphnis } = solar;
 export const trappist1 = trappist(sunPosition);
 export const { cygnusX1, hde226868, gaiaBH1, gaiaStar, places: smallHolePlaces } = smallHoles(sunPosition);
-const realNeutronStars = neutronStars(sunPosition);
-const listed = (name: string) => realNeutronStars.find((place) => place.name === name)!;
-/** The neutron stars that are listed. Vela waits for its cloud. */
-export const neutronPlaces = [listed('RX J1856.5-3754'), listed('PSR J0437-4715'), listed('Crab pulsar')];
-export const crab = neutronPlaces[2] as Place & { readonly wind: NonNullable<Place['wind']> };
+/** The neutron stars that are listed: all whose data does not say otherwise, the nearest first. */
+const fromSun = (place: Place) => length(displacement(sunPosition, place.position));
+export const neutronPlaces = neutronStars(sunPosition).filter((place) => !place.unlisted).sort((a, b) => fromSun(a) - fromSun(b));
+export const crab = neutronPlaces.find((place) => place.name === 'Crab pulsar') as Place & { readonly wind: NonNullable<Place['wind']> };
 
 const GALAXY_RADIUS = 52000; // light-years
 const shape: GalaxyShape = { seed: 3, arms: 4, pitch: 0.22, turn: 0.55, disc: 0.2, thickness: 0.012, bulge: 0.045, bar: 0.16 };
 export const milkyWay: Place & { readonly galaxy: GalaxyShape } = {
   name: 'The Milky Way', aliases: ['our galaxy'], origin: 'handcrafted', position: { frame: milkyWayFrame, offset: [0, 0, 0] }, radius: GALAXY_RADIUS * LIGHT_YEAR,
-  closest: 0, axis: GALACTIC_POLE, arrival: { distance: 2.4, elevation: 0.75 }, galaxy: shape,
+  closest: 0, axis: GALACTIC_POLE, arrival: { distance: 2.4, elevation: 0.75 }, galaxy: shape, heart: sagittariusA,
   about: 'Our galaxy. Its size and arms follow measurements. The details are imagined.',
 };
 

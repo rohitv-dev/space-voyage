@@ -2,7 +2,8 @@
 import type { Position } from '../../space/frames';
 import { length, sub, type Vec3 } from '../../space/vec3';
 import { GALAXY_SKY } from '../../world/brightness';
-import { looksOf, smooth, smoothShare, type GalaxyShape } from '../../world/galaxyShape';
+import { smooth } from '../../space/smooth';
+import { looksOf, smoothShare, type GalaxyShape } from '../../world/galaxyShape';
 import type { Place } from '../../world/types';
 import { clearSky } from '../galaxySky';
 import type { Visited } from '../Layer';

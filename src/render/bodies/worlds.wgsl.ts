@@ -3,7 +3,7 @@
  * by a few numbers (Surface in world/types.ts). The solar system keeps its own shaders.
  */
 import { wgsl, wgslFn } from 'three/tsl';
-import { craters } from './bodies.wgsl';
+import { craters } from './rock.wgsl';
 
 const parts = wgsl(/* wgsl */ `
 /**

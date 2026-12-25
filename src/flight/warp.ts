@@ -1,5 +1,5 @@
 import { LIGHT_YEAR } from '../space/units';
-import { smooth } from '../world/galaxyShape';
+import { smooth } from '../space/smooth';
 
 /**
  * The speed of automatic flight. Leaving, the distance behind grows by a steady share per second; arriving, the

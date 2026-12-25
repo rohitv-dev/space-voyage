@@ -1,5 +1,3 @@
-// @ts-expect-error the game has no Node types; only this test reads files
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { shots, viewFromShot } from '../src/debug/shots';
 import { startFlight, stepFlight, type FlightInput } from '../src/flight/flight';
@@ -9,14 +7,11 @@ import { onScreen, rayThrough } from '../src/render/view';
 import { displacement, move, rebase } from '../src/space/frames';
 import { LIGHT_YEAR } from '../src/space/units';
 import { add, cross, length, normalize, scale, type Vec3 } from '../src/space/vec3';
-import { readStars } from '../src/world/catalogue/read';
 import { earth, milkyWayFrame, moon, sagittariusA, sunPosition, universe } from '../src/world/handcrafted';
 import { Space } from '../src/world/space';
-import { cachedCells } from './cachedCells';
+import { cells, loadStars } from './setup';
 
-const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
-const stars = readStars(new Uint8Array(file('stars.bin')).buffer, JSON.parse(String(file('star-names.json'))) as unknown);
-const cells = cachedCells();
+const stars = loadStars();
 const REACH = 0.02;
 
 async function begin(catalogues: { stars?: typeof stars } = { stars }): Promise<Voyage> {

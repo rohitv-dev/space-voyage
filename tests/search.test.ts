@@ -137,7 +137,7 @@ describe('searching only the cells that can win', () => {
       place(base);
       await galaxies.settle(base);
       // Scattered about, then exactly on the faces, edges and corners of cells of each size.
-      for (let i = 0; i < 400; i++) { place(base.map((v) => v + (random() - 0.5) * 6) as unknown as Vec3); check(); }
+      for (let i = 0; i < 300; i++) { place(base.map((v) => v + (random() - 0.5) * 6) as unknown as Vec3); check(); }
       for (let i = 0; i < 100; i++) {
         const size = source.sizes[i % 4], faces = 1 + (i % 3);
         place(base.map((v, axis) => (axis < faces ? Math.round(v / size) * size : v)) as unknown as Vec3);

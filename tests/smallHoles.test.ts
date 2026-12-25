@@ -1,9 +1,6 @@
-// @ts-expect-error the game has no Node types; only this test reads files
-import { readFileSync } from 'node:fs';
 import { Texture } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { shots, viewFromShot } from '../src/debug/shots';
-import type { FlightInput } from '../src/flight/flight';
 import { Voyage } from '../src/game/Voyage';
 import { BareHoleLayer } from '../src/render/bare/BareHoleLayer';
 import { BlackHoleLayer } from '../src/render/blackhole/BlackHoleLayer';
@@ -19,18 +16,15 @@ import { AU, MEGAPARSEC } from '../src/space/units';
 import { add, cross, dot, length, normalize, scale } from '../src/space/vec3';
 import { searchAll } from '../src/ui/search';
 import { RealStars } from '../src/world/catalogue/stars';
-import { readStars } from '../src/world/catalogue/read';
 import { FASTER, shareAt } from '../src/world/clock';
 import { cygnusX1, earth, gaiaBH1, handcrafted, sagittariusA, sun } from '../src/world/handcrafted';
 import { orbitTo } from '../src/world/orbiting';
 import { separation } from '../src/world/smallHoles';
 import { Space } from '../src/world/space';
 import type { Place } from '../src/world/types';
-import { cachedCells } from './cachedCells';
+import { still, cells, loadStars } from './setup';
 
-const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
 const holes = [cygnusX1, gaiaBH1];
-const still: FlightInput = { move: [0, 0, 0], turn: [0, 0, 0], boost: false };
 const companion = (hole: Place) => hole.companion!;
 const at = (hole: Place, time: number) => {
   orbitTo(companion(hole).orbit!, time);
@@ -66,7 +60,7 @@ describe('the small black holes that are real', () => {
   });
 
   it('are found by name, and the catalogue does not have the blue star too', () => {
-    const real = new RealStars(readStars(new Uint8Array(file('stars.bin')).buffer, JSON.parse(String(file('star-names.json'))) as unknown));
+    const real = new RealStars(loadStars());
     expect([...real.catalogue.hip].includes(98298)).toBe(false);
     for (const name of ['Cygnus X-1', 'HDE 226868', 'HD 226868', 'Gaia BH1']) {
       const found = searchAll(name, handcrafted.places(), real);
@@ -85,7 +79,7 @@ describe('the small black holes that are real', () => {
   });
 
   it('are flown to until the hole is in view, and the blue star partly so', async () => {
-    const voyage = new Voyage(new Space(cachedCells()), viewFromShot(shots.earth), earth);
+    const voyage = new Voyage(new Space(cells), viewFromShot(shots.earth), earth);
     for (const hole of holes) {
       voyage.flyTo(hole);
       for (let i = 0; i < 60 * 200 && voyage.trip; i++) voyage.step(still, 1 / 60);
@@ -125,7 +119,7 @@ describe('the small black holes that are real', () => {
   });
 
   it('have one drawer for their stars at every distance', async () => {
-    const space = new Space(cachedCells());
+    const space = new Space(cells);
     const camera = new Camera();
     camera.size.value.set(1920, 1080);
     const lens = { table: new Texture(), noise: createNoise(7) } as never;

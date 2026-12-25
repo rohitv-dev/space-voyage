@@ -1,5 +1,6 @@
 import { dot, length, scale, type Vec3 } from '../../space/vec3';
-import { smooth, VOLUME_FROM, type GalaxyShape } from '../../world/galaxyShape';
+import { smooth } from '../../space/smooth';
+import { VOLUME_FROM, type GalaxyShape } from '../../world/galaxyShape';
 import type { Place } from '../../world/types';
 import type { StandIn, Visited } from '../Layer';
 import { from, type Pose } from '../view';

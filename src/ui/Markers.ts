@@ -1,5 +1,5 @@
 import { seenRadius, UNSEEN, type Sight } from '../game/lookedAt';
-import { onScreen, rayThrough, type Pose } from '../render/view';
+import { halfTangent, onScreen, rayThrough, type Pose } from '../render/view';
 import { displacement, type Position } from '../space/frames';
 import { dot, length, type Vec3 } from '../space/vec3';
 import type { Place } from '../world/types';
@@ -31,7 +31,7 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, 
   return element;
 }
 
-const focal = (fov: number, height: number) => height / 2 / Math.tan((fov * Math.PI) / 360);
+const focal = (fov: number, height: number) => height / 2 / halfTangent(fov);
 
 /** A ring round an object, and the words beside it. */
 class Mark {

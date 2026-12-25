@@ -5,7 +5,7 @@
  */
 import { displacement, type Position } from '../space/frames';
 import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
-import { smooth } from './galaxyShape';
+import { smooth } from '../space/smooth';
 import type { Place } from './types';
 
 /** All to adjust by. Lengths in light-years, colours and light linear. */

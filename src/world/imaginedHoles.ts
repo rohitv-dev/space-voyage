@@ -6,16 +6,16 @@
 import { solveKepler } from '../physics/kepler';
 import { horizonRadiusMetres, INNERMOST_STABLE_ORBIT } from '../physics/orbits';
 import { createFrame, move } from '../space/frames';
-import { AU, KM, LIGHT_YEAR } from '../space/units';
+import { AU, KM, LIGHT_YEAR, SOLAR_RADIUS } from '../space/units';
 import { add, cross, normalize, scale, type Vec3 } from '../space/vec3';
+import { bareHole, PACE } from './blackHoles';
 import type { Identity } from './cells';
 import { FASTER } from './clock';
 import { sidesOf } from './directions';
 import { crowdNearSun, milkyWay, surveys } from './handcrafted';
 import { axesOf, WORLD_SEED, type Home } from './home';
 import { ORBITS, orbitTo, RADII, type Orbiting } from './orbiting';
-import { SOLAR_RADIUS } from './planets';
-import { mixSeed, seededRandom } from './random';
+import { mixSeed, seededRandom, shortCode } from './random';
 import { SMALL_DISC_LOOK } from './smallHoles';
 import { crowdOf, partsOf } from './starCells';
 import { gapsFor, inGap } from './surveys';
@@ -46,8 +46,6 @@ export const SMALL_HOLES = {
 } as const;
 
 const PAIR = 0x7062, LONE = 0x6c68;
-/** As Sagittarius A*: its gas seems as quick whatever the mass. */
-const PACE = { times: 80, mass: 4.3e6 };
 const YEAR = 365.25 * 86400;
 
 const between = ([from, to]: readonly [number, number], share: number) => from + (to - from) * share;
@@ -57,10 +55,6 @@ const anyWay = (a: number, b: number): Vec3 => {
   const height = 2 * a - 1, flat = Math.sqrt(1 - height * height);
   return [flat * Math.cos(2 * Math.PI * b), height, flat * Math.sin(2 * Math.PI * b)];
 };
-const bare = (solarMasses: number): BlackHole => ({
-  solarMasses, discInner: INNERMOST_STABLE_ORBIT, discOuter: INNERMOST_STABLE_ORBIT, discThickness: 0,
-  temperature: 0, brightness: 0, dopplerStrength: 0, timeScale: 1, bare: true,
-});
 /** Small, hot and thin, as Cygnus X-1's. */
 const fed = (solarMasses: number): BlackHole => ({
   solarMasses, discInner: INNERMOST_STABLE_ORBIT, discOuter: 12, discThickness: 0.03, temperature: 0.85, brightness: 0.7,
@@ -87,7 +81,7 @@ export function companionOf(seed: number, star: Place): { star: Place; hole: Pla
   const system = star.position.frame.parent!;
   const starMass = Math.min(8, Math.max(0.2, (star.radius / SOLAR_RADIUS) ** 1.1));
   const rate = (2 * Math.PI * FASTER) / (YEAR * Math.sqrt((metres / AU) ** 3 / (starMass + solarMasses)));
-  const blackHole = fedIt ? fed(solarMasses) : bare(solarMasses), radius = horizonRadiusMetres(solarMasses);
+  const blackHole = fedIt ? fed(solarMasses) : bareHole(solarMasses), radius = horizonRadiusMetres(solarMasses);
   // As Cygnus X-1 and Gaia BH1: the star behind, a little aside.
   const arrival = fedIt ? { distance: 30, elevation: 0.2, aside: 0.35 } : { distance: 16, elevation: 0.1, aside: 0.2 };
   // Written anew as the hole moves, so that a flight ends with the star where it should be.
@@ -142,10 +136,10 @@ export function lonePlace(home: Home, cell: readonly [number, number, number], {
   const system = createFrame('system', AU, 1e4, move(home.place.position, scale(at, LIGHT_YEAR)));
   const near = createFrame('local', KM, 1e9, { frame: system, offset: [0, 0, 0] });
   const radius = horizonRadiusMetres(solarMasses);
-  const code = mixSeed(...cell, ...letters(home.key)).toString(36).toUpperCase().slice(0, 5);
+  const code = shortCode(mixSeed(...cell, ...letters(home.key)));
   return {
     name: `Black hole ${code}`, origin: 'imagined', position: { frame: near, offset: [0, 0, 0] }, radius, closest: 1.6,
-    blackHole: bare(solarMasses), arrival: { distance: 16, elevation: 0.1 }, speaksWithin: SMALL_HOLES.lone.named * radius,
+    blackHole: bareHole(solarMasses), arrival: { distance: 16, elevation: 0.1 }, speaksWithin: SMALL_HOLES.lone.named * radius,
     listedWithin: 0, unseen: { within: SMALL_HOLES.lone.hint * 1.2 * LIGHT_YEAR, key: home.key, home: home.place, cell },
     about: `Imagined: a lone black hole of ${Math.round(solarMasses)} Suns. Only the starlight that it bends shows it.`,
   };

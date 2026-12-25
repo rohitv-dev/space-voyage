@@ -1,27 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { shots, viewFromShot } from '../src/debug/shots';
-import type { FlightInput } from '../src/flight/flight';
 import { Voyage } from '../src/game/Voyage';
 import { Hush, VOID_SKY } from '../src/render/cells/voidSky';
 import { nearestText } from '../src/ui/words';
 import { displacement, move } from '../src/space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../src/space/units';
 import { length } from '../src/space/vec3';
-import { fillCells } from '../src/world/cells';
-import { cook } from '../src/world/cells.worker';
 import { boötesVoid, earth, handcrafted, milkyWay, surveys } from '../src/world/handcrafted';
 import { Space } from '../src/world/space';
 import { depthAt } from '../src/world/surveys';
 import { nearestGalaxy } from '../src/world/whereabouts';
+import { step, still, cells } from './setup';
 
-const step = 1 / 60;
-const still: FlightInput = { move: [0, 0, 0], turn: [0, 0, 0], boost: false };
 const radius = boötesVoid.radius;
 /** At a distance from the middle of the void, in its radii, on the side of the Milky Way. */
 const at = (radii: number) => {
   const out = displacement(boötesVoid.position, milkyWay.position), far = length(out);
   return move(boötesVoid.position, [out[0], out[1], out[2]].map((x) => (x / far) * radii * radius) as [number, number, number]);
 };
+// A copy of placeCellGalaxy in render/cells/web.wgsl.ts: change both together.
 /** The share of its light a galaxy keeps, as placeCellGalaxy works it out. d: its distance in megaparsecs. */
 const kept = (hush: Hush, d: number) => {
   const [from, by] = VOID_SKY.behind, t = Math.min(1, Math.max(0, (d / hush.radius - from) / (by - from)));
@@ -52,7 +49,7 @@ describe('the depth inside a known void', () => {
   });
 
   it('changes gently on the automatic flight, there and back', async () => {
-    const space = new Space((recipe) => { const source = cook(recipe); return (cells) => Promise.resolve(fillCells(source, cells)); });
+    const space = new Space(cells);
     const voyage = new Voyage(space, viewFromShot(shots.earth), earth);
     await space.settle(voyage.flight.position);
     const hush = new Hush();
@@ -86,7 +83,7 @@ describe('the depth inside a known void', () => {
   });
 
   it('knows the nearest galaxy, quickly enough to ask twice a second', async () => {
-    const space = new Space((recipe) => { const source = cook(recipe); return (cells) => Promise.resolve(fillCells(source, cells)); });
+    const space = new Space(cells);
     await space.settle(boötesVoid.position);
     const places = handcrafted.places(), found = nearestGalaxy(space, places, boötesVoid.position);
     expect(found.imagined).toBe(true);

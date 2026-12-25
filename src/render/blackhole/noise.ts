@@ -12,16 +12,27 @@ export function createNoise(seed = 1): Data3DTexture {
     const sum = new Float32Array(SIZE ** 3);
     for (let cells = 4, weight = 0.5; cells <= 32; cells *= 2, weight *= 0.55) {
       const lattice = Float32Array.from({ length: cells ** 3 }, random);
-      const at = (x: number, y: number, z: number) => lattice[((z % cells) * cells + (y % cells)) * cells + (x % cells)];
+      // The same along every axis, so worked out once: the lattice points on both sides, and how far between them.
       const step = cells / SIZE;
-      for (let z = 0, i = 0; z < SIZE; z++) for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++, i++) {
-        const px = x * step, py = y * step, pz = z * step;
-        const x0 = Math.floor(px), y0 = Math.floor(py), z0 = Math.floor(pz);
-        const fx = smooth(px - x0), fy = smooth(py - y0), fz = smooth(pz - z0);
-        const row = (dy: number, dz: number) => at(x0, y0 + dy, z0 + dz) * (1 - fx) + at(x0 + 1, y0 + dy, z0 + dz) * fx;
-        const near = row(0, 0) * (1 - fy) + row(1, 0) * fy;
-        const far = row(0, 1) * (1 - fy) + row(1, 1) * fy;
-        sum[i] += weight * (near * (1 - fz) + far * fz);
+      const low = new Int32Array(SIZE), high = new Int32Array(SIZE), share = new Float64Array(SIZE);
+      for (let i = 0; i < SIZE; i++) {
+        const at = Math.floor(i * step);
+        low[i] = at;
+        high[i] = (at + 1) % cells;
+        share[i] = smooth(i * step - at);
+      }
+      for (let z = 0, i = 0; z < SIZE; z++) for (let y = 0; y < SIZE; y++) {
+        const near00 = (low[z] * cells + low[y]) * cells, near10 = (low[z] * cells + high[y]) * cells;
+        const far00 = (high[z] * cells + low[y]) * cells, far10 = (high[z] * cells + high[y]) * cells;
+        const fy = share[y], fz = share[z];
+        for (let x = 0; x < SIZE; x++, i++) {
+          const x0 = low[x], x1 = high[x], fx = share[x];
+          const near = (lattice[near00 + x0] * (1 - fx) + lattice[near00 + x1] * fx) * (1 - fy)
+            + (lattice[near10 + x0] * (1 - fx) + lattice[near10 + x1] * fx) * fy;
+          const far = (lattice[far00 + x0] * (1 - fx) + lattice[far00 + x1] * fx) * (1 - fy)
+            + (lattice[far10 + x0] * (1 - fx) + lattice[far10 + x1] * fx) * fy;
+          sum[i] += weight * (near * (1 - fz) + far * fz);
+        }
       }
     }
     let low = Infinity, high = -Infinity;

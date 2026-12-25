@@ -43,6 +43,7 @@ const sky = (rightAscension: number, declination: number, fov: number): Shot =>
   ({ place: sun, distance: 12000, elevation: 0, toward: celestial(rightAscension, declination), yaw: 0, pitch: 0, fov });
 
 const planet = (wanted: string) => solar.places.find(({ name }) => name === wanted)!;
+const neutron = (wanted: string) => neutronPlaces.find(({ name }) => name === wanted)!;
 
 /** Around M87, at the middle of the Virgo cluster: 16.5 million parsecs from the Sun. Only to look at. */
 const virgoCluster: Place = {
@@ -210,14 +211,14 @@ export const shots = {
   'side-on': { distance: 5, elevation: 35, yaw: 0, pitch: -90, fov: 50 },
   'inside-disc': { distance: 7, elevation: 2.3, yaw: 32, pitch: 0, fov: 68 },
 
-  /** Where the game starts: 20,000 km above Earth. */
   /** As a flight to them ends. */
-  'neutron-star': { place: neutronPlaces[0], distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
-  pulsar: { place: neutronPlaces[1], distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
+  'neutron-star': { place: neutron('RX J1856.5-3754'), distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
+  pulsar: { place: neutron('PSR J0437-4715'), distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
   /** The Crab's rings as a flight ends, then from inside its cloud (the dearest), and its star. */
   crab: { ...fromHome(1), yaw: 0, pitch: 0, fov: 50 },
   'crab-inside': { ...fromHome(0.3), yaw: 0, pitch: 0, fov: 50 },
   'crab-star': { place: crab, distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
+  /** Where the game starts: 20,000 km above Earth. */
   earth: { place: earth, distance: 4.14, elevation: 12, round: 62, yaw: -9, pitch: 3, fov: 50 },
   moon: { place: moon, distance: 4, elevation: 8, round: 60, yaw: 0, pitch: 0, fov: 50 },
   mercury: { place: planet('Mercury'), distance: 1.5, elevation: 8, round: 80, yaw: 0, pitch: 0, fov: 50 },

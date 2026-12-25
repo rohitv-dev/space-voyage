@@ -5,8 +5,8 @@
 import { displacement, type Position } from '../space/frames';
 import { KM } from '../space/units';
 import { add, length, scale, sub, type Vec3 } from '../space/vec3';
-import { axesOf } from './directions';
-import { smooth } from './galaxyShape';
+import { axesAbout } from './directions';
+import { smooth } from '../space/smooth';
 import { ORBITS_MOVE } from './orbiting';
 import { kmToRings } from './saturnRings';
 import { UP, type Place } from './types';
@@ -53,7 +53,7 @@ export function turnedAxes([x, y, z]: readonly [Vec3, Vec3, Vec3], day: number, 
 
 /** The way from the middle of a turning body to a point on it at this time of the clock, in degrees as for Storm. */
 export function wayTo({ axis = UP, body }: Place, latitude: number, longitude: number, time: number): Vec3 {
-  const [x, y, z] = body?.day ? turnedAxes(axesOf(axis), body.day, time) : axesOf(axis);
+  const [x, y, z] = body?.day ? turnedAxes(axesAbout(axis), body.day, time) : axesAbout(axis);
   const a = (latitude * Math.PI) / 180, b = (longitude * Math.PI) / 180;
   return add(add(scale(x, Math.cos(a) * Math.cos(b)), scale(y, Math.sin(a))), scale(z, -Math.cos(a) * Math.sin(b)));
 }

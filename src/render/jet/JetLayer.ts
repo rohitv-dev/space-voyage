@@ -6,12 +6,13 @@ import { sampler, screenCoordinate, texture, texture3D, uniform } from 'three/ts
 import { displacement } from '../../space/frames';
 import { LIGHT_YEAR } from '../../space/units';
 import { dot, length, scale, type Vec3 } from '../../space/vec3';
-import { smooth } from '../../world/galaxyShape';
+import { smooth } from '../../space/smooth';
 import { jetKnots, KNOTS, quasarJet, type Jet } from '../../world/quasar';
 import { crab } from '../../world/handcrafted';
 import { runawayTrail } from '../../world/runaway';
 import type { BlackHole, Place } from '../../world/types';
 import { cameraRay, type Camera } from '../Camera';
+import { compileQuad } from '../compileQuad';
 import type { Layer, Moment, Presence, RunPass, Visited } from '../Layer';
 import type { Detail } from '../quality';
 import { from } from '../view';
@@ -119,15 +120,17 @@ export class JetLayer implements Layer {
     this.back.value = jet.back ?? 1;
   }
 
-  async prepare(target: RenderTarget): Promise<void> {
-    await this.volume.prepare(target);
+  prepare(target: RenderTarget): Promise<unknown> {
+    const volume = this.volume.prepare(target);
     this.renderer.setRenderTarget(target);
-    await this.renderer.compileAsync(this.screen, this.screen.camera);
+    const glare = compileQuad(this.renderer, this.screen);
     this.renderer.setRenderTarget(null);
+    return Promise.all([volume, glare]);
   }
 
   resize(most: number): void { this.volume.resize(most); }
   setDetail(detail: Detail): void { this.volume.setDetail(detail); }
+  readonly resetWhenCovered = true;
   reset(): void { this.volume.reset(); }
 
   update({ pose, visited }: Moment): Presence {

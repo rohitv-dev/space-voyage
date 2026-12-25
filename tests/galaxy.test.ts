@@ -1,5 +1,3 @@
-// @ts-expect-error the game has no Node types; only this test reads files
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BLUE_SIZE, blueNoise } from '../src/render/blueNoise';
 import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../src/space/vec3';
@@ -9,11 +7,12 @@ import { sunPosition } from '../src/world/handcrafted';
 import { axesOf } from '../src/world/home';
 import { RealGalaxies } from '../src/world/catalogue/galaxies';
 import { M51_GLOW, PORTRAITS } from '../src/world/catalogue/portraits';
-import { readGalaxies } from '../src/world/catalogue/read';
-import { armStrength, smooth, VOLUME_FROM } from '../src/world/galaxyShape';
+import { smooth } from '../src/space/smooth';
+import { armStrength, VOLUME_FROM } from '../src/world/galaxyShape';
 import { galaxyPlace, galaxyShape } from '../src/world/imagined';
 import { measure } from './measure';
 import { glow, portraitSprite, spriteView, trace, volumePicture } from './volumeModel';
+import { loadGalaxies } from './setup';
 
 // The arithmetic of galaxyHash, galaxyNoise, galaxyArms and galaxyVolume in web.wgsl.ts, copied.
 
@@ -137,8 +136,7 @@ describe('the starting offsets of the galaxy\'s rays', () => {
 
 describe('the arms of a spiral', () => {
   for (const key of ['NGC5194', 'NGC0598']) it(`lie in the same places far off and close by in ${key}`, () => {
-    const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
-    const catalogue = readGalaxies(new Uint8Array(file('galaxies.bin')).buffer, JSON.parse(String(file('galaxy-names.json'))) as string[][]);
+    const catalogue = loadGalaxies();
     const { shape, small } = PORTRAITS.find((one) => one.key === key)!;
     const place = new RealGalaxies(catalogue).place(key), { x, y, z } = axesOf(place);
     const within = (v: Vec3): Vec3 => [dot(v, x), dot(v, y), dot(v, z)];

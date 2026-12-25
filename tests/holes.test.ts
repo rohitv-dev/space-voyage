@@ -1,8 +1,5 @@
-// @ts-expect-error the game has no Node types; only this test reads files
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { RealGalaxies } from '../src/world/catalogue/galaxies';
-import { readGalaxies } from '../src/world/catalogue/read';
 import { fillCells, STRIDE, type Found } from '../src/world/cells';
 import { cook } from '../src/world/cells.worker';
 import type { GalaxyShape } from '../src/world/galaxyShape';
@@ -12,6 +9,7 @@ import { homeOf } from '../src/world/home';
 import { galaxyPlace } from '../src/world/imagined';
 import { galaxyRecipe } from '../src/world/space';
 import type { Place } from '../src/world/types';
+import { loadGalaxies } from './setup';
 
 type Galaxy = Place & { readonly galaxy: GalaxyShape };
 
@@ -46,14 +44,12 @@ describe('the black hole maker', () => {
     expect(seen('g:NGC5128')).toEqual(['jet', 5.5e7, false]);
     expect(seen('g:NGC4594')).toEqual(['feeding', 6.6e8, false]);
     for (const key of ['g:NGC0598', '', 'g:3c273', 'g:rbh1-galaxy']) expect(of(key)).toBeUndefined();
-    const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
-    const real = new RealGalaxies(readGalaxies(new Uint8Array(file('galaxies.bin')).buffer, JSON.parse(String(file('galaxy-names.json')))));
+    const real = new RealGalaxies(loadGalaxies());
     expect(real.place('NGC0598').about).toContain('No black hole has been found');
   });
 
   it('gathers stars round it, the same every time, and changes no others', () => {
-    const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
-    const real = new RealGalaxies(readGalaxies(new Uint8Array(file('galaxies.bin')).buffer, JSON.parse(String(file('galaxy-names.json')))));
+    const real = new RealGalaxies(loadGalaxies());
     const andromeda = real.place('NGC0224') as Galaxy, id = { from: 'catalogue', key: 'NGC0224' } as const;
     const plain = cook(homeOf(andromeda, id).recipe), crowded = cook(homeOf(andromeda, id, true).recipe);
     /** The stars of a cell, and how near the centre each is, in light-years. */

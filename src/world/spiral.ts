@@ -5,6 +5,7 @@
 import { cross, dot, type Vec3 } from '../space/vec3';
 import { sidesOf } from './directions';
 
+// A copy of galaxyHash in render/galaxy/spiral.wgsl.ts: change both together.
 /** A random number in 0..1 for each whole step of a flat grid. */
 export function galaxyHash(x: number, y: number, own: number): number {
   let h = (Math.imul(Math.floor(x), 0x8da6b343) ^ Math.imul(Math.floor(y), 0xd8163841) ^ Math.imul(Math.floor(own * 256), 0xcb1ab31f)) >>> 0;

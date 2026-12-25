@@ -28,13 +28,24 @@ export const galaxyRecipe: Recipe = {
 
 const cellsThread = (): Thread => new Worker(new URL('./cells.worker.ts', import.meta.url), { type: 'module' });
 
-/** Makes cells in workers, so the game never stalls. One for each kind, which every recipe of that kind shares. */
+/** Workers to each kind of cells, which share out every request, so that a start or a jump is filled sooner. */
+const THREADS = 3;
+
+/** Makes cells in workers, so the game never stalls. THREADS for each kind, which every recipe of that kind shares. */
 export function cellWorkers(spawn = cellsThread): (recipe: Recipe) => MakeCells {
-  const workers = new Map<Recipe['kind'], ReturnType<typeof askable<Float32Array>>>();
+  const workers = new Map<Recipe['kind'], ReturnType<typeof askable<Float32Array>>[]>();
   return (recipe) => {
-    const worker = workers.get(recipe.kind) ?? askable<Float32Array>(spawn);
-    workers.set(recipe.kind, worker);
-    return (cells: readonly Cell[]) => worker.ask({ recipe, cells });
+    const own = workers.get(recipe.kind) ?? Array.from({ length: THREADS }, () => askable<Float32Array>(spawn));
+    workers.set(recipe.kind, own);
+    return async (cells: readonly Cell[]) => {
+      const each = Math.ceil(cells.length / THREADS);
+      const parts = await Promise.all(own.slice(0, Math.ceil(cells.length / each))
+        .map((worker, i) => worker.ask({ recipe, cells: cells.slice(i * each, (i + 1) * each) })));
+      if (parts.length === 1) return parts[0];
+      const made = new Float32Array(parts.reduce((sum, part) => sum + part.length, 0));
+      parts.reduce((at, part) => { made.set(part, at); return at + part.length; }, 0);
+      return made;
+    };
   };
 }
 

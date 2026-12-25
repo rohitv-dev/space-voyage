@@ -49,9 +49,8 @@ export class WebLayer implements Layer {
     this.real?.resize(density);
   }
 
-  async prepare(target: RenderTarget): Promise<void> {
-    await this.sprites.prepare(target);
-    await this.real?.prepare(target);
+  prepare(target: RenderTarget): Promise<unknown> {
+    return Promise.all([this.sprites.prepare(target), this.real?.prepare(target)]);
   }
 
   update({ space, pose, visited, step, snap }: Moment): Presence {

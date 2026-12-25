@@ -7,7 +7,7 @@ import { cross, length, normalize, scale, type Vec3 } from '../space/vec3';
 import { handcrafted } from '../world/handcrafted';
 import { nearest, room } from '../world/nearest';
 import { shareAt } from '../world/clock';
-import { smooth } from '../world/galaxyShape';
+import { smooth } from '../space/smooth';
 import { ORBITS_MOVE, orbitTo } from '../world/orbiting';
 import type { Space } from '../world/space';
 import type { Destination, Place } from '../world/types';

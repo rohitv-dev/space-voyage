@@ -9,9 +9,9 @@ import { boötesVoid, earth, handcrafted, milkyWay, moon, sagittariusA, sun, uni
 import { nearest, room } from '../src/world/nearest';
 import { seededRandom } from '../src/world/random';
 import type { Place } from '../src/world/types';
+import { step } from './setup';
 
 const places = handcrafted.places();
-const step = 1 / 60;
 const above = startFlight(viewFromShot(shots.earth), earth);
 const from = (place: Place, flight: Flight) => length(displacement(place.position, flight.position));
 

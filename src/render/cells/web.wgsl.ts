@@ -4,6 +4,7 @@ import { looksOf } from '../../world/galaxyShape';
 import { spiralArms } from '../galaxy/spiral.wgsl';
 import { sprite } from './streak.wgsl';
 import { VOID_SKY } from './voidSky';
+import { float } from '../wgslNumber';
 
 /** What placing and shading a galaxy must agree on. Sizes are in pixels. */
 const shared = wgsl(/* wgsl */ `
@@ -27,6 +28,7 @@ fn galaxyShows(radius: f32) -> f32 { return smoothstep(1.5, 5.0, radius); }
  * And in spriteLight: x, brightness of the small picture; y, the angle from the disc's own zero to its long side on
  * screen; z, strength of the picture of a volume, which takes over from the small one as the galaxy grows.
  */
+// The dimming behind a void is copied as kept in tests/void.test.ts: change both together.
 export const placeGalaxy = wgslFn(/* wgsl */ `
 fn placeCellGalaxy(
   way: vec3f, moved: vec3f, one: vec4f, two: vec4f, size: f32, shows: f32, density: f32,
@@ -104,10 +106,10 @@ fn placeCellGalaxy(
   return vec4f(s.middle, long + reach, reach);
 }`, [sprite, shared]);
 
-const float = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const vector = (values: readonly number[]) => `vec${values.length}f(${values.map(float).join(', ')})`;
 
 /** The numbers of the portraits' small pictures, from world/catalogue/portraits.ts. */
+// galaxyPortrait is copied as portraitSprite in tests/volumeModel.ts: change both together.
 const table = wgsl(/* wgsl */ `
 struct Portrait { middle: vec2f, body: vec2f, disc: vec2f, thin: f32, gain: f32, inner: vec3f, outer: vec3f, ring: vec3f, arms: vec4f, size: f32, more: vec2f, cloud: vec4f }
 
@@ -186,6 +188,7 @@ fn galaxyPortrait(x: f32, y: f32, face: f32, toward: f32, start: f32, own: f32, 
 }
 `);
 
+// galaxyTint below is followed by tintSuits in world/catalogue/galaxies.ts: change both together.
 const parts = wgsl(/* wgsl */ `
 // The colour of a whole galaxy: mostly cream and white, some orange, a few pale blue. Real ones have their own number
 // chosen to suit their type: tintSuits in world/catalogue/galaxies.ts follows this.

@@ -2,7 +2,8 @@
  * Where the Moon is, from Earth. The main terms of its motion, from J. Meeus, Astronomical Algorithms, 2nd ed., ch. 47
  * (tables 47.A and 47.B), good to about a third of a degree and 1,000 km.
  */
-const DEGREE = Math.PI / 180;
+
+import { DEGREE } from '../space/units';
 
 /** How many of D, M, M' and F make each angle, then its amplitudes: longitude and distance, or latitude. */
 const ALONG_AND_OUT = [ // degrees, km

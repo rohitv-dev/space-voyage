@@ -1,8 +1,5 @@
-// @ts-expect-error the game has no Node types; only this test reads files
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { shots, viewFromShot } from '../src/debug/shots';
-import type { FlightInput } from '../src/flight/flight';
 import { Voyage } from '../src/game/Voyage';
 import { displacement } from '../src/space/frames';
 import { length } from '../src/space/vec3';
@@ -12,15 +9,13 @@ import { milkyWayHome } from '../src/world/home';
 import { Space } from '../src/world/space';
 import type { Place } from '../src/world/types';
 import { listed } from '../src/ui/search';
-import { cachedCells } from './cachedCells';
+import { still, cells, file } from './setup';
 
-const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
 const bytes = (name: string) => new Uint8Array(file(name)).buffer, names = (name: string) => JSON.parse(String(file(name))) as unknown;
 const catalogue = { stars: readStars(bytes('stars.bin'), names('star-names.json')), galaxies: readGalaxies(bytes('galaxies.bin'), names('galaxy-names.json')) };
-const still: FlightInput = { move: [0, 0, 0], turn: [0, 0, 0], boost: false };
 
 async function begin() {
-  const space = new Space(cachedCells(), catalogue, [milkyWayHome]);
+  const space = new Space(cells, catalogue, [milkyWayHome]);
   const voyage = new Voyage(space, viewFromShot(shots.earth), earth);
   await space.settle(voyage.flight.position);
   const cloud = listed(voyage.places, space.catalogue!).find((one) => one.name === 'Large Magellanic Cloud')!;

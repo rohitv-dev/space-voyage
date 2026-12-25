@@ -1,5 +1,6 @@
 import { ballRim } from '../../physics/ball';
 import { displacement } from '../../space/frames';
+import { smooth } from '../../space/smooth';
 import { LIGHT_YEAR } from '../../space/units';
 import { POINT, widthOf } from '../../world/brightness';
 import { starGlow } from '../../world/imagined';
@@ -35,7 +36,7 @@ const FAINTEST = 0.0015;
 /** Drawn pixels of room around everything, for soft edges. */
 const MARGIN = 4;
 
-export interface Lens {
+export interface PixelLens {
   /** Tangent of half the field of view, across and up. */
   readonly scale: readonly [number, number];
   /** Drawn pixels, across and down. */
@@ -71,14 +72,10 @@ export interface Shown {
   readonly pointBox?: Box;
 }
 
-const smoothstep = (low: number, high: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - low) / (high - low)));
-  return t * t * (3 - 2 * t);
-};
 const brightest = (light: Vec3) => Math.max(...light);
 
 /** How much of a neutron star is drawn as a ball rather than a point. pixels: apparent radius in window pixels. */
-export const resolvedShare = (pixels: number): number => smoothstep(DISC_FROM, DISC_FULL, pixels);
+export const resolvedShare = (pixels: number): number => smooth(DISC_FROM, DISC_FULL, pixels);
 
 /** How far its rings, air or glow reach. */
 export const extent = (body: Body): number =>
@@ -110,7 +107,7 @@ export function pointLight(body: Body, pixels: number, metres: number, lit: numb
     // A disc too faint to see must not outlast the point.
     return brightest(disc) > Math.max(brightest(point), FAINTEST) ? disc : point;
   } else {
-    light = pixels > DISC_FROM ? disc : scale(whole, (pixels / DISC_FROM) ** DIMMING * DISC_FROM ** 2 * (1 - smoothstep(...PLANET_FADE, years)));
+    light = pixels > DISC_FROM ? disc : scale(whole, (pixels / DISC_FROM) ** DIMMING * DISC_FROM ** 2 * (1 - smooth(...PLANET_FADE, years)));
   }
   // Fades to exactly nothing, so that no light goes out suddenly.
   const most = brightest(light);
@@ -128,7 +125,7 @@ function reach(side: number, ahead: number, sine: number, tangent: number, margi
 }
 
 /** Whether a ball hides the whole picture: the rays through all four corners, and a little beyond, hit it. */
-export function coversScreen(toward: Vec3, distance: number, aim: Pose, lens: Lens): boolean {
+export function coversScreen(toward: Vec3, distance: number, aim: Pose, lens: PixelLens): boolean {
   if (distance <= 1) return false;
   const edge = Math.sqrt(1 - 1 / (distance * distance)); // cosine of its apparent radius
   const [across, upright] = lens.scale.map((tangent, i) => tangent * (1 + (2 * MARGIN) / lens.size[i]));
@@ -140,21 +137,21 @@ export function coversScreen(toward: Vec3, distance: number, aim: Pose, lens: Le
 }
 
 /** The screen box around a ball, or nothing if it is out of sight. sine: of its apparent radius. room: drawn pixels beyond. */
-export function boxAround(toward: Vec3, sine: number, aim: Pose, lens: Lens, room = MARGIN): Box | undefined {
+export function boxAround(toward: Vec3, sine: number, aim: Pose, lens: PixelLens, room = MARGIN): Box | undefined {
   const ahead = dot(toward, aim.forward);
   const across = reach(dot(toward, aim.right), ahead, sine, lens.scale[0], (2 * room) / lens.size[0]);
   const upright = reach(dot(toward, aim.up), ahead, sine, lens.scale[1], (2 * room) / lens.size[1]);
   return across && upright && [across[0], upright[0], across[1], upright[1]];
 }
 
-function show(place: Place, body: Body, pose: Pose, lens: Lens, share: number): Shown | undefined {
+function show(place: Place, body: Body, pose: Pose, lens: PixelLens, share: number): Shown | undefined {
   const eye = from(place, pose.position), distance = length(eye);
   const toward = scale(eye, -1 / distance);
   const pixels = Math.asin(Math.min(1, 1 / distance)) / ((2 * lens.scale[1]) / lens.size[1]);
   const window = pixels / Math.sqrt(lens.density);
   const sun = body.sun ? normalize(displacement(place.position, body.sun)) : UP;
 
-  const resolved = smoothstep(DISC_FROM, DISC_FULL, window), disc = resolved * share;
+  const resolved = smooth(DISC_FROM, DISC_FULL, window), disc = resolved * share;
   const discBox = disc > 0 ? boxAround(toward, extent(body) / distance, pose, lens) : undefined;
 
   const point = pointLight(body, window, distance * place.radius, phase(-dot(sun, toward)));
@@ -171,7 +168,7 @@ function show(place: Place, body: Body, pose: Pose, lens: Lens, share: number): 
 }
 
 /** Where a soft point of this light lies, how wide it is and the box it needs. */
-function pointAt(light: Vec3, strength: number, toward: Vec3, pose: Pose, lens: Lens): Pick<Shown, 'softness' | 'spot' | 'pointBox'> {
+function pointAt(light: Vec3, strength: number, toward: Vec3, pose: Pose, lens: PixelLens): Pick<Shown, 'softness' | 'spot' | 'pointBox'> {
   const softness = widthOf(strength);
   const pointBox = brightest(light) > 0 ? boxAround(toward, 0, pose, lens, Math.max(MARGIN, POINT.reach * softness)) : undefined;
   const ahead = Math.max(1e-3, dot(toward, pose.forward));
@@ -188,7 +185,7 @@ function pointAt(light: Vec3, strength: number, toward: Vec3, pose: Pose, lens: 
  * A neutron star as a point, with the light its ball really has, which from afar is nothing. BareHoleLayer draws the
  * ball itself, and takes over as this gives way.
  */
-function showBall(place: Place, star: NeutronStar, pose: Pose, lens: Lens): Shown | undefined {
+function showBall(place: Place, star: NeutronStar, pose: Pose, lens: PixelLens): Shown | undefined {
   const eye = from(place, pose.position), distance = length(eye), toward = scale(eye, -1 / distance);
   const ball = inHorizons(star), angle = (2 * lens.scale[1]) / lens.size[1];
   const pixels = ballRim(ball, distance * ball) / angle, window = pixels / Math.sqrt(lens.density);
@@ -203,7 +200,7 @@ function showBall(place: Place, star: NeutronStar, pose: Pose, lens: Lens): Show
 }
 
 /** Everything worth drawing, furthest first. shares: how much of a visited place its sprite has handed over. */
-export function visibleBodies(places: readonly Place[], pose: Pose, lens: Lens, shares?: ReadonlyMap<Place, number>): Shown[] {
+export function visibleBodies(places: readonly Place[], pose: Pose, lens: PixelLens, shares?: ReadonlyMap<Place, number>): Shown[] {
   const shown: Shown[] = [];
   for (const place of places) {
     const one = place.body ? show(place, place.body, pose, lens, shares?.get(place) ?? 1)
@@ -215,14 +212,14 @@ export function visibleBodies(places: readonly Place[], pose: Pose, lens: Lens, 
 }
 
 /** A solid disc on screen: the direction of its middle and its apparent radius in radians. */
-export interface Disc { readonly toward: Vec3; readonly radius: number }
+export interface HidingDisc { readonly toward: Vec3; readonly radius: number }
 
 /**
  * The largest disc that hides all behind it, if any: only balls drawn whole count, never rings, air or glow.
  * Heavy effects behind it need not be traced.
  */
-export function hidingDisc(shown: readonly Shown[]): Disc | undefined {
-  let largest: Disc | undefined;
+export function hidingDisc(shown: readonly Shown[]): HidingDisc | undefined {
+  let largest: HidingDisc | undefined;
   for (const { toward, distance, disc } of shown) {
     if (disc < 1 || distance <= 1) continue;
     const radius = Math.asin(1 / distance);

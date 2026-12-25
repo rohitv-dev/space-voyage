@@ -2,7 +2,8 @@ import { MEGAPARSEC } from '../../space/units';
 import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../../space/vec3';
 import { galaxyLuminosityOf } from '../brightness';
 import { GALAXY_SIZES } from '../galaxyCells';
-import { smooth, type GalaxyShape } from '../galaxyShape';
+import { smooth } from '../../space/smooth';
+import { type GalaxyShape } from '../galaxyShape';
 import { sidesOf } from '../directions';
 import { sunInUniverse, universe } from '../handcrafted';
 import { NO_HOLE_FOUND } from '../holes';
@@ -34,6 +35,7 @@ export const kindOfStage = (stage: number): GalaxyKind => (stage <= -1 ? 'round'
 /** The shader knows the own number in 256 steps. These give each kind, see galaxyKind. */
 const STEPS: Readonly<Record<GalaxyKind, readonly [number, number]>> = { spiral: [0, 154], round: [154, 218], small: [218, 256] };
 
+// Copies the choice in galaxyTint: change both together.
 /** Whether the colour that galaxyTint (render/cells/web.wgsl.ts) gives an own number suits a stage. */
 export function tintSuits(own: number, stage: number): boolean {
   if (own >= 1) return true; // a portrait brings its own colours

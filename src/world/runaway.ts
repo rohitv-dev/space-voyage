@@ -4,13 +4,15 @@
  * that the stars are younger towards the hole. Disputed: it may only be a thin galaxy seen edge-on (arXiv 2602.10682).
  * Imagined: every knot and star.
  */
-import { horizonRadiusMetres, INNERMOST_STABLE_ORBIT } from '../physics/orbits';
+import { horizonRadiusMetres } from '../physics/orbits';
 import { createFrame, displacement, type Position } from '../space/frames';
 import { AU, KM, LIGHT_YEAR } from '../space/units';
 import { add, cross, dot, scale, type Vec3 } from '../space/vec3';
+import { bareHole } from './blackHoles';
 import type { CellSource } from './cells';
 import { celestial, sidesOf } from './directions';
-import { smooth, type GalaxyShape } from './galaxyShape';
+import { smooth } from '../space/smooth';
+import { type GalaxyShape } from './galaxyShape';
 import type { Home } from './home';
 import { mixSeed, seededRandom } from './random';
 import { STAR_SIZES } from './starCells';
@@ -259,10 +261,7 @@ export const rbh1: Place = {
   // Ahead of it, looking back past it at its trail, and a little aside, so that its ring is uneven.
   arrival: { distance: 16, elevation: 1.56, above: true },
   about: 'Thought to be a black hole of 20 million Suns leaving its galaxy at 950 km/s. Disputed. The close view is imagined.',
-  blackHole: {
-    solarMasses: SOLAR_MASSES, discInner: INNERMOST_STABLE_ORBIT, discOuter: INNERMOST_STABLE_ORBIT, discThickness: 0,
-    temperature: 0, brightness: 0, dopplerStrength: 0, timeScale: 1, bare: true,
-  },
+  blackHole: bareHole(SOLAR_MASSES),
 };
 
 export const runawayTrail: Place = {

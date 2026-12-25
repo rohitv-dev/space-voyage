@@ -1,13 +1,14 @@
 import {
-  CustomBlending, MeshBasicNodeMaterial, OneFactor, QuadMesh, SrcAlphaFactor, Vector2, Vector3, Vector4, ZeroFactor,
+  CustomBlending, MeshBasicNodeMaterial, OneFactor, QuadMesh, SrcAlphaFactor, Vector2, Vector4, ZeroFactor,
   type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
 import { Fn, globalId, If, sampler, screenCoordinate, select, texture, textureLoad, textureStore, uniform, uvec2, vec2, vec4 } from 'three/tsl';
 import { dot, type Vec3 } from '../space/vec3';
 import { accumulateLayer } from './blackhole/accumulate.wgsl';
 import { BLUE_SIZE, blueNoiseTexture } from './blueNoise';
-import type { Disc } from './bodies/visible';
-import { cameraRay, Eye, screenOf, type Camera } from './Camera';
+import type { HidingDisc } from './bodies/visible';
+import { cameraRay, directions, Eye, screenOf, type Camera } from './Camera';
+import { compileQuad } from './compileQuad';
 import { coneFreshnessNode } from './galaxy/cone';
 import { haltonOffset, tableJitter } from './jitter';
 import type { RunPass } from './Layer';
@@ -45,8 +46,8 @@ export interface Ray {
  */
 export class Volume {
   private readonly eye = new Eye();
-  private readonly aim = { right: uniform(new Vector3()), up: uniform(new Vector3()), forward: uniform(new Vector3()) };
-  private readonly oldAim = { right: uniform(new Vector3()), up: uniform(new Vector3()), forward: uniform(new Vector3()) };
+  private readonly aim = directions();
+  private readonly oldAim = directions();
   private readonly steps = uniform(40);
   private readonly presence = uniform(1);
   private readonly offset = uniform(new Vector2());
@@ -108,12 +109,13 @@ export class Volume {
     });
   }
 
-  async prepare(target: RenderTarget): Promise<void> {
-    this.renderer.compute(this.traceNode, [1, 1, 1]);
-    for (const node of this.accumulateNodes) this.renderer.compute(node, [1, 1, 1]);
+  /** As Layer.prepare. */
+  prepare(target: RenderTarget): Promise<unknown> {
+    const compute = this.renderer.compileComputeAsync([this.traceNode, ...this.accumulateNodes]);
     this.renderer.setRenderTarget(target);
-    for (const screen of this.screens) await this.renderer.compileAsync(screen, screen.camera);
+    const draws = this.screens.map((screen) => compileQuad(this.renderer, screen));
     this.renderer.setRenderTarget(null);
+    return Promise.all([compute, ...draws]);
   }
 
   resize(most: number): void {
@@ -134,7 +136,7 @@ export class Volume {
   reset(): void { this.count = 0; }
 
   /** Leaves out what a solid disc hides, seen along the last look's axes. */
-  hide(disc: Disc | undefined): void {
+  hide(disc: HidingDisc | undefined): void {
     const [x, y, z] = disc && this.axes ? this.axes.map((axis) => dot(disc.toward, axis)) : [0, 0, 0];
     // A pixel's angle is largest in the middle of the picture, so towards the edges the margin is only wider.
     const radius = (within: number) => (disc && this.axes ? Math.max(0, disc.radius - within * this.camera.pixelAngle.value) : 0);

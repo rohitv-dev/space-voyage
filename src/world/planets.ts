@@ -3,14 +3,13 @@
  * time. Everything it makes up is labelled imagined.
  */
 import type { Position } from '../space/frames';
-import { AU } from '../space/units';
+import { AU, SOLAR_RADIUS } from '../space/units';
 import { add, cross, normalize, scale, type Vec3 } from '../space/vec3';
 import { sidesOf } from './directions';
 import { circling, orbitTo } from './orbiting';
 import { mixSeed, seededRandom } from './random';
 import type { Body, Place, Surface } from './types';
 
-export const SOLAR_RADIUS = 6.957e8; // metres
 export const EARTH_RADIUS = 6.371e6;
 /** Earths to a Sun. */
 const SUN_MASS = 332946;

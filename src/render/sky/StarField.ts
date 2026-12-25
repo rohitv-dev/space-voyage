@@ -10,8 +10,8 @@ import {
 import type { Stars } from '../../world/stars';
 import type { Lens } from '../blackhole/lightTable';
 import type { Camera, Eye } from '../Camera';
-import { placeHomeStar, readHomeStarLight } from '../bare/bare.wgsl';
 import { storageTexture } from '../textures';
+import { placeHomeStar, readHomeStarLight } from './homeStar.wgsl';
 import { LENS_SIZE, lensEntry, placeStar, readStarLight } from './sky.wgsl';
 
 /** Most star images that can be on screen at once. */
@@ -129,10 +129,13 @@ export class StarField {
     this.target.setSize(this.shared.size.value.x, this.shared.size.value.y);
   }
 
-  async prepare(): Promise<void> {
+  /** As Layer.prepare. */
+  prepare(): Promise<unknown> {
+    const compute = this.renderer.compileComputeAsync([this.lensNode, this.clearNode, this.placeNode]);
     this.renderer.setRenderTarget(this.target);
-    await this.renderer.compileAsync(this.mesh, this.unused);
+    const draw = this.renderer.compileAsync(this.mesh, this.unused);
     this.renderer.setRenderTarget(null);
+    return Promise.all([compute, draw]);
   }
 
   /** Sends a home's stars again, after they changed. */

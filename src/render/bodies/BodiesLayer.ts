@@ -5,15 +5,18 @@ import {
 import { mix, positionGeometry, sampler, screenCoordinate, texture3D, uniform, vec4 } from 'three/tsl';
 import { cross, dot, normalize, scale, sub, type Vec3 } from '../../space/vec3';
 import { turnAt, turnedAxes } from '../../world/clock';
-import { axesOf } from '../../world/directions';
+import { axesAbout } from '../../world/directions';
 import { seededRandom } from '../../world/random';
 import { UP, type Body, type Place, type Storm, type Surface } from '../../world/types';
-import { cameraRay, type Camera } from '../Camera';
+import { cameraRay, type Camera, directions, turnDirections } from '../Camera';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
 import { ease, type Detail } from '../quality';
-import { earth, gas, point, rock, star } from './bodies.wgsl';
+import { earth } from './earth.wgsl';
+import { gas } from './gas.wgsl';
+import { rock } from './rock.wgsl';
+import { point, star } from './star.wgsl';
 import { world } from './worlds.wgsl';
-import { character, hidingDisc, visibleBodies, type Box, type Disc, type Shown } from './visible';
+import { character, hidingDisc, visibleBodies, type Box, type HidingDisc, type Shown } from './visible';
 
 /** Seconds for the detail of rocky ground to go from all to none, so that nothing appears or vanishes at once. */
 const EASING = 1.5;
@@ -25,14 +28,14 @@ interface Nature { readonly axes: readonly [Vec3, Vec3, Vec3]; readonly seed: Ve
 
 export function natureOf({ axis: y = UP, body }: Place): Nature {
   const random = seededRandom(body!.seed);
-  return { axes: axesOf(y), seed: [random(), random(), random()] };
+  return { axes: axesAbout(y), seed: [random(), random(), random()] };
 }
 
 /** Draws stars, planets and moons as perfect balls, solved per pixel, and as soft points when far away. */
 export class BodiesLayer implements Layer {
   // One set of values, filled in anew for each body.
   private readonly box = uniform(new Vector4());
-  private readonly aim = { right: uniform(new Vector3()), up: uniform(new Vector3()), forward: uniform(new Vector3()) };
+  private readonly aim = directions();
   private readonly toward = uniform(new Vector3());
   private readonly sun = uniform(new Vector3());
   private readonly colour = uniform(new Vector3());
@@ -99,14 +102,15 @@ export class BodiesLayer implements Layer {
     this.point = mesh(point({ pixel: screenCoordinate.xy, spot: this.spot, light: colour, softness: this.softness }));
   }
 
-  async prepare(target: RenderTarget): Promise<void> {
+  prepare(target: RenderTarget): Promise<unknown> {
     this.renderer.setRenderTarget(target);
-    for (const mesh of [this.point, ...Object.values(this.discs)]) await this.renderer.compileAsync(mesh, this.unused);
+    const draws = [this.point, ...Object.values(this.discs)].map((mesh) => this.renderer.compileAsync(mesh, this.unused));
     this.renderer.setRenderTarget(null);
+    return Promise.all(draws);
   }
 
   /** What nothing behind can be seen through, as of the last update. */
-  get hides(): Disc | undefined { return hidingDisc(this.shown); }
+  get hides(): HidingDisc | undefined { return hidingDisc(this.shown); }
 
   /** Limited in the same way as the stars. */
   resize(_most: number, density: number): void { this.density = Math.min(4, density * density); }
@@ -114,6 +118,7 @@ export class BodiesLayer implements Layer {
   setDetail({ bumps, pairs }: Detail): void { this.goal.set(bumps, pairs); }
 
   /** Takes the wanted detail at once in the next frame, when the view is new anyway. */
+  // Not when covered: only the rings lie over it, and it keeps what it was easing.
   reset(): void { this.cut = true; }
 
   update({ pose, places, visited, seconds, clock, step }: Moment): Presence {
@@ -156,7 +161,7 @@ export class BodiesLayer implements Layer {
       axes = [x, y, cross(x, y)];
     }
     const local = (v: Vec3): Vec3 => [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])];
-    for (const key of ['right', 'up', 'forward'] as const) this.aim[key].value.set(...local(this.camera.now[key].value.toArray()));
+    turnDirections(this.aim, this.camera.now, local);
     this.toward.value.set(...local(toward));
     this.sun.value.set(...local((body.ownRings && this.relight(place)) || sun));
     this.colour.value.set(...body.colour);

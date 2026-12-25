@@ -2,6 +2,7 @@
  * The shape of a spiral galaxy, shared by the stars placed in it and the clouds of light drawn for it.
  * Lengths are in galaxy radii, with y along the axis. The shader copy is in render/galaxy/galaxy.wgsl.ts.
  */
+import { smooth } from '../space/smooth';
 import type { Vec3 } from '../space/vec3';
 import { spiralArm } from './spiral';
 
@@ -235,11 +236,6 @@ export function densityParts(shape: GalaxyShape, x: number, y: number, z: number
   const round = Math.hypot(r, y * flatness);
   const bulge = 1.6 * (Math.exp(-round / shape.bulge) + halo.light * Math.exp(-round / halo.size));
   return [disc, bulge, arm + (1 - arm) * ringShare, Math.min(1, young + (1 - Math.min(1, young)) * ringShare)];
-}
-
-export function smooth(from: number, to: number, x: number): number {
-  const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
-  return t * t * (3 - 2 * t);
 }
 
 /** Within this many of its radii a companion names the surroundings and holds its stars, over its larger neighbour. */

@@ -5,6 +5,7 @@ import {
 import { lightCrossingSeconds } from '../../physics/orbits';
 import type { BlackHole } from '../../world/types';
 import { cameraRay, screenOf, type Camera, type Eye } from '../Camera';
+import { compileQuad } from '../compileQuad';
 import { haltonOffset, rayJitter } from '../jitter';
 import { storageTexture } from '../textures';
 import { accumulateLayer } from './accumulate.wgsl';
@@ -100,11 +101,12 @@ export class BlackHolePass {
     });
   }
 
-  /** Builds every shader now, so nothing stalls when the disc first appears. */
-  async prepare(): Promise<void> {
-    this.renderer.compute(this.traceNode, [1, 1, 1]);
-    for (const node of this.accumulateNodes) this.renderer.compute(node, [1, 1, 1]);
-    for (const screen of this.screens) await this.renderer.compileAsync(screen, screen.camera);
+  /** As Layer.prepare, so nothing stalls when the disc first appears. The render target must be set. */
+  prepare(): Promise<unknown> {
+    return Promise.all([
+      this.renderer.compileComputeAsync([this.traceNode, ...this.accumulateNodes]),
+      ...this.screens.map((screen) => compileQuad(this.renderer, screen)),
+    ]);
   }
 
   /** Follows the camera's size. most: the largest share of the width and height that the disc will be traced at. */

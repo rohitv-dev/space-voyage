@@ -5,8 +5,8 @@ import { stepFlyTo } from '../src/flight/flyTo';
 import { cross, dot, length, sub } from '../src/space/vec3';
 import { sagittariusA, universe } from '../src/world/handcrafted';
 import type { Place } from '../src/world/types';
+import { still } from './setup';
 
-const still: FlightInput = { move: [0, 0, 0], turn: [0, 0, 0], boost: false };
 const view = viewFromShot({ ...shots.tilted, yaw: 0, pitch: 0 });
 const fly = (flight: Flight, input: FlightInput, seconds: number) => {
   for (let t = 0; t < seconds; t += 1 / 60) flight = stepFlight(flight, input, 1 / 60, sagittariusA);

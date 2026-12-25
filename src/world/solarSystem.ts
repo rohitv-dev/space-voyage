@@ -2,7 +2,7 @@ import { orbitPosition, type Orbit } from '../physics/kepler';
 import { FASTER } from './clock';
 import { ORBITS, RADII, type Orbiting } from './orbiting';
 import { createFrame, displacement, type Frame, type Position } from '../space/frames';
-import { AU, KM, LIGHT_YEAR } from '../space/units';
+import { AU, DEGREE, KM, LIGHT_YEAR } from '../space/units';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { SUN } from './brightness';
 import { KEELER } from './saturnRings';
@@ -10,7 +10,6 @@ import { celestial } from './directions';
 import { moonAt } from './moon';
 import type { Body, Place, Storm } from './types';
 
-const DEGREE = Math.PI / 180;
 /** How far Earth's equator leans from its orbit, in degrees, in the year 2000. */
 const OBLIQUITY = 23.4393;
 /** The pole of Earth's orbit, seen from the Sun. The other orbits lean a few degrees from it. */

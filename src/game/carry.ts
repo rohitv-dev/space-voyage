@@ -5,7 +5,7 @@
  */
 import { displacement, type Frame, type Position } from '../space/frames';
 import { add, length, scale, sub, type Vec3 } from '../space/vec3';
-import { smooth } from '../world/galaxyShape';
+import { smooth } from '../space/smooth';
 import { orbitTo } from '../world/orbiting';
 import type { Place } from '../world/types';
 

@@ -70,9 +70,16 @@ export function blueNoise(seed = 1): Float32Array<ArrayBuffer> {
   return ranks;
 }
 
-/** The tile as a texture, to be read with textureLoad. Full floats, as half floats would merge neighbouring ranks. */
-export function blueNoiseTexture(seed = 1): DataTexture {
-  const texture = new DataTexture(blueNoise(seed), BLUE_SIZE, BLUE_SIZE, RedFormat, FloatType);
-  texture.needsUpdate = true;
-  return texture;
+let tile: DataTexture | undefined;
+
+/**
+ * The tile as a texture, to be read with textureLoad. Full floats, as half floats would merge neighbouring ranks. Built
+ * once, as that takes a while, and shared by all who ask.
+ */
+export function blueNoiseTexture(): DataTexture {
+  if (!tile) {
+    tile = new DataTexture(blueNoise(), BLUE_SIZE, BLUE_SIZE, RedFormat, FloatType);
+    tile.needsUpdate = true;
+  }
+  return tile;
 }

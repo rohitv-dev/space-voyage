@@ -4,15 +4,16 @@ import { add, scale, type Vec3 } from '../space/vec3';
 import { FADE_OUT, GLOW, TINT } from './brightness';
 import { portraitAt } from './catalogue/portraits';
 import type { Found } from './cells';
-import { smooth, type GalaxyShape } from './galaxyShape';
-import { mixSeed, seededRandom } from './random';
+import { smooth } from '../space/smooth';
+import { type GalaxyShape } from './galaxyShape';
+import { mixSeed, seededRandom, shortCode } from './random';
 import { spiralShape } from './spiral';
 import { starFrame } from './solarSystem';
 import type { Body, Place } from './types';
 
 /** A short code that always names the same object. */
 const code = ({ id }: Found) =>
-  (id.from === 'cells' ? mixSeed(id.level, id.x, id.y, id.z, id.index) : 0).toString(36).toUpperCase().slice(0, 5);
+  shortCode(id.from === 'cells' ? mixSeed(id.level, id.x, id.y, id.z, id.index) : 0);
 
 /** What an imagined star or galaxy is called. */
 export const imaginedName = (kind: 'star' | 'galaxy', found: Found): string => `${kind === 'star' ? 'Star' : 'Galaxy'} ${code(found)}`;

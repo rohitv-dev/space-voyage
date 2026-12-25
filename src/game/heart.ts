@@ -2,14 +2,13 @@
 import { COMPANION_REACH } from '../world/galaxyShape';
 import { displacement, type Position } from '../space/frames';
 import { length } from '../space/vec3';
-import { milkyWay, sagittariusA } from '../world/handcrafted';
-import { quasar, quasarGalaxy } from '../world/quasar';
+import { handcrafted } from '../world/handcrafted';
 import type { Place } from '../world/types';
 
 export interface Heart { readonly galaxy: Place; readonly hole: Place }
 
-/** The hand-placed holes that are drawn. Visited galaxies bring their own. */
-const HEARTS: readonly Heart[] = [{ galaxy: milkyWay, hole: sagittariusA }, { galaxy: quasarGalaxy, hole: quasar }];
+/** The galaxies placed by hand that have a drawn hole (Place.heart). Visited galaxies bring their own. */
+const HEARTS: readonly Heart[] = handcrafted.places().flatMap((galaxy) => (galaxy.heart ? [{ galaxy, hole: galaxy.heart }] : []));
 
 /** The offer holds to the galaxy's radius, or this far past where a flight to it ends if that is further out. */
 const BEYOND = 1.05;

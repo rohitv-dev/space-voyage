@@ -5,7 +5,8 @@ import { displacement, removeFrame, type Frame, type Position } from '../space/f
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { add, length, type Vec3 } from '../space/vec3';
 import { sameObject, type Found, type Identity } from '../world/cells';
-import { smooth, VOLUME_FROM, type GalaxyShape } from '../world/galaxyShape';
+import { smooth } from '../space/smooth';
+import { VOLUME_FROM, type GalaxyShape } from '../world/galaxyShape';
 import { DRAWN, holeOf, holePlace } from '../world/holes';
 import { galaxyPlace, starPlace } from '../world/imagined';
 import { milkyWayFrame, universe } from '../world/handcrafted';

@@ -117,9 +117,11 @@ export interface Place {
   readonly radius: number;
   /** The camera is gently held outside this distance, in radii. 0 for things you can fly through. */
   readonly closest: number;
-  /** Where an automatic flight ends: distance in radii, and radians above the place's equator. */
-  /** above: always on the side of its axis, whichever side the camera comes from. */
-  /** way: from the place to where the flight ends, when the side matters too. aim: what to look at there, in metres from the place. */
+  /**
+   * Where an automatic flight ends. distance: in radii. elevation: radians above the place's equator. above: always on
+   * the side of its axis, whichever side the camera comes from. way: the unit vector from the place to where the flight
+   * ends, when the side matters too. aim: what to look at there, in metres from the place.
+   */
   readonly arrival: { readonly distance: number; readonly elevation: number; readonly above?: true; readonly way?: Vec3; readonly aim?: Vec3 };
   /** Its north pole. Straight up if missing. */
   readonly axis?: Vec3;
@@ -129,6 +131,10 @@ export interface Place {
   readonly blackHole?: BlackHole;
   /** The star that circles a small black hole (smallHoles.ts). */
   readonly companion?: Place;
+  /** A galaxy placed by hand: the drawn hole at its centre, offered as a button (game/heart.ts). */
+  readonly heart?: Place;
+  /** Hipparcos number of a star that this place stands in for, which the catalogue then leaves out. */
+  readonly hip?: number;
   /** A black hole's jet, if it has one and is not a place of its own making (3C 273's is quasarJet). */
   readonly jet?: Jet;
   readonly neutronStar?: NeutronStar;
@@ -149,7 +155,7 @@ export interface Place {
    * sets the pace of flight and names the surroundings as solid things do. Further off, its planet does.
    */
   readonly moonlet?: { readonly sun: Position; readonly within: number };
-  /** A galaxy's black hole: as moonlet.within, and further off its galaxy sets the pace and is the one near. */
+  /** A galaxy's black hole: as moonlet.within, in metres, and further off its galaxy sets the pace and is the one near. */
   readonly speaksWithin?: number;
   /** Metres within which `about` is told, so that a secret is kept from afar. */
   readonly aboutWithin?: number;

@@ -4,6 +4,7 @@ import type { Found } from '../world/cells';
 import type { Home } from '../world/home';
 import type { Place } from '../world/types';
 import type { Space } from '../world/space';
+import type { HidingDisc } from './bodies/visible';
 import type { Pose } from './view';
 
 /** Runs one named step of a frame, so that it can be timed. */
@@ -55,12 +56,21 @@ export type Presence = 'rest' | 'show' | 'cover';
 export interface Layer {
   /** Follows the camera's size. most: the largest share of it that heavy effects may use. density: drawn pixels per window pixel. */
   resize(most: number, density: number): void;
-  /** Builds every shader now, so nothing stalls later. target: what the layer will draw into. */
-  prepare(target: RenderTarget): Promise<void>;
+  /**
+   * Builds every shader now, so nothing stalls later. target: what the layer will draw into. It only starts the builds,
+   * so that all go on side by side. Nothing may run them before all layers' are done: equal shaders are built once.
+   */
+  prepare(target: RenderTarget): Promise<unknown>;
   /** Works out what to show. The shared camera is already up to date. */
   update(moment: Moment): Presence;
   /** Adds its light to the target, on top of the layers before it. */
   draw(target: RenderTarget, pass: RunPass): void;
   /** Changes how hard heavy effects work. Safe during flight. */
   setDetail?(detail: Detail): void;
+  /** Forgets past frames, after a jump. */
+  reset?(): void;
+  /** Also reset while a layer in front covers this one, so that it does not come back with old frames. */
+  readonly resetWhenCovered?: true;
+  /** Skips what a planet in front hides, after every update. undefined: nothing does. */
+  hideBehind?(disc: HidingDisc | undefined): void;
 }

@@ -4,7 +4,7 @@ import { displacement } from '../space/frames';
 import { MEGAPARSEC } from '../space/units';
 import { dot, length, normalize, type Vec3 } from '../space/vec3';
 import type { Score } from '../world/cells';
-import { smooth } from '../world/galaxyShape';
+import { smooth } from '../space/smooth';
 import { nearest, room } from '../world/nearest';
 import { runawayTrail } from '../world/runaway';
 import type { Space } from '../world/space';
@@ -42,9 +42,10 @@ const ABOUT = [2, 8] as const;
 /**
  * One radius for every place that is always there, that of the largest (the empty voids do not count). The nearest of
  * them changes where two leave equal room, so with one radius the pace does not jump there. And it is more than the
- * Milky Way's, so that all in and near that is slow whichever way the ship flies.
+ * Milky Way's, so that all in and near that is slow whichever way the ship flies. Named, not computed, so that a new
+ * place cannot change the pace unnoticed: world.test.ts fails if one is larger.
  */
-const REAL_RADIUS = runawayTrail.radius;
+export const REAL_RADIUS = runawayTrail.radius;
 /** Seconds for the pace to follow, when it falls and when it rises. */
 const PACE_FALLS = 0.12, PACE_RISES = 0.8;
 /**

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { REAL_RADIUS } from '../src/game/Pace';
 import { MEGAPARSEC } from '../src/space/units';
 import { length } from '../src/space/vec3';
-import { sagittariusA, universe } from '../src/world/handcrafted';
+import { handcrafted, sagittariusA, universe } from '../src/world/handcrafted';
 import { nearest } from '../src/world/nearest';
 import { imagineStars } from '../src/world/stars';
 
@@ -29,5 +30,11 @@ describe('the nearest place', () => {
     const huge = { ...sagittariusA, name: 'huge', position: { frame: universe, offset: [10, 0, 0] as const }, radius: 8 * MEGAPARSEC };
     expect(nearest([sagittariusA, huge], { frame: universe, offset: [1.5, 0, 0] }).name).toBe('huge');
     expect(nearest([sagittariusA, huge], { frame: universe, offset: [0.5, 0, 0] }).name).toBe('Sagittarius A*');
+  });
+});
+
+describe('the places that are always there', () => {
+  it('are no larger than the radius that free flight takes for every one of them, voids aside', () => {
+    for (const { name, radius, empty } of handcrafted.places()) if (!empty) expect(radius, name).toBeLessThanOrEqual(REAL_RADIUS);
   });
 });

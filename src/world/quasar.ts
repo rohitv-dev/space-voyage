@@ -53,7 +53,7 @@ const galaxyShape: GalaxyShape = { seed: 27, arms: 0, pitch: 0.3, turn: 0, disc:
 
 export const quasarGalaxy: Place & { readonly galaxy: GalaxyShape } = {
   name: 'The galaxy of 3C 273', aliases: ['3C 273 galaxy'], origin: 'handcrafted', position: { frame, offset: [0, 0, 0] },
-  radius: 80000 * LIGHT_YEAR, closest: 0, axis: north, arrival: { distance: 2.2, elevation: 0.3 }, galaxy: galaxyShape,
+  radius: 80000 * LIGHT_YEAR, closest: 0, axis: north, arrival: { distance: 2.2, elevation: 0.3 }, galaxy: galaxyShape, heart: quasar,
   about: 'The large elliptical galaxy around the quasar 3C 273. Its shape and stars are imagined.',
 };
 

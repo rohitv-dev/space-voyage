@@ -1,7 +1,7 @@
 import { Vector2, Vector3 } from 'three/webgpu';
 import { uniform, wgslFn } from 'three/tsl';
 import type { Vec3 } from '../space/vec3';
-import type { Aim } from './view';
+import { halfTangent, type Aim } from './view';
 
 /** screen is 0..1 from the top left. scale is the tangent of half the field of view, across and up. */
 export const cameraRay = wgslFn(/* wgsl */ `
@@ -17,7 +17,13 @@ fn screenOf(ray: vec3f, right: vec3f, up: vec3f, forward: vec3f, scale: vec2f) -
   return ndc * 0.5 + 0.5;
 }`);
 
-const directions = () => ({ right: uniform(new Vector3()), up: uniform(new Vector3()), forward: uniform(new Vector3()) });
+/** The three directions of a view, as uniforms. */
+export const directions = () => ({ right: uniform(new Vector3()), up: uniform(new Vector3()), forward: uniform(new Vector3()) });
+
+/** Sets one view's directions from another's, each as `turn` has it: in the axes of whoever draws. */
+export function turnDirections(to: ReturnType<typeof directions>, from: ReturnType<typeof directions>, turn: (way: Vec3) => Vec3): void {
+  for (const key of ['right', 'up', 'forward'] as const) to[key].value.set(...turn(from[key].value.toArray()));
+}
 
 /** Where the camera looks, as shaders see it. Every layer shares one. Positions differ per layer: see Eye. */
 export class Camera {
@@ -38,7 +44,7 @@ export class Camera {
       now.set(...aim[key]);
       if (cut) before.copy(now);
     }
-    const tangent = Math.tan((aim.fov * Math.PI) / 360);
+    const tangent = halfTangent(aim.fov);
     const { x: width, y: height } = this.size.value;
     this.scale.value.set((tangent * width) / height, tangent);
     this.pixelAngle.value = (2 * tangent) / height;

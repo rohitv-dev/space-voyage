@@ -1,21 +1,17 @@
-// @ts-expect-error the game has no Node types; only this test reads files
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { shots, viewFromShot } from '../src/debug/shots';
-import type { FlightInput } from '../src/flight/flight';
 import { readSpot, writeSpot } from '../src/game/spot';
 import { Voyage } from '../src/game/Voyage';
 import { displacement, move, rebase, type Position } from '../src/space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../src/space/units';
 import { length, normalize, scale, type Vec3 } from '../src/space/vec3';
-import { readGalaxies } from '../src/world/catalogue/read';
 import { CellStream, fillCells, sameObject, STRIDE, type Cell, type MakeCells } from '../src/world/cells';
 import { cook } from '../src/world/cells.worker';
 import { earth, milkyWay, milkyWayAxes, sunPosition, universe } from '../src/world/handcrafted';
 import { axesOf, fixedHomes, homeOf, type Home } from '../src/world/home';
 import { leftGalaxy, rbh1, runawayTrail, TRAIL_LENGTH, trailLine, trailShape } from '../src/world/runaway';
 import { Space, starRecipe } from '../src/world/space';
-import { cachedCells } from './cachedCells';
+import { still, cells, loadGalaxies } from './setup';
 
 /** FNV-1a over the bits, so that any change at all shows. The count beside it shows that the cell is not empty. */
 const hash = (data: Float32Array) => new Uint32Array(data.buffer).reduce((h, word) => Math.imul(h ^ word, 16777619) >>> 0, 2166136261);
@@ -99,13 +95,11 @@ describe('the stars of other galaxies', () => {
   });
 });
 
-const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
-const galaxies = readGalaxies(new Uint8Array(file('galaxies.bin')).buffer, JSON.parse(String(file('galaxy-names.json'))));
-const still: FlightInput = { move: [0, 0, 0], turn: [0, 0, 0], boost: false };
+const galaxies = loadGalaxies();
 
 describe('a saved spot beside a star of another galaxy', () => {
   const begin = async () => {
-    const voyage = new Voyage(new Space(cachedCells(), { galaxies }), viewFromShot(shots.earth), earth);
+    const voyage = new Voyage(new Space(cells, { galaxies }), viewFromShot(shots.earth), earth);
     await voyage.settle();
     return voyage;
   };

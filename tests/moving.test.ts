@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { shots, viewFromShot } from '../src/debug/shots';
-import type { FlightInput } from '../src/flight/flight';
 import { readSpot, writeSpot } from '../src/game/spot';
 import { Voyage } from '../src/game/Voyage';
 import { displacement, move } from '../src/space/frames';
@@ -14,11 +13,8 @@ import { orbitTo } from '../src/world/orbiting';
 import { ECLIPTIC_POLE, planetAt } from '../src/world/solarSystem';
 import { Space } from '../src/world/space';
 import type { Place } from '../src/world/types';
-import { cachedCells } from './cachedCells';
+import { step, still, cells } from './setup';
 
-const step = 1 / 60;
-const still: FlightInput = { move: [0, 0, 0], turn: [0, 0, 0], boost: false };
-const cells = cachedCells();
 const planet = (name: string) => solar.places.find((place) => place.name === name)!;
 const out = (place: Place, voyage: Voyage) => displacement(place.position, voyage.flight.position);
 const run = (voyage: Voyage, frames: number) => { for (let i = 0; i < frames; i++) voyage.step(still, step); };

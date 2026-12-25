@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxAround, character, extent, hidingDisc, phase, pointLight, STARLIGHT, visibleBodies, type Lens, type Shown } from '../src/render/bodies/visible';
+import { boxAround, character, extent, hidingDisc, phase, pointLight, STARLIGHT, visibleBodies, type PixelLens, type Shown } from '../src/render/bodies/visible';
 import type { Pose } from '../src/render/view';
 import { GLOW, POINT, SUN, widthOf } from '../src/world/brightness';
 import { displacement, move, type Position } from '../src/space/frames';
@@ -7,10 +7,8 @@ import { AU, LIGHT_YEAR } from '../src/space/units';
 import { add, cross, dot, length, normalize, scale, type Vec3 } from '../src/space/vec3';
 import { earth, moon, solar, sun } from '../src/world/handcrafted';
 import type { Place } from '../src/world/types';
+import { lens, pixelAngle } from './setup';
 
-const tangent = Math.tan((25 * Math.PI) / 180);
-const lens: Lens = { scale: [(tangent * 16) / 9, tangent], size: [1920, 1080], density: 1 };
-const pixelAngle = (2 * tangent) / 1080;
 
 function lookFrom(position: Position, forward: Vec3): Pose {
   const right = normalize(cross(forward, Math.abs(forward[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
@@ -137,7 +135,7 @@ describe('bodies too small to resolve', () => {
   });
 
   it('look the same on a denser screen', () => {
-    const dense: Lens = { ...lens, size: [3840, 2160], density: 4 };
+    const dense: PixelLens = { ...lens, size: [3840, 2160], density: 4 };
     const pose = facing(earth, 1500, normalize(displacement(earth.position, sun.position))); // its day side
     expect(only(earth, pose, dense)!.light[0]).toBeCloseTo(only(earth, pose)!.light[0], 9);
   });

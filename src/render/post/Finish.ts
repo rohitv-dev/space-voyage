@@ -3,6 +3,7 @@ import {
   type Node, type StorageTexture, type WebGPURenderer,
 } from 'three/webgpu';
 import { Fn, float, globalId, sampler, screenCoordinate, screenUV, storage, texture, textureLoad, textureStore, uint, uniform, uvec2, vec2 } from 'three/tsl';
+import { compileQuad } from '../compileQuad';
 import { storageTexture } from '../textures';
 import { develop, meter, shrink, spread } from './post.wgsl';
 
@@ -71,7 +72,13 @@ export class Finish {
     }
   }
 
-  async prepare(): Promise<void> { await this.renderer.compileAsync(this.screen, this.screen.camera); }
+  /** As Layer.prepare. */
+  prepare(): Promise<unknown> {
+    return Promise.all([
+      this.renderer.compileComputeAsync([...this.nodes, this.meterNode]),
+      compileQuad(this.renderer, this.screen),
+    ]);
+  }
 
   /** seconds since the last frame, or negative to adapt at once after a cut. */
   measure(seconds: number, least = LEAST_EXPOSURE): void {

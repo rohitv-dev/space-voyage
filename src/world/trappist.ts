@@ -4,12 +4,12 @@
  * cross the star, so their orbits lie edge-on to us. Imagined: every surface, and where each planet is on its orbit.
  */
 import { move, type Position } from '../space/frames';
-import { AU, KM, LIGHT_YEAR } from '../space/units';
+import { AU, KM, LIGHT_YEAR, SOLAR_RADIUS } from '../space/units';
 import { normalize, scale, type Vec3 } from '../space/vec3';
 import { luminosityOf } from './brightness';
 import { celestial, sidesOf } from './directions';
 import { FASTER } from './clock';
-import { describe, makeWorld, planetPlaces, SOLAR_RADIUS, type Planet, type StarFacts } from './planets';
+import { describe, makeWorld, planetPlaces, type Planet, type StarFacts } from './planets';
 import { starFrame } from './solarSystem';
 import type { Place, Surface } from './types';
 

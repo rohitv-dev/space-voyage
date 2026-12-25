@@ -1,5 +1,3 @@
-// @ts-expect-error the game has no Node types; only this test reads files
-import { readFileSync } from 'node:fs';
 import { Data3DTexture } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { Camera } from '../src/render/Camera';
@@ -10,7 +8,6 @@ import { displacement, type Position } from '../src/space/frames';
 import { LIGHT_YEAR } from '../src/space/units';
 import { dot, length, scale } from '../src/space/vec3';
 import { RealGalaxies } from '../src/world/catalogue/galaxies';
-import { readGalaxies } from '../src/world/catalogue/read';
 import type { GalaxyShape } from '../src/world/galaxyShape';
 import { sun } from '../src/world/handcrafted';
 import { holeOf, holePlace } from '../src/world/holes';
@@ -18,9 +15,9 @@ import { homeOf } from '../src/world/home';
 import { jetKnots, quasar, quasarJet } from '../src/world/quasar';
 import { runawayTrail } from '../src/world/runaway';
 import type { Place } from '../src/world/types';
+import { loadGalaxies } from './setup';
 
-const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
-const real = new RealGalaxies(readGalaxies(new Uint8Array(file('galaxies.bin')).buffer, JSON.parse(String(file('galaxy-names.json')))));
+const real = new RealGalaxies(loadGalaxies());
 
 /** A real galaxy visited, with its hole, as Visits makes it. */
 function visit(key: string): Visited & { hole: Place; place: Place } {

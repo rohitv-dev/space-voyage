@@ -9,7 +9,7 @@ import { cross, dot, length, normalize, scale, sub, type Vec3 } from '../../spac
 import { KEELER, LEVELS, RINGS, ringSun, ringTable, SATURN_KM, TABLE } from '../../world/saturnRings';
 import type { Place } from '../../world/types';
 import { boxAround } from '../bodies/visible';
-import { cameraRay, type Camera } from '../Camera';
+import { cameraRay, type Camera, directions, turnDirections } from '../Camera';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
 import { traceRings } from './rings.wgsl';
 
@@ -19,7 +19,7 @@ const SHOWS = [1, 2] as const;
 /** All of Saturn's rings from every distance, and Daphnis in its gap: traced per pixel, over the bodies. */
 export class RingsLayer implements Layer {
   private readonly box = uniform(new Vector4());
-  private readonly aim = { right: uniform(new Vector3()), up: uniform(new Vector3()), forward: uniform(new Vector3()) };
+  private readonly aim = directions();
   private readonly eye = uniform(new Vector4());
   private readonly moonAt = uniform(new Vector3());
   private readonly moonOut = uniform(new Vector3());
@@ -57,10 +57,11 @@ export class RingsLayer implements Layer {
   /** The way to the Sun from Saturn as its ball, rings and moon are lit this frame, for a place these rings belong to. */
   lightOf(place: Place): Vec3 | undefined { return place === this.saturn ? this.light : undefined; }
 
-  async prepare(target: RenderTarget): Promise<void> {
+  prepare(target: RenderTarget): Promise<unknown> {
     this.renderer.setRenderTarget(target);
-    await this.renderer.compileAsync(this.mesh, this.unused);
+    const draw = this.renderer.compileAsync(this.mesh, this.unused);
     this.renderer.setRenderTarget(null);
+    return draw;
   }
 
   resize(): void {}
@@ -89,7 +90,7 @@ export class RingsLayer implements Layer {
     const height = dot(eye, pole), level = sub(eye, scale(pole, height)), out = length(level);
     const x = normalize(level), z = cross(pole, x);
     const local = (v: Vec3): Vec3 => [dot(v, x), dot(v, pole), dot(v, z)];
-    for (const key of ['right', 'up', 'forward'] as const) this.aim[key].value.set(...local(this.camera.now[key].value.toArray()));
+    turnDirections(this.aim, this.camera.now, local);
     // How far the camera has gone round from the moon, the way the rings turn.
     const radial = normalize(moon);
     const angle = Math.atan2(dot(x, cross(pole, radial)), dot(x, radial));

@@ -1,5 +1,3 @@
-// @ts-expect-error the game has no Node types; only this test reads files
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ballRim, ballWidening, seenShare, surfaceAngle, surfaceAngleByImpact } from '../src/physics/ball';
 import { horizonRadiusMetres } from '../src/physics/orbits';
@@ -12,7 +10,6 @@ import { displacement } from '../src/space/frames';
 import { LIGHT_YEAR } from '../src/space/units';
 import { dot, length, normalize, scale, sub } from '../src/space/vec3';
 import { searchAll } from '../src/ui/search';
-import { readStars } from '../src/world/catalogue/read';
 import { celestial } from '../src/world/directions';
 import { handcrafted, milkyWay, neutronPlaces, sunPosition } from '../src/world/handcrafted';
 import {
@@ -20,10 +17,9 @@ import {
   type NeutronStar,
 } from '../src/world/neutronStars';
 import { Space } from '../src/world/space';
-import { cachedCells } from './cachedCells';
+import { cells, loadStars } from './setup';
 
 const LIGHT = 299792458;
-const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
 const real = neutronStars(sunPosition);
 const made = Array.from({ length: 4000 }, (_, seed) => makeNeutronStar(seed));
 const all = [...made, ...real.map((place) => place.neutronStar)];
@@ -177,7 +173,7 @@ describe('neutron stars', () => {
   });
 
   it('keep the real stars around them, but not twice one that is drawn exactly', async () => {
-    const space = new Space(cachedCells(), { stars: readStars(new Uint8Array(file('stars.bin')).buffer, JSON.parse(String(file('star-names.json'))) as unknown) });
+    const space = new Space(cells, { stars: loadStars() });
     const place = neutronPlaces[0];
     await space.settle(place.position);
     const at = scale(displacement(milkyWay.position, place.position), 1 / LIGHT_YEAR), blocks = space.realStars!.blocks;

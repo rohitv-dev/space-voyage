@@ -4,6 +4,7 @@
  * set by eye after Cassini's pictures; the finer ringlets are imagined.
  */
 import { add, dot, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
+import { smooth } from '../space/smooth';
 import { seededRandom } from './random';
 
 /** The radius of the game's Saturn. The rings keep their real radii. */
@@ -73,7 +74,7 @@ function noise(km: number, size: number): number {
 }
 
 /** What the rings are at one distance: their colour, straight from light, and what they hide. */
-export function ringAt(km: number): { colour: Vec3; hides: number } {
+export function saturnRingAt(km: number): { colour: Vec3; hides: number } {
   if (km < RINGS.from || km > RINGS.to || GAPS.some(([middle, width]) => Math.abs(km - middle) < width / 2)) return { colour: [0, 0, 0], hides: 0 };
   let hides = between(HIDES, km), tone = 1;
   const uneven = between(RINGLETS, km);
@@ -98,7 +99,7 @@ export function ringTable(): Float32Array {
   const table = new Float32Array(TABLE * LEVELS * 4);
   for (let i = 0; i < TABLE; i++) {
     for (let s = 0; s < SAMPLES; s++) {
-      const { colour, hides } = ringAt(RINGS.from + (i + (s + 0.5) / SAMPLES) * TEXEL);
+      const { colour, hides } = saturnRingAt(RINGS.from + (i + (s + 0.5) / SAMPLES) * TEXEL);
       for (let c = 0; c < 3; c++) table[i * 4 + c] += (colour[c] * hides) / SAMPLES;
       table[i * 4 + 3] += hides / SAMPLES;
     }
@@ -115,11 +116,6 @@ export function ringTable(): Float32Array {
 /** The waves Daphnis raises on the edges of its gap. Lengths in km. rings.wgsl.ts has the same form. */
 export const WAVE = { length: 3 * Math.PI * KEELER.half, shift: 10, height: 1.5, first: 1.15, rises: 22, fades: 2.2, ends: 5, lean: 0.8, sharp: 3 } as const;
 
-const smooth = (from: number, to: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
-  return t * t * (3 - 2 * t);
-};
-
 /** down: how far from the moon, the way the waves run. shift: of the edge into the gap. height: of the crest above the rings. */
 export function wave(down: number): { shift: number; height: number } {
   const { length, shift, height, first, rises, fades, ends, lean, sharp } = WAVE;
@@ -133,6 +129,7 @@ export function wave(down: number): { shift: number; height: number } {
  * The wave on one edge of the gap, -1 inner and 1 outer. along: km ahead of the moon on its way round. Matter inside
  * its orbit is faster, so there the waves run ahead of it; outside they trail behind.
  */
+// Only tests/rings.test.ts calls this and wave: the game draws waveAt in render/rings/rings.wgsl.ts. Change both together.
 export const edgeWave = (side: -1 | 1, along: number) => wave(-side * along);
 
 /** The Sun's height over the rings near the gap, in degrees: close to Saturn's equinox of August 2009. */

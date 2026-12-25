@@ -1,23 +1,17 @@
-// @ts-expect-error the game has no Node types; only this test reads files
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { shots, viewFromShot } from '../src/debug/shots';
-import type { FlightInput } from '../src/flight/flight';
 import { readSpot, writeSpot } from '../src/game/spot';
 import { Voyage } from '../src/game/Voyage';
 import { displacement, move } from '../src/space/frames';
 import { AU, KM, LIGHT_YEAR } from '../src/space/units';
 import { length, normalize, sub, type Vec3 } from '../src/space/vec3';
-import { readStars } from '../src/world/catalogue/read';
 import { earth, sunPosition, trappist1 } from '../src/world/handcrafted';
-import { CLEAR, EARTH_RADIUS, FROZEN, GASEOUS, imagineSystem, MOLTEN, SOLAR_RADIUS } from '../src/world/planets';
+import { CLEAR, EARTH_RADIUS, FROZEN, GASEOUS, imagineSystem, MOLTEN } from '../src/world/planets';
+import { SOLAR_RADIUS } from '../src/space/units';
 import { Space } from '../src/world/space';
 import type { Place } from '../src/world/types';
-import { cachedCells } from './cachedCells';
+import { step, still, cells, loadStars } from './setup';
 
-const step = 1 / 60;
-const still: FlightInput = { move: [0, 0, 0], turn: [0, 0, 0], boost: false };
-const cells = cachedCells();
 const named = (name: string) => trappist1.places.find((place) => place.name === name)!;
 const out = (place: Place, voyage: Voyage) => displacement(place.position, voyage.flight.position);
 
@@ -90,8 +84,7 @@ describe('TRAPPIST-1', () => {
   });
 
   it('is not in the catalogue of real stars as well', () => {
-    const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
-    const { count, at } = readStars(new Uint8Array(file('stars.bin')).buffer, JSON.parse(String(file('star-names.json'))) as unknown);
+    const { count, at } = loadStars();
     const own = displacement(sunPosition, trappist1.star.position).map((v) => v / LIGHT_YEAR) as unknown as Vec3;
     let nearest = Infinity;
     for (let i = 0; i < count; i++) nearest = Math.min(nearest, length(sub([at[3 * i], at[3 * i + 1], at[3 * i + 2]], own)));

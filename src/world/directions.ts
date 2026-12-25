@@ -40,7 +40,7 @@ export function sidesOf(axis: Vec3): [Vec3, Vec3] {
 }
 
 /** A body's own axes before it turns, from its pole, which is the second of them. */
-export function axesOf(pole: Vec3): [Vec3, Vec3, Vec3] {
+export function axesAbout(pole: Vec3): [Vec3, Vec3, Vec3] {
   const [x] = sidesOf(pole);
   return [x, pole, cross(x, pole)];
 }

@@ -6,12 +6,13 @@ import type { Camera } from '../Camera';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
 import { CellSprites } from './CellSprites';
 import { sprite } from './streak.wgsl';
+import { float } from '../wgslNumber';
 
-const float = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const colour = (value: readonly number[]) => `vec3f(${value.map(float).join(', ')})`;
 const range = (value: readonly number[]) => value.map(float).join(', ');
 
 /** Places one star. two: heat (0 orange .. 1 blue), then a number of its own. */
+// Its light, width and streak are copied in tests/realStars.test.ts and tests/lightsSetup.ts (glow, lightsNear): change them together.
 export const placeStar = wgslFn(/* wgsl */ `
 fn placeCellStar(
   way: vec3f, moved: vec3f, one: vec4f, two: vec4f, size: f32, shows: f32, density: f32,
@@ -70,9 +71,8 @@ export class StarLayer implements Layer {
     this.real?.resize(density);
   }
 
-  async prepare(target: RenderTarget): Promise<void> {
-    await this.sprites.prepare(target);
-    await this.real?.prepare(target);
+  prepare(target: RenderTarget): Promise<unknown> {
+    return Promise.all([this.sprites.prepare(target), this.real?.prepare(target)]);
   }
 
   update({ space, visited }: Moment): Presence {

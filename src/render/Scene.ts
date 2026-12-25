@@ -1,10 +1,9 @@
 import type { WebGPURenderer } from 'three/webgpu';
-import { crab, cygnusX1, daphnis, sagittariusA, saturn } from '../world/handcrafted';
-import { axesAlong } from '../world/holes';
+import { crab, daphnis, handcrafted, sagittariusA, saturn } from '../world/handcrafted';
 import { quasar, quasarJet } from '../world/quasar';
 import type { Space } from '../world/space';
 import type { Stars } from '../world/stars';
-import { BlackHoleLayer } from './blackhole/BlackHoleLayer';
+import { BlackHoleLayer, placedDiscs } from './blackhole/BlackHoleLayer';
 import { createLightTable, type Lens } from './blackhole/lightTable';
 import { createNoise } from './blackhole/noise';
 import { BodiesLayer } from './bodies/BodiesLayer';
@@ -32,7 +31,6 @@ export class Scene {
   private readonly wind: WindLayer;
   private readonly bare: BareHoleLayer;
   private readonly bodies: BodiesLayer;
-  private readonly jet: JetLayer;
   private readonly rings: RingsLayer;
   readonly finish: Finish;
   private readonly camera = new Camera();
@@ -41,10 +39,8 @@ export class Scene {
 
   constructor(private readonly renderer: WebGPURenderer, space: Space, stars: Stars) {
     this.lens = { table: createLightTable(renderer), noise: createNoise(7) };
-    this.hole = new BlackHoleLayer(renderer, this.camera, this.lens, stars, sagittariusA, [
-      { key: 'g:3c273', place: quasar, axes: quasarJet.axes },
-      { key: 'cygnus-x1', place: cygnusX1 as typeof sagittariusA, axes: axesAlong(cygnusX1.axis!), over: true },
-    ]);
+    // Sagittarius A* is the first: the crowd of stars is its own.
+    this.hole = new BlackHoleLayer(renderer, this.camera, this.lens, stars, sagittariusA, placedDiscs(handcrafted.places(), sagittariusA));
     this.galaxy = new GalaxyLayer(renderer, this.camera, this.lens.noise);
     this.web = new WebLayer(renderer, this.camera, space);
     // The trail, the Crab's cloud and a jet never show together: they are far apart, and JetLayer makes way for the cloud.
@@ -53,11 +49,12 @@ export class Scene {
     this.wind = new WindLayer(renderer, this.camera, this.lens.noise, shared, crab);
     this.bodies = new BodiesLayer(renderer, this.camera, this.lens.noise);
     this.bare = new BareHoleLayer(renderer, this.camera, this.lens, space, this.web, this.trail, this.wind);
-    this.jet = new JetLayer(renderer, this.camera, quasar, quasarJet, this.lens.noise, shared);
+    const jet = new JetLayer(renderer, this.camera, quasar, quasarJet, this.lens.noise, shared);
     this.rings = new RingsLayer(renderer, this.camera, this.lens.noise, saturn, daphnis);
+    // Given once all are made. Bodies asks for lensed as it updates, so bare has to stand before it in layers.
     this.bodies.relight = (place) => this.rings.lightOf(place);
     this.bodies.lensed = () => this.bare.lensed;
-    this.layers = [this.web, this.galaxy, this.trail, this.wind, new StarLayer(renderer, this.camera, space), this.bare, this.hole, this.jet, this.bodies, this.rings];
+    this.layers = [this.web, this.galaxy, this.trail, this.wind, new StarLayer(renderer, this.camera, space), this.bare, this.hole, jet, this.bodies, this.rings];
     this.finish = new Finish(renderer);
   }
 
@@ -70,14 +67,17 @@ export class Scene {
   }
 
   /** Forgets past frames, after a jump. */
-  reset(): void { this.cut = true; this.hole.pass.reset(); this.galaxy.reset(); this.trail.reset(); this.wind.reset(); this.jet.reset(); this.bodies.reset(); }
+  reset(): void {
+    this.cut = true;
+    for (const layer of this.layers) layer.reset?.();
+  }
 
   setDetail(detail: Detail): void { for (const layer of this.layers) layer.setDetail?.(detail); }
 
-  /** Builds every shader now, so nothing stalls later. */
+  /** Builds every shader now, side by side, so nothing stalls later. */
   async prepare(): Promise<void> {
-    for (const layer of this.layers) await layer.prepare(this.finish.target);
-    await this.finish.prepare();
+    await Promise.all([...this.layers.map((layer) => layer.prepare(this.finish.target)), this.finish.prepare()]);
+    this.bare.warm(this.finish.target);
   }
 
   render(moment: Moment, pass: RunPass): void {
@@ -85,15 +85,10 @@ export class Scene {
     this.camera.update(moment.pose, this.cut);
     const presence = this.layers.map((layer) => layer.update(moment));
     this.web.hide(this.galaxy.standIn); // the volume takes the place of the small picture
-    this.galaxy.hide(this.bodies.hides); // no need to trace what a planet hides
-    this.trail.hide(this.bodies.hides);
-    this.wind.hide(this.bodies.hides);
+    for (const layer of this.layers) layer.hideBehind?.(this.bodies.hides); // no need to trace what a planet hides
     const first = Math.max(0, presence.lastIndexOf('cover')); // whatever lies behind it stays hidden
     // A galaxy or jet that is not drawn must not come back with old frames.
-    if (first > this.layers.indexOf(this.galaxy)) this.galaxy.reset();
-    if (first > this.layers.indexOf(this.trail)) this.trail.reset();
-    if (first > this.layers.indexOf(this.wind)) this.wind.reset();
-    if (first > this.layers.indexOf(this.jet)) this.jet.reset();
+    this.layers.forEach((layer, i) => { if (i < first && layer.resetWhenCovered) layer.reset!(); });
     renderer.setRenderTarget(finish.target);
     // Alpha says how much glow may show. A covering black hole sets its own; planets and stars leave it alone.
     const hole = this.layers[first] === this.hole || this.layers[first] === this.bare;

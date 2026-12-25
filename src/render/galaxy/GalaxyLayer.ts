@@ -8,7 +8,7 @@ import type { Camera } from '../Camera';
 import type { Layer, Moment, Presence, RunPass, StandIn } from '../Layer';
 import { from } from '../view';
 import { Volume } from '../Volume';
-import type { Disc } from '../bodies/visible';
+import type { HidingDisc } from '../bodies/visible';
 import type { Detail } from '../quality';
 import { traceGalaxy } from './galaxy.wgsl';
 import { nucleusUniforms } from './nucleus';
@@ -39,11 +39,12 @@ export class GalaxyLayer implements Layer {
     }) as unknown as Node<'vec4'>);
   }
 
-  prepare(target: RenderTarget): Promise<void> { return this.volume.prepare(target); }
+  prepare(target: RenderTarget): Promise<unknown> { return this.volume.prepare(target); }
   resize(most: number): void { this.volume.resize(most); }
   setDetail(detail: Detail): void { this.volume.setDetail(detail); }
+  readonly resetWhenCovered = true;
   reset(): void { this.volume.reset(); this.choice.reset(); }
-  hide(disc: Disc | undefined): void { this.volume.hide(disc); }
+  hideBehind(disc: HidingDisc | undefined): void { this.volume.hide(disc); }
 
   update({ pose, places, visited, space, step }: Moment): Presence {
     const { scale, pixelAngle } = this.camera;

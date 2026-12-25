@@ -6,7 +6,6 @@ import { NEAR_SIDES } from '../tools/catalogue/distances.mjs';
 import { readOptions } from '../src/debug/options';
 import { HeartOffer } from '../src/game/heart';
 import { shots, viewFromShot } from '../src/debug/shots';
-import type { FlightInput } from '../src/flight/flight';
 import { readSpot, writeSpot } from '../src/game/spot';
 import { Voyage } from '../src/game/Voyage';
 import { placeGalaxy } from '../src/render/cells/web.wgsl';
@@ -31,15 +30,13 @@ import { galaxyRecipe, Space, starRecipe } from '../src/world/space';
 import { isPlace, type Place } from '../src/world/types';
 import { nearestGalaxy, whereabouts } from '../src/world/whereabouts';
 import { listed, searchAll } from '../src/ui/search';
-import { cachedCells } from './cachedCells';
 import { groupPlaces } from '../src/ui/groups';
+import { step, still, pixelAngle, view, cells, file } from './setup';
 
-const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
 const read = <T>(name: string, take: (bytes: ArrayBuffer, names: unknown) => T) =>
   take(new Uint8Array(file(`${name}s.bin`.replace('galaxys', 'galaxies'))).buffer, JSON.parse(String(file(`${name}-names.json`))) as unknown);
 const catalogue = read('galaxy', readGalaxies), stars = read('star', readStars);
 
-const cells = cachedCells();
 /** Stars are left empty: nothing here is about them, and they take long to make. */
 const make = (recipe: Recipe) => (recipe.kind === 'stars'
   ? (asked: readonly Cell[]) => Promise.resolve(new Float32Array(asked.length * cook(starRecipe).capacity * STRIDE))
@@ -47,11 +44,6 @@ const make = (recipe: Recipe) => (recipe.kind === 'stars'
 const newSpace = (real = true) => new Space(make, real ? { stars, galaxies: catalogue } : {});
 const space = newSpace(), real = space.realGalaxies!, blocks = real.blocks, names = space.catalogue!;
 
-const step = 1 / 60;
-const still: FlightInput = { move: [0, 0, 0], turn: [0, 0, 0], boost: false };
-const tangent = Math.tan((25 * Math.PI) / 180);
-const view: [number, number] = [(tangent * 16) / 9, tangent];
-const pixelAngle = (2 * tangent) / 1080;
 
 const rowOf = (name: string) => catalogue.keys.indexOf(real.byName(name)!.catalogue.key as string);
 const vector = (values: Float32Array, i: number): Vec3 => [values[3 * i], values[3 * i + 1], values[3 * i + 2]];

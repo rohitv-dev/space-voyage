@@ -3,8 +3,8 @@ import { BEND_SPAN, BULGE_END, FINE_STARS, FLARE_FROM, HAZY_STARS, SLAB, STARS, 
 import { volumeDepth } from '../volume.wgsl';
 import { nucleusLight } from './nucleus.wgsl';
 import { spiralArms } from './spiral.wgsl';
+import { float } from '../wgslNumber';
 
-const float = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const vec4f = (values: readonly number[]) => `vec4f(${values.map(float).join(', ')})`;
 
 /**
@@ -12,6 +12,7 @@ const vec4f = (values: readonly number[]) => `vec4f(${values.map(float).join(', 
  * world/galaxyShape.ts, so that the stars placed there agree with the glow drawn here. traceGalaxy takes the galaxy's
  * numbers packed, as shapeVectors gives them, and unpacks them into a Shape.
  */
+// The arithmetic of this file is copied in tests/volumeModel.ts, under the same names: change both together.
 export const galaxyMatter = wgsl(/* wgsl */ `
 // dust: how fast it dims red, green and blue.
 struct Matter { light: vec3f, dust: vec3f }

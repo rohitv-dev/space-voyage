@@ -65,7 +65,10 @@ export function circling({ radius, rate, phase, x, z, aside }: Circle, unit: num
   };
 }
 
-/** Puts a place where it is at this time of the clock. */
+/**
+ * Puts a place where it is at this time of the clock. This moves the place itself, which everyone shares, so a test
+ * that moves one sets it back.
+ */
 export function orbitTo({ at, path }: Orbiting, time: number): void {
   [at[0], at[1], at[2]] = path(ORBITS_MOVE ? time : 0);
 }

@@ -2,7 +2,7 @@ import { dot, sub, type Vec3 } from '../space/vec3';
 import { DUST, knownShare, type Completeness } from './brightness';
 import { STRIDE, type Cell, type CellSource } from './cells';
 import { GALACTIC_POLE } from './directions';
-import { smooth } from './galaxyShape';
+import { smooth } from '../space/smooth';
 import { mixSeed, seededRandom } from './random';
 import { inGap, type Gap } from './surveys';
 import { webDensity } from './web';

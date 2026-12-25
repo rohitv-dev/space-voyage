@@ -6,11 +6,12 @@ import { screenCoordinate, uniform, vec4 } from 'three/tsl';
 import { horizonRadiusMetres } from '../../physics/orbits';
 import { LIGHT_YEAR } from '../../space/units';
 import { dot, length, scale, type Vec3 } from '../../space/vec3';
-import { smooth } from '../../world/galaxyShape';
+import { smooth } from '../../space/smooth';
 import { axesAlong } from '../../world/holes';
 import type { Stars } from '../../world/stars';
 import type { BlackHole, Place } from '../../world/types';
-import { cameraRay, Eye, type Camera } from '../Camera';
+import { cameraRay, directions, Eye, turnDirections, type Camera } from '../Camera';
+import { compileQuad } from '../compileQuad';
 import { coreGlare } from '../jet/jet.wgsl';
 import type { Layer, Moment, Presence, RunPass, Visited } from '../Layer';
 import type { Detail } from '../quality';
@@ -37,6 +38,16 @@ export interface Disc {
   readonly over?: true;
 }
 
+/**
+ * The discs of the holes placed by hand, but the first, which the layer is made with: each of them that is not bare.
+ * A disc's axes are along its hole's axis, and one with a companion is drawn over the sky of BareHoleLayer.
+ */
+export function placedDiscs(places: readonly Place[], first: Place): Disc[] {
+  return places
+    .filter((place): place is Hole => place !== first && !!place.blackHole && !place.blackHole.bare)
+    .map((place) => ({ key: place.name, place, axes: place.axis && axesAlong(place.axis), over: place.companion && true }));
+}
+
 /** Point and halo of the glare of a visited galaxy's hole that feeds the most. 3C 273's are 25 and 0.35 there. */
 const GLARE = { point: 8, halo: 0.15 };
 /** The glare fades in from the galaxy's radius to this share of it less, so that from outside nothing changes. */
@@ -54,8 +65,6 @@ export function discsOf(fixed: readonly Disc[], visited: readonly Visited[]): re
   }
   return discs;
 }
-
-const directions = () => ({ right: uniform(new Vector3()), up: uniform(new Vector3()), forward: uniform(new Vector3()) });
 
 /**
  * A black hole and the crowd of stars around it, whose light it bends. Near it, nothing else needs drawing. One layer
@@ -110,17 +119,16 @@ export class BlackHoleLayer implements Layer {
     this.pass.resize(most);
   }
 
-  async prepare(target: RenderTarget): Promise<void> {
-    this.eye.update([0, 0, 30], true);
-    this.starEye.update([0, 0, 30], true);
-    this.stars.place();
-    await this.stars.prepare();
+  prepare(target: RenderTarget): Promise<unknown> {
+    const stars = this.stars.prepare();
     this.renderer.setRenderTarget(target);
-    await this.pass.prepare();
-    this.renderer.setRenderTarget(target);
-    await this.renderer.compileAsync(this.glare, this.glare.camera);
+    const rest = [this.pass.prepare(), compileQuad(this.renderer, this.glare)];
     this.renderer.setRenderTarget(null);
+    return Promise.all([stars, ...rest]);
   }
+
+  // Not when covered: only the jet, bodies and rings lie over it, and update resets it once it is far.
+  reset(): void { this.pass.reset(); }
 
   setDetail({ share, steps }: Detail): void { this.pass.setDetail(share, steps); }
 
@@ -149,13 +157,13 @@ export class BlackHoleLayer implements Layer {
     if (!this.near) { this.pass.reset(); return this.glares ? 'show' : 'rest'; }
     const { axes } = near, turn = (v: Vec3): Vec3 => (axes ? [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])] : v);
     for (const when of ['now', 'before'] as const) {
-      for (const key of ['right', 'up', 'forward'] as const) this.view[when][key].value.set(...turn(this.camera[when][key].value.toArray()));
+      turnDirections(this.view[when], this.camera[when], turn);
     }
     this.eye.update(turn(position), this.pass.fresh);
     // A third of a turn about the corner of the axes, for any hole but the first.
     const elsewhere = (v: Vec3): Vec3 => (near.key === this.fixed[0].key ? v : [v[1], v[2], v[0]]);
     this.starEye.update(elsewhere(turn(position)), this.pass.fresh);
-    for (const key of ['right', 'up', 'forward'] as const) this.starView[key].value.set(...elsewhere(this.view.now[key].value.toArray()));
+    turnDirections(this.starView, this.view.now, elsewhere);
     this.pass.update(near.place.blackHole, length(position), seconds);
     this.pass.presence.value = presence;
     return t > 0 || near.over ? 'show' : 'cover';

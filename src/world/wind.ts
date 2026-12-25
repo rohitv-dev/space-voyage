@@ -2,7 +2,7 @@
  * The cloud that a young pulsar's wind blows: rings round its equator, two jets along its axis and a faint nebula round
  * it. Data only. Lengths in light-years from the star. render/wind draws it.
  */
-import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
+import { LIGHT_YEAR, PARSEC } from '../space/units';
 import { cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { celestial } from './directions';
 
@@ -45,7 +45,7 @@ export interface Wind extends WindShape {
   readonly axes: readonly [Vec3, Vec3, Vec3];
 }
 
-const LIGHT_YEAR_IN_PARSECS = LIGHT_YEAR / (MEGAPARSEC / 1e6);
+const LIGHT_YEAR_IN_PARSECS = LIGHT_YEAR / PARSEC;
 /** Light-years across of so many arcseconds at so many parsecs. */
 const across = (arcseconds: number, parsecs: number) => ((arcseconds / 3600) * (Math.PI / 180) * parsecs) / LIGHT_YEAR_IN_PARSECS;
 

@@ -9,6 +9,9 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
+/** A short code that always names the same object, from its seed. */
+export const shortCode = (seed: number): string => seed.toString(36).toUpperCase().slice(0, 5);
+
 /** One seed from several whole numbers, such as a world seed and the coordinates of a cell. */
 export function mixSeed(...parts: number[]): number {
   let h = 0x9e3779b9;

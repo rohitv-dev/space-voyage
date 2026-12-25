@@ -8,9 +8,8 @@ import { length, normalize, scale, sub, type Vec3 } from '../src/space/vec3';
 import { daphnis, earth, saturn } from '../src/world/handcrafted';
 import { Space } from '../src/world/space';
 import type { Place } from '../src/world/types';
-import { cachedCells } from './cachedCells';
+import { step, cells } from './setup';
 
-const step = 1 / 60;
 const held = saturn.radius * saturn.closest;
 /** Level, so that an arrival at no height keeps to the line. */
 const WAY: Vec3 = [1, 0, 0];
@@ -86,7 +85,7 @@ describe('a way round, at the body', () => {
 
 describe('leaving a planet for a moon close behind it', () => {
   it('still ends beside the moon', async () => {
-    const voyage = new Voyage(new Space(cachedCells()), viewFromShot(shots.earth), earth);
+    const voyage = new Voyage(new Space(cells), viewFromShot(shots.earth), earth);
     await voyage.space.settle(voyage.flight.position);
     voyage.jumpTo(saturn);
     // Straight across Saturn from Daphnis, facing it.

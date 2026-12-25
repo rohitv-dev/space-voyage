@@ -1,4 +1,4 @@
-import { smooth } from './galaxyShape';
+import { smooth } from '../space/smooth';
 
 /**
  * One rule for how bright a star is and how it looks, shared by the imagined stars, the real ones and the Sun. The

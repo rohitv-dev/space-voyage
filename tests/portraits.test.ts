@@ -5,15 +5,14 @@ import { readOptions } from '../src/debug/options';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../src/space/vec3';
 import { kindOfStage, ownOf, realShape, RealGalaxies } from '../src/world/catalogue/galaxies';
 import { M51_GLOW, portraitAt, PORTRAITS } from '../src/world/catalogue/portraits';
-import { readGalaxies } from '../src/world/catalogue/read';
 import { celestial } from '../src/world/directions';
 import { axesOf } from '../src/world/home';
 import { armStrength, densityParts, looksOf, ringLift } from '../src/world/galaxyShape';
 import { ageOf } from '../src/world/starCells';
 import { galaxyKind, galaxyShape } from '../src/world/imagined';
+import { loadGalaxies } from './setup';
 
-const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
-const catalogue = readGalaxies(new Uint8Array(file('galaxies.bin')).buffer, JSON.parse(String(file('galaxy-names.json'))) as string[][]);
+const catalogue = loadGalaxies();
 
 describe('portraits of famous galaxies', () => {
   it('leave the stars of every other galaxy where they were', () => {

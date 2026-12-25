@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dot, length, normalize, type Vec3 } from '../src/space/vec3';
-import { edgeWave, KEELER, LEVELS, ringAt, RINGS, ringSun, ringTable, SUN_HEIGHT, TABLE, TEXEL, WAVE } from '../src/world/saturnRings';
+import { edgeWave, KEELER, LEVELS, saturnRingAt, RINGS, ringSun, ringTable, SUN_HEIGHT, TABLE, TEXEL, WAVE } from '../src/world/saturnRings';
 
 const table = ringTable();
 /** The entry of the finest level at a distance from Saturn. */
@@ -8,16 +8,16 @@ const entry = (km: number) => table.subarray(4 * Math.floor((km - RINGS.from) / 
 
 describe('Saturn\'s rings', () => {
   it('have their gaps and edges where they belong', () => {
-    for (const gap of [87491, 133589, 137500]) expect(ringAt(gap).hides).toBe(0);
+    for (const gap of [87491, 133589, 137500]) expect(saturnRingAt(gap).hides).toBe(0);
     expect(entry(133589)[3]).toBe(0); // the Encke gap, in the table too
-    const [c, b, division, a] = [85000, 108000, 119000, 130000].map((km) => ringAt(km).hides);
+    const [c, b, division, a] = [85000, 108000, 119000, 130000].map((km) => saturnRingAt(km).hides);
     expect(b).toBeGreaterThan(0.85);
     expect(a).toBeGreaterThan(division);
     expect(b).toBeGreaterThan(a);
     expect(a).toBeGreaterThan(c);
-    expect(ringAt(136760).hides).toBeGreaterThan(0.5);
-    expect(ringAt(136800).hides).toBe(0);
-    expect(ringAt(140180).hides).toBeGreaterThan(0.5); // the F ring
+    expect(saturnRingAt(136760).hides).toBeGreaterThan(0.5);
+    expect(saturnRingAt(136800).hides).toBe(0);
+    expect(saturnRingAt(140180).hides).toBeGreaterThan(0.5); // the F ring
   });
 
   it('keep the true average at every width of their table', () => {
@@ -31,6 +31,7 @@ describe('Saturn\'s rings', () => {
     }
   });
 
+  // Tests edgeWave, a copy, not the shader that draws the wave (waveAt in render/rings/rings.wgsl.ts): change both together.
   it('raise waves ahead of the moon on the inner edge and behind it on the outer one', () => {
     for (const along of [20, 40, 150, 400]) {
       for (const side of [-1, 1] as const) {

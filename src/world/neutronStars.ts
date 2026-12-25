@@ -3,7 +3,7 @@
  */
 import { horizonRadiusMetres } from '../physics/orbits';
 import { move, type Position } from '../space/frames';
-import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
+import { LIGHT_YEAR, PARSEC } from '../space/units';
 import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { celestial } from './directions';
 import { galaxyAxis } from './imagined';
@@ -70,7 +70,10 @@ const MASSES: Range = [1.2, 2], RADII: Range = [11000, 13000];
 
 const between = ([from, to]: Range, share: number) => from + (to - from) * share;
 
-/** An imagined neutron star, always the same from the same seed. */
+/**
+ * An imagined neutron star, always the same from the same seed. Only tests make any so far: they are planned. Nothing
+ * that draws reads a star's temperature yet.
+ */
 export function makeNeutronStar(seed: number): NeutronStar {
   const random = seededRandom(mixSeed(seed, SALT));
   // All dice at once, so that changing one share changes nothing else.
@@ -84,12 +87,12 @@ export function makeNeutronStar(seed: number): NeutronStar {
   };
 }
 
-export type NeutronStarPlace = Place & { readonly neutronStar: NeutronStar };
+/** unlisted: made, but not yet a place to go to (handcrafted.ts). */
+export type NeutronStarPlace = Place & { readonly neutronStar: NeutronStar; readonly unlisted?: true };
 
 /** Light-years from the Crab at which a flight ends: its rings then fill half the view. Chosen. */
 const WIND_ARRIVAL = 5;
 
-const PARSEC = MEGAPARSEC / 1e6;
 /** Where not measured: assumed. */
 const ASSUMED_MASS = 1.4, ASSUMED_RADIUS = 12000;
 
@@ -109,6 +112,8 @@ interface Real {
   readonly pointing: readonly [number, number];
   /** The cloud its wind blows round it, if it is drawn. */
   readonly wind?: WindShape;
+  /** Left out of the places to go to. */
+  readonly unlisted?: true;
 }
 
 const REAL: readonly Real[] = [
@@ -121,7 +126,7 @@ const REAL: readonly Real[] = [
   // Place: Chandra. Distance: astro-ph/0302374. Turn: arXiv 0812.2960. Axis: Ng & Romani 2008. Temperature chosen.
   {
     name: 'Vela pulsar', aliases: ['PSR B0833-45'], kind: 'young', ascension: [8, 35, 20.6], declination: [-1, 45, 10, 35],
-    parsecs: 293, turn: 0.089, temperature: 7e5, pointing: [131, 64],
+    parsecs: 293, turn: 0.089, temperature: 7e5, pointing: [131, 64], unlisted: true, // until its cloud is drawn
   },
   // Place: Walter et al. 2010, in arXiv 1107.1673. Distance: arXiv 1212.3141. Turn: astro-ph/0612501.
   // Temperature: astro-ph/0204159. Axis unknown, chosen.
@@ -180,6 +185,7 @@ export function neutronStars(sunAt: Position): readonly NeutronStarPlace[] {
       radius: star.radius, closest: 1.3, arrival: { distance: 8, elevation: 0.2 }, axis: star.axis,
       about: about(star, real.parsecs * PARSEC) + (real.wind ? ABOUT_WIND : ''), neutronStar: star,
       ...(real.wind && seenFromHome(real.wind, star, sight)),
+      ...(real.unlisted && { unlisted: real.unlisted }),
     };
   });
 }

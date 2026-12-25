@@ -4,6 +4,7 @@ import { wgsl } from 'three/tsl';
  * The noise and arms of a spiral, for its far picture (cells/web.wgsl.ts) and its volume (galaxy.wgsl.ts). The
  * TypeScript copy is in world/spiral.ts.
  */
+// galaxyHash is copied in world/spiral.ts: change both together.
 export const spiralArms = wgsl(/* wgsl */ `
 // A random number in 0..1 for each whole step of a flat grid.
 fn galaxyHash(p: vec2f, seed: f32) -> f32 {

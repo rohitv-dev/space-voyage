@@ -1,7 +1,7 @@
 import { wgsl } from 'three/tsl';
 import { NUCLEUS } from '../../world/nucleus';
+import { float } from '../wgslNumber';
 
-const float = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const vector = (value: readonly number[]) => `vec3f(${value.map(float).join(', ')})`;
 const { haze, disc, grain } = NUCLEUS, { inner, outer } = disc;
 

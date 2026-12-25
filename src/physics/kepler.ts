@@ -1,7 +1,7 @@
 /** Planets on their ovals around the Sun, from orbital elements. Angles in degrees, distances in au. */
+import { DEGREE } from '../space/units';
 import type { Vec3 } from '../space/vec3';
 
-const DEGREE = Math.PI / 180;
 
 /** Half the long axis, eccentricity, inclination, mean longitude, longitude of perihelion and of the ascending node. */
 export type Elements = readonly [a: number, e: number, inclination: number, longitude: number, perihelion: number, node: number];

@@ -3,7 +3,8 @@ import { createNoise } from '../src/render/blackhole/noise';
 import { cross, dot, length, normalize, type Vec3 } from '../src/space/vec3';
 import type { SmallPicture } from '../src/world/catalogue/portraits';
 import { spiralAt } from '../src/world/spiral';
-import { BULGE_END, FLARE_FROM, looksOf, ringAt, ringLift, shapeVectors, slabTop, smooth, tornYoung, type GalaxyShape } from '../src/world/galaxyShape';
+import { smooth } from '../src/space/smooth';
+import { BULGE_END, FLARE_FROM, looksOf, ringAt, ringLift, shapeVectors, slabTop, tornYoung, type GalaxyShape } from '../src/world/galaxyShape';
 
 const SIZE = 64;
 const data = createNoise(7).image.data as Uint8Array;

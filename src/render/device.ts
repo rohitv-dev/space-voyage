@@ -19,7 +19,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, lost: () => void
   const device = await adapter.requestDevice({
     requiredFeatures: [...REQUIRED, ...OPTIONAL.filter((name) => adapter.features.has(name))],
   });
-  const renderer = new WebGPURenderer({ canvas, device, antialias: false });
+  // No depth: nothing uses it, and compiling ahead would else expect it, so that the first draw built every shader again.
+  const renderer = new WebGPURenderer({ canvas, device, antialias: false, depth: false });
   watchForLoss(renderer, () => { void renderer.setAnimationLoop(null); lost(); });
   await renderer.init();
   if (!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) throw new PlayerError('WebGPU could not be started.');
