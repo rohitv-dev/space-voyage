@@ -240,6 +240,15 @@ async function start(): Promise<void> {
       });
     }).catch((error: unknown) => console.warn(error));
   }
+  // The map of the planets, loaded apart too. None with the text hidden.
+  if (!options.clean && !message.stopped) {
+    void import('./systemmap').then(({ startSystemMap }) => startSystemMap({
+      places: () => voyage.places,
+      position: () => voyage.flight.position,
+      goTo: (goal) => voyage.flyTo(goal),
+      busy: () => jump.busy || message.stopped,
+    })).catch((error: unknown) => console.warn(error));
+  }
   if (store) {
     // The journal, loaded apart so that nothing about it can stop the game.
     void import('./journal').then(({ startJournal }) => startJournal({

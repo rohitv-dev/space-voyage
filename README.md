@@ -67,6 +67,7 @@ With the keyboard:
 | Esc | Stop an automatic flight, close the help, or clear the selection |
 | J | Journal: the places you have been to, and hints to find more |
 | T | Photo mode: hold the moment, look around, zoom, and save a picture |
+| N | Planets: a map and list, near a star that has them. Click one to fly there |
 | V | Sound on or off |
 | H | Show or hide the help |
 | G | Change quality |

@@ -1,0 +1,51 @@
+/* At the top left, where nothing else is offered. The look is the journal's. */
+#system-button { position: fixed; top: 24px; left: 24px; font: 14px/1.4 system-ui, sans-serif; color: #cfc8bf; pointer-events: none; }
+#system-button[hidden] { display: none; }
+#system-button button { min-height: 44px; padding: 5px 12px; background: rgb(8 8 10 / 0.6); border: 1px solid rgb(207 200 191 / 0.15); color: inherit; font: inherit; cursor: pointer; opacity: 0.7; pointer-events: auto; transition: opacity 0.3s; }
+#system-button button:hover, #system-button button:focus-visible { opacity: 1; }
+#system-button kbd { margin-left: 6px; font: 12px/1 system-ui, sans-serif; opacity: 0.7; }
+#system-button p { max-width: 220px; margin: 6px 0 0; font-size: 13px; text-shadow: 0 0 6px #000, 0 0 3px #000; opacity: 0.85; }
+#system-button p:empty { margin: 0; }
+
+/* Shown by the class "open". */
+#system-map { position: fixed; top: 24px; left: 24px; display: flex; flex-direction: column; box-sizing: border-box; width: 600px; max-width: calc(100vw - 48px); max-height: calc(100vh - 160px); padding: 8px 10px 10px; background: rgb(8 8 10 / 0.85); border: 1px solid rgb(207 200 191 / 0.15); color: #cfc8bf; font: 14px/1.4 system-ui, sans-serif; outline: none; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s, visibility 0s 0.3s; }
+#system-map.open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.3s; }
+#system-map header { display: flex; flex: none; justify-content: space-between; align-items: center; gap: 8px; }
+#system-map h2 { margin: 0 4px; font-size: 15px; font-weight: 400; }
+#system-map button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+#system-map button:hover { background: rgb(207 200 191 / 0.06); }
+#system-map button:focus-visible { outline: 1px solid rgb(207 200 191 / 0.55); outline-offset: -1px; }
+#system-map .close { min-width: 44px; min-height: 44px; border: 1px solid rgb(207 200 191 / 0.25); padding: 4px 12px; }
+#system-map .body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 10px; min-height: 0; margin-top: 8px; }
+#system-map figure { margin: 0; min-height: 0; overflow-y: auto; }
+#system-map svg { display: block; width: 100%; height: auto; }
+#system-map figcaption { margin-top: 4px; font-size: 12px; opacity: 0.65; }
+#system-map ul { min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+#system-map .row { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-content: center; align-items: baseline; width: 100%; min-height: 48px; padding: 4px 8px; text-align: left; }
+#system-map .distance { font-size: 12px; opacity: 0.8; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#system-map .type { grid-column: 1 / -1; font-size: 12px; opacity: 0.65; }
+
+#system-map .orbit { fill: none; stroke: rgb(207 200 191 / 0.18); stroke-width: 0.8; }
+#system-map text { fill: #cfc8bf; font: 9px system-ui, sans-serif; paint-order: stroke; stroke: #08080a; stroke-width: 2px; }
+#system-map .planet { cursor: pointer; }
+#system-map .reach { fill: transparent; }
+#system-map .planet:hover .reach, #system-map .planet.lit .reach { stroke: rgb(207 200 191 / 0.6); stroke-width: 1; }
+#system-map .ship { pointer-events: none; }
+#system-map .ship path { fill: #9fc4ff; stroke: #08080a; stroke-width: 1; }
+#system-map .ship.outside path { fill: none; stroke: #9fc4ff; }
+#system-map .ship text { fill: #9fc4ff; }
+
+/* The open panel takes the place of what is under it. The help and the list of places come before it. */
+body:has(#system-map.open) :is(#system-button, #start, #label) { visibility: hidden; }
+body:has(#destinations.open, #help:not([hidden])) :is(#system-map, #system-button) { visibility: hidden; }
+body:has(#veil.on, #message:not([hidden])) :is(#system-map, #system-button) { visibility: hidden; }
+
+/* On a narrow screen the map lies above the list, and both scroll together. */
+@media (max-width: 700px) {
+  #system-map .body { display: block; overflow-y: auto; }
+  #system-map figure { max-width: 360px; margin: 0 auto 8px; overflow: visible; }
+  #system-map ul { overflow: visible; }
+  body:has(#system-map.open) :is(#sights, #heart, #journal-button, #journal-line) { visibility: hidden; }
+}
+@media (max-width: 500px) { #system-button { left: 8px; } #system-map { top: 8px; left: 8px; max-width: calc(100vw - 16px); max-height: calc(100vh - 168px); max-height: calc(100dvh - 168px); } }
+@media (prefers-reduced-motion: reduce) { #system-button button, #system-map, #system-map.open { transition: none; } }

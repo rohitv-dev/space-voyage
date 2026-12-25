@@ -27,7 +27,7 @@ export const BENDING = 'Something unseen is bending the starlight here';
 /** The same by one that a little gas lights. */
 export const BENDING_LIT = 'A black hole with a little hot gas is bending the starlight here';
 /** What the words beside a marked object must not cover. */
-const COVERED = ['#bar [role=toolbar]', '#bar [role=status]:not(:empty)', '#start', '#help', '#label', '#heart', '#destinations', '#journal-button', '#journal'];
+const COVERED = ['#bar [role=toolbar]', '#bar [role=status]:not(:empty)', '#start', '#help', '#label', '#heart', '#destinations', '#journal-button', '#journal', '#system-button', '#system-map'];
 
 export interface Game {
   readonly voyage: Voyage;
