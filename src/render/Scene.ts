@@ -1,5 +1,5 @@
 import type { WebGPURenderer } from 'three/webgpu';
-import { crab, daphnis, handcrafted, sagittariusA, saturn } from '../world/handcrafted';
+import { daphnis, handcrafted, sagittariusA, saturn, winds } from '../world/handcrafted';
 import { quasar, quasarJet } from '../world/quasar';
 import type { Space } from '../world/space';
 import type { Stars } from '../world/stars';
@@ -43,10 +43,10 @@ export class Scene {
     this.hole = new BlackHoleLayer(renderer, this.camera, this.lens, stars, sagittariusA, placedDiscs(handcrafted.places(), sagittariusA));
     this.galaxy = new GalaxyLayer(renderer, this.camera, this.lens.noise);
     this.web = new WebLayer(renderer, this.camera, space);
-    // The trail, the Crab's cloud and a jet never show together: they are far apart, and JetLayer makes way for the cloud.
+    // The trail, a pulsar's cloud and a jet never show together: they are far apart, and JetLayer makes way for the cloud.
     const shared = volumePictures();
     this.trail = new TrailLayer(renderer, this.camera, this.lens.noise, shared);
-    this.wind = new WindLayer(renderer, this.camera, this.lens.noise, shared, crab);
+    this.wind = new WindLayer(renderer, this.camera, this.lens.noise, shared, winds);
     this.bodies = new BodiesLayer(renderer, this.camera, this.lens.noise);
     this.bare = new BareHoleLayer(renderer, this.camera, this.lens, space, this.web, this.trail, this.wind);
     const jet = new JetLayer(renderer, this.camera, quasar, quasarJet, this.lens.noise, shared);

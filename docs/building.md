@@ -23,7 +23,7 @@ Every recipe ends with: `npx vitest run tests/<its file>.test.ts`, then `npx tsc
 2. `tests/neutronStars.test.ts`: add its name to the list in "are found by name" (nearest first), and a row to the table in "stand where they are measured" (same order as `REAL`).
 3. Optional shot in `debug/shots.ts`: `neutron('Its name')`, as `'neutron-star'` does.
 
-Follows by itself: listed, searchable, label text, a point from afar, and the bent ball up close (`render/bare/site.ts`). `unlisted: true` makes it but lists nothing. A cloud (`wind`) is stored on any star but drawn only for the Crab: see Limits.
+Follows by itself: listed, searchable, label text, a point from afar, and the bent ball up close (`render/bare/site.ts`). `unlisted: true` makes it but lists nothing. A cloud round it is data too: a `WindShape` in `world/wind.ts` (copy `VELA_WIND`, sizes in light-years, sources in a comment) and `wind:` on its row. One layer draws the nearest one, and it shows in the bent sky. Add its `shot=` views as `vela` and `vela-inside`, and check `tests/wind.test.ts`.
 
 ### A small black hole with a companion star
 
@@ -89,7 +89,7 @@ Built for one place each. A second one needs the work named:
 
 | Thing | Only for | A second one needs |
 | --- | --- | --- |
-| Pulsar cloud (`render/wind`) | `crab` (`Scene.ts`) | a `WindShape` as `CRAB_WIND`, then a layer (or a layer that takes the nearest) and its `trace` in `SiteSky` |
+| Pulsar cloud (`render/wind`) | any star with `wind`, the nearest one | only a `WindShape`; a new `form` (beside `torus` and `arcs`) needs its own branch in `wind.wgsl.ts` |
 | Trail and shock (`render/trail`) | RBH-1 | its own data in place of `world/runaway.ts`, and `Site.trail` as more than yes or no |
 | Jet (`render/jet`) | nearest of 3C 273 and visited galaxies | it takes any `Jet`; the glare and the distances in `jet.wgsl.ts` were made for 3C 273 |
 | Rings (`render/rings`) | Saturn and Daphnis | a layer with its own table; a gas planet's own rings are data (`body.rings`) |

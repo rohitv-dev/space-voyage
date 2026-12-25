@@ -126,15 +126,14 @@ describe('neutron stars', () => {
     expect(of('PSR J0437-4715').about).toContain('mass and size are measured');
   });
 
-  it('are found by name, the three that are listed, at their real places', () => {
+  it('are found by name, the nearest first, at their real places', () => {
     for (const place of neutronPlaces) {
       expect(searchAll(place.aliases![0], handcrafted.places())[0]).toBe(place);
       expect(place.origin).toBe('handcrafted');
       const same = real.find((one) => one.name === place.name)!;
       expect(length(displacement(place.position, same.position))).toBe(0);
     }
-    expect(neutronPlaces.map((place) => place.name)).toEqual(['RX J1856.5-3754', 'PSR J0437-4715', 'Crab pulsar']);
-    expect(searchAll('Vela pulsar', handcrafted.places())).toEqual([]);
+    expect(neutronPlaces.map((place) => place.name)).toEqual(['RX J1856.5-3754', 'PSR J0437-4715', 'Vela pulsar', 'Crab pulsar']);
   });
 
   it('are sites with a ball, measured in the horizon radii of their mass', () => {

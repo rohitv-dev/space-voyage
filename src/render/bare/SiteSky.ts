@@ -112,7 +112,7 @@ export class SiteSky {
     });
     show.outputNode = texture(this.soft.texture, screenCoordinate.xy.sub(this.face.corner).div(FACE));
     this.softShowQuad = new QuadMesh(show);
-    this.trailQuad = new QuadMesh(this.passMaterial(runawayHome.place.trail!.axes, (ray) => trail.trace(ray)));
+    this.trailQuad = new QuadMesh(this.passMaterial(runawayHome.place.trail!.axes.map((axis) => vec3(...axis)), (ray) => trail.trace(ray)));
     this.windQuad = new QuadMesh(this.passMaterial(wind.axes, (ray) => wind.trace(ray)));
 
     const mean = this.mean = storageTexture(1, 1, FloatType), sky = this.picture = texture(this.atlas.texture);
@@ -222,15 +222,14 @@ export class SiteSky {
   }
 
   /** One pass of a volume seen from the middle: the trail and its shock, or a pulsar's cloud. */
-  private passMaterial(along: readonly Vec3[], trace: TrailLayer['trace']): MeshBasicNodeMaterial {
+  private passMaterial(along: readonly Node<'vec3'>[], trace: TrailLayer['trace']): MeshBasicNodeMaterial {
     const material = new MeshBasicNodeMaterial({
       transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
       depthTest: false, depthWrite: false,
     });
     material.outputNode = Fn(() => {
-      const axes = along.map((axis) => vec3(...axis));
       const light = trace({
-        eye: uniform(new Vector3()), ray: turned(this.faceRay(), axes), pixel: uniform((2 * FACE_SCALE) / FACE),
+        eye: uniform(new Vector3()), ray: turned(this.faceRay(), along), pixel: uniform((2 * FACE_SCALE) / FACE),
         jitter: this.jitter, steps: uniform(120), hidden: uniform(new Vector4(0, 0, 0, 2)),
       }).toVar();
       return vec4(light.xyz.div(PASSES), 1);

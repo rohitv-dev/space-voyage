@@ -12,7 +12,7 @@ import { solarSystem } from './solarSystem';
 import type { GalaxyAxes } from './starCells';
 import type { Survey } from './surveys';
 import { trappist } from './trappist';
-import type { Place, Provider } from './types';
+import type { Place, Provider, Winded } from './types';
 import { sunOffset, universe } from './universe';
 
 export { sunInUniverse, universe } from './universe';
@@ -49,10 +49,12 @@ export const solar = solarSystem(sunPosition);
 export const { sun, earth, moon, saturn, daphnis } = solar;
 export const trappist1 = trappist(sunPosition);
 export const { cygnusX1, hde226868, gaiaBH1, gaiaStar, places: smallHolePlaces } = smallHoles(sunPosition);
-/** The neutron stars that are listed: all whose data does not say otherwise, the nearest first. */
+/** The neutron stars, the nearest first. */
 const fromSun = (place: Place) => length(displacement(sunPosition, place.position));
-export const neutronPlaces = neutronStars(sunPosition).filter((place) => !place.unlisted).sort((a, b) => fromSun(a) - fromSun(b));
-export const crab = neutronPlaces.find((place) => place.name === 'Crab pulsar') as Place & { readonly wind: NonNullable<Place['wind']> };
+export const neutronPlaces = [...neutronStars(sunPosition)].sort((a, b) => fromSun(a) - fromSun(b));
+/** Those with the cloud of a young pulsar round them. */
+export const winds = neutronPlaces.filter((place): place is typeof place & Winded => !!place.wind);
+export const crab = winds.find((place) => place.name === 'Crab pulsar')!;
 
 const GALAXY_RADIUS = 52000; // light-years
 const shape: GalaxyShape = { seed: 3, arms: 4, pitch: 0.22, turn: 0.55, disc: 0.2, thickness: 0.012, bulge: 0.045, bar: 0.16 };

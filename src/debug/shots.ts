@@ -190,11 +190,11 @@ function overSaturn(radii: number, height: number, turn: number): Vec3 {
   return scale(add(scale(flat, Math.cos(h)), scale(pole, Math.sin(h))), radii * saturn.radius);
 }
 
-/** On the side of the Sun from the Crab, at so much of the distance where a flight to it ends. */
-function fromHome(share: number) {
-  const [pole, out, side] = basis(crab), way = crab.arrival.way!, degrees = 180 / Math.PI;
+/** On the side of the Sun from a pulsar with a cloud, at so much of the distance where a flight to it ends. */
+function fromHome(place: Place, share: number) {
+  const [pole, out, side] = basis(place), way = place.arrival.way!, degrees = 180 / Math.PI;
   return {
-    place: crab, distance: share * crab.arrival.distance, elevation: Math.asin(dot(way, pole)) * degrees,
+    place, distance: share * place.arrival.distance, elevation: Math.asin(dot(way, pole)) * degrees,
     round: Math.atan2(dot(way, side), dot(way, out)) * degrees,
   };
 }
@@ -215,9 +215,13 @@ export const shots = {
   'neutron-star': { place: neutron('RX J1856.5-3754'), distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
   pulsar: { place: neutron('PSR J0437-4715'), distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
   /** The Crab's rings as a flight ends, then from inside its cloud (the dearest), and its star. */
-  crab: { ...fromHome(1), yaw: 0, pitch: 0, fov: 50 },
-  'crab-inside': { ...fromHome(0.3), yaw: 0, pitch: 0, fov: 50 },
+  crab: { ...fromHome(crab, 1), yaw: 0, pitch: 0, fov: 50 },
+  'crab-inside': { ...fromHome(crab, 0.3), yaw: 0, pitch: 0, fov: 50 },
   'crab-star': { place: crab, distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
+  /** The same of Vela. */
+  vela: { ...fromHome(neutron('Vela pulsar'), 1), yaw: 0, pitch: 0, fov: 50 },
+  'vela-inside': { ...fromHome(neutron('Vela pulsar'), 0.3), yaw: 0, pitch: 0, fov: 50 },
+  'vela-star': { place: neutron('Vela pulsar'), distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
   /** Where the game starts: 20,000 km above Earth. */
   earth: { place: earth, distance: 4.14, elevation: 12, round: 62, yaw: -9, pitch: 3, fov: 50 },
   moon: { place: moon, distance: 4, elevation: 8, round: 60, yaw: 0, pitch: 0, fov: 50 },

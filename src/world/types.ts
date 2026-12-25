@@ -197,3 +197,6 @@ export interface Provider {
 }
 
 export const UP: Vec3 = [0, 1, 0];
+
+/** A place with the cloud of a young pulsar round it. */
+export type Winded = Place & { readonly wind: Wind };

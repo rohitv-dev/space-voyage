@@ -8,7 +8,7 @@ import { LIGHT_YEAR } from '../../space/units';
 import { dot, length, scale, type Vec3 } from '../../space/vec3';
 import { smooth } from '../../space/smooth';
 import { jetKnots, KNOTS, quasarJet, type Jet } from '../../world/quasar';
-import { crab } from '../../world/handcrafted';
+import { winds } from '../../world/handcrafted';
 import { runawayTrail } from '../../world/runaway';
 import type { BlackHole, Place } from '../../world/types';
 import { cameraRay, type Camera } from '../Camera';
@@ -149,7 +149,7 @@ export class JetLayer implements Layer {
     const { jet, galaxy, share } = nearest, { pixelAngle } = this.camera;
     const inside = jet.inside && galaxy ? smooth(0, 1, (1 - length(from(galaxy, pose.position))) / INWARD) : 1;
     // A pulsar's cloud uses the same pictures. Only a visited galaxy's jet a few pixels long could show beside it.
-    const clouded = windShare(crab, pose.position, pixelAngle.value) > 0;
+    const clouded = winds.some((place) => windShare(place, pose.position, pixelAngle.value) > 0);
     const presence = clouded ? 0 : smooth(...SHOWS, jet.length / apart / pixelAngle.value) * share * inside;
     this.jetShows = presence > 0;
     if (this.jetShows) {

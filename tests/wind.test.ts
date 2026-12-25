@@ -12,11 +12,13 @@ import { LIGHT_YEAR } from '../src/space/units';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../src/space/vec3';
 import { searchAll } from '../src/ui/search';
 import { celestial } from '../src/world/directions';
-import { crab, handcrafted, sun, sunPosition } from '../src/world/handcrafted';
+import { crab, handcrafted, sun, sunPosition, winds } from '../src/world/handcrafted';
 import { quasar, quasarJet } from '../src/world/quasar';
 import { runawayTrail } from '../src/world/runaway';
 import { whereabouts } from '../src/world/whereabouts';
 import { WISP_PERIOD } from '../src/world/wind';
+
+const vela = winds.find((place) => place.name === 'Vela pulsar')!;
 
 const degrees = 180 / Math.PI;
 const way = displacement(sunPosition, crab.position), sight = normalize(way);
@@ -97,7 +99,8 @@ describe('the Crab\'s cloud', () => {
     // Time, and the drift made of it, only say where noise is read: nothing brightens or dims by them.
     const timed = body.split('\n').filter((line) => /\b(phase|drift)\b/.test(line));
     expect(timed.length).toBeGreaterThan(0);
-    for (const line of timed) if (line.trim() !== 'let drift = phase;') expect(line).toContain('textureSampleLevel');
+    // q is such a place too: the veil's noise is read there.
+    for (const line of timed) if (!/^(let drift = phase;$|q = vec3f\()/.test(line.trim())) expect(line).toContain('textureSampleLevel');
     // Whole turns of the noise, which repeats, so that the end of a period looks as its start.
     for (const [, times] of body.matchAll(/([\d.]+) \* (?:phase|drift)\b/g)) expect(Number(times) % 1).toBe(0);
     expect(WISP_PERIOD).toBeGreaterThanOrEqual(30);
@@ -106,5 +109,47 @@ describe('the Crab\'s cloud', () => {
   it('is found by name, and says what is measured and that it does not flash', () => {
     for (const name of ['Crab pulsar', 'Crab Nebula', 'PSR B0531+21']) expect(searchAll(name, handcrafted.places())[0]).toBe(crab);
     for (const words of ['turns 30 times a second.', 'shown steady, without flashing', 'measured', 'imagined']) expect(crab.about).toContain(words);
+  });
+});
+
+describe('Vela\'s cloud', () => {
+  const [, axis, z] = vela.wind.axes;
+  const home = displacement(sunPosition, vela.position), toStar = normalize(home);
+
+  it('has two arcs of the measured size, one above and one below the equator', () => {
+    const [first, second] = vela.wind.rings;
+    // Arcseconds across at the measured distance.
+    const seen = (lightYears: number) => ((lightYears * LIGHT_YEAR) / length(home)) * degrees * 3600;
+    expect(seen(first.radius)).toBeCloseTo(21.25, 1);
+    expect(seen(second.radius)).toBeCloseTo(21.25, 1);
+    expect(seen(first.height - second.height)).toBeCloseTo(11.6, 1);
+  });
+
+  it('is brighter and whole on the side towards home, with its long jet leading away and its short one towards us', () => {
+    expect(dot(axis, toStar)).toBeLessThan(0);
+    expect(dot(scale(z, vela.wind.near), toStar)).toBeLessThan(0);
+    expect(vela.wind.jet.toward).toBe(-1);
+    expect(vela.wind.jet.back).toBeLessThan(vela.wind.jet.length / 3);
+    expect(vela.wind.jet.length).toBe(0.7);
+  });
+
+  it('is where a flight ends, named there, and fades in only well on the way', () => {
+    const end = displacement(vela.position, sun.position);
+    const near = move(vela.position, scale(normalize(end), vela.wind.arrival * LIGHT_YEAR));
+    expect(vela.arrival.distance * vela.radius).toBeCloseTo(vela.wind.arrival * LIGHT_YEAR, -3);
+    expect(whereabouts(handcrafted.places(), near)).toBe(vela);
+    expect(windShare(vela, sun.position, PIXEL)).toBe(0);
+    expect(windShare(vela, near, PIXEL)).toBe(1);
+  });
+
+  it('is never drawn with the Crab\'s: they are too far apart for both to show', () => {
+    expect(winds).toHaveLength(2);
+    expect(windShare(crab, vela.position, PIXEL)).toBe(0);
+    expect(windShare(vela, crab.position, PIXEL)).toBe(0);
+  });
+
+  it('is found by name, and says what is measured', () => {
+    for (const name of ['Vela pulsar', 'PSR B0833-45']) expect(searchAll(name, handcrafted.places())[0]).toBe(vela);
+    for (const words of ['turns 11 times a second.', 'shown steady, without flashing', 'gas speed of its arcs', 'imagined']) expect(vela.about).toContain(words);
   });
 });

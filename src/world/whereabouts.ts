@@ -14,6 +14,9 @@ const AROUND = 1.2;
 /** The place named holds on until the camera is this much further, and a rival must be this much nearer. */
 const HOLD = 1.05;
 
+/** A pulsar's cloud names the surroundings throughout, and from a little beyond where a flight to it ends. */
+const windReach = ({ wind, arrival, radius }: Place) => Math.max(2 * wind!.cloud.half * LIGHT_YEAR, 1.5 * arrival.distance * radius);
+
 interface Kind {
   readonly is: (place: Place) => boolean;
   /** How far from its middle it can be where the camera is, in metres. */
@@ -24,7 +27,7 @@ interface Kind {
 
 /** In order: what names the camera's surroundings first comes first. */
 const KINDS: readonly Kind[] = [
-  { is: (p) => !!(p.body || p.blackHole || p.neutronStar || p.moonlet), limit: (p) => (p.wind ? 2 * p.wind.cloud.half * LIGHT_YEAR : REACH), rank: room },
+  { is: (p) => !!(p.body || p.blackHole || p.neutronStar || p.moonlet), limit: (p) => (p.wind ? windReach(p) : REACH), rank: room },
   // Near a companion, though also inside its larger neighbour.
   { is: (p) => p.galaxy?.host !== undefined, limit: (p) => COMPANION_REACH * p.radius, rank: (p, _, distance) => distance / p.radius },
   { is: (p) => !!p.galaxy, limit: (p) => AROUND * p.radius, rank: (p, _, distance) => distance / p.radius },

@@ -10,7 +10,7 @@ import { galaxyAxis } from './imagined';
 import { mixSeed, seededRandom } from './random';
 import { starFrame } from './solarSystem';
 import type { Place } from './types';
-import { CRAB_WIND, setWind, skyNorth, type WindShape } from './wind';
+import { CRAB_WIND, setWind, skyNorth, VELA_WIND, type WindShape } from './wind';
 
 export type NeutronStarKind = 'quiet' | 'young' | 'fast' | 'magnetar';
 
@@ -87,11 +87,7 @@ export function makeNeutronStar(seed: number): NeutronStar {
   };
 }
 
-/** unlisted: made, but not yet a place to go to (handcrafted.ts). */
-export type NeutronStarPlace = Place & { readonly neutronStar: NeutronStar; readonly unlisted?: true };
-
-/** Light-years from the Crab at which a flight ends: its rings then fill half the view. Chosen. */
-const WIND_ARRIVAL = 5;
+export type NeutronStarPlace = Place & { readonly neutronStar: NeutronStar };
 
 /** Where not measured: assumed. */
 const ASSUMED_MASS = 1.4, ASSUMED_RADIUS = 12000;
@@ -112,8 +108,6 @@ interface Real {
   readonly pointing: readonly [number, number];
   /** The cloud its wind blows round it, if it is drawn. */
   readonly wind?: WindShape;
-  /** Left out of the places to go to. */
-  readonly unlisted?: true;
 }
 
 const REAL: readonly Real[] = [
@@ -126,7 +120,7 @@ const REAL: readonly Real[] = [
   // Place: Chandra. Distance: astro-ph/0302374. Turn: arXiv 0812.2960. Axis: Ng & Romani 2008. Temperature chosen.
   {
     name: 'Vela pulsar', aliases: ['PSR B0833-45'], kind: 'young', ascension: [8, 35, 20.6], declination: [-1, 45, 10, 35],
-    parsecs: 293, turn: 0.089, temperature: 7e5, pointing: [131, 64], unlisted: true, // until its cloud is drawn
+    parsecs: 293, turn: 0.089, temperature: 7e5, pointing: [131, 64], wind: VELA_WIND,
   },
   // Place: Walter et al. 2010, in arXiv 1107.1673. Distance: arXiv 1212.3141. Turn: astro-ph/0612501.
   // Temperature: astro-ph/0204159. Axis unknown, chosen.
@@ -161,12 +155,12 @@ function about(star: NeutronStar, metres: number): string {
 }
 
 /** What is added for a star with a cloud. */
-const ABOUT_WIND = ' It is shown steady, without flashing. The place, distance, turning and the tilt and size of its rings are'
+const aboutWind = ({ measured }: WindShape) => ` It is shown steady, without flashing. The place, distance, turning and ${measured} are`
   + ' measured; colours, threads and the cloud are imagined. Rings and jets as X-ray telescopes see them, moving faster than real.';
 
 /** Where a flight ends at a star with a cloud: on the side of the Sun, north up, as its pictures are. */
 function seenFromHome(wind: WindShape, star: NeutronStar, sight: Vec3): Pick<Place, 'arrival' | 'axis' | 'wind'> {
-  const arrival = { distance: (WIND_ARRIVAL * LIGHT_YEAR) / star.radius, elevation: 0, way: scale(sight, -1) };
+  const arrival = { distance: (wind.arrival * LIGHT_YEAR) / star.radius, elevation: 0, way: scale(sight, -1) };
   return { arrival, axis: skyNorth(sight), wind: setWind(wind, star.axis, sight) };
 }
 
@@ -183,9 +177,8 @@ export function neutronStars(sunAt: Position): readonly NeutronStarPlace[] {
       name: real.name, aliases: real.aliases, origin: 'handcrafted',
       position: starFrame(move(sunAt, scale(sight, real.parsecs * PARSEC))),
       radius: star.radius, closest: 1.3, arrival: { distance: 8, elevation: 0.2 }, axis: star.axis,
-      about: about(star, real.parsecs * PARSEC) + (real.wind ? ABOUT_WIND : ''), neutronStar: star,
+      about: about(star, real.parsecs * PARSEC) + (real.wind ? aboutWind(real.wind) : ''), neutronStar: star,
       ...(real.wind && seenFromHome(real.wind, star, sight)),
-      ...(real.unlisted && { unlisted: real.unlisted }),
     };
   });
 }
