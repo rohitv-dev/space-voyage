@@ -10,7 +10,7 @@ import {
 import type { Stars } from '../../world/stars';
 import type { Lens } from '../blackhole/lightTable';
 import type { Camera, Eye } from '../Camera';
-import { placeHomeStar, readHomeStarLight } from '../runaway/runaway.wgsl';
+import { placeHomeStar, readHomeStarLight } from '../bare/bare.wgsl';
 import { storageTexture } from '../textures';
 import { LENS_SIZE, lensEntry, placeStar, readStarLight } from './sky.wgsl';
 
@@ -42,6 +42,8 @@ export class StarField {
   private readonly mesh: Mesh;
   private readonly source: StorageBufferAttribute;
   private readonly count = uniform(0, 'uint');
+  /** All of a home's stars are still to be sent. */
+  private whole = false;
   /** Three.js wants one, though the shader places the stars itself. */
   private readonly unused = new OrthographicCamera();
 
@@ -134,10 +136,22 @@ export class StarField {
   /** Sends a home's stars again, after they changed. */
   refresh(): void {
     this.count.value = this.stars.count;
+    this.source.clearUpdateRanges(); // all of it
+    this.source.needsUpdate = true;
+    this.whole = true;
+  }
+
+  /** Sends one number of a home's stars again. */
+  changed(index: number): void {
+    // A range would cut the upload still to come down to that range.
+    if (!this.whole) this.source.addUpdateRange(index, 1);
     this.source.needsUpdate = true;
   }
 
-  place(): void { this.renderer.compute([this.lensNode, this.clearNode, this.placeNode]); }
+  place(): void {
+    this.renderer.compute([this.lensNode, this.clearNode, this.placeNode]);
+    this.whole = false; // the compute has sent what was waiting
+  }
 
   draw(): void {
     const { autoClear } = this.renderer;

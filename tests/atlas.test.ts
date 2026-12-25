@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACES } from '../src/render/runaway/atlas';
+import { FACES } from '../src/render/bare/atlas';
 import { cross } from '../src/space/vec3';
 
 describe('the sky round a point', () => {

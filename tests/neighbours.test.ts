@@ -67,12 +67,12 @@ describe('a flight between neighbouring galaxies', () => {
     }
     await voyage.settle();
     // Look around until a star with planets is in the middle of the view.
-    const found = () => (voyage.visited as readonly { place: Place; planets?: readonly Place[] }[]).find((visit) => visit.planets?.length);
+    const found = () => (voyage.visited as readonly { place: Place; within?: readonly Place[] }[]).find((visit) => visit.within?.length);
     for (let i = 0; i < 3000 && !found(); i++) {
       voyage.step({ ...still, turn: [0.05, 0.03, 0] }, 1 / 60);
       await Promise.resolve();
       voyage.lookedAt();
     }
-    await fly(voyage, found()!.planets![0]);
+    await fly(voyage, found()!.within![0]);
   }, 120000);
 });

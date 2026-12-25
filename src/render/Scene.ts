@@ -13,7 +13,7 @@ import { WebLayer } from './cells/WebLayer';
 import type { Layer, Moment, RunPass } from './Layer';
 import { JetLayer } from './jet/JetLayer';
 import { RingsLayer } from './rings/RingsLayer';
-import { RunawayLayer } from './runaway/RunawayLayer';
+import { BareHoleLayer } from './bare/BareHoleLayer';
 import { GalaxyLayer } from './galaxy/GalaxyLayer';
 import { Finish } from './post/Finish';
 import type { Detail } from './quality';
@@ -27,7 +27,7 @@ export class Scene {
   readonly galaxy: GalaxyLayer;
   private readonly web: WebLayer;
   private readonly trail: TrailLayer;
-  private readonly runaway: RunawayLayer;
+  private readonly bare: BareHoleLayer;
   private readonly bodies: BodiesLayer;
   private readonly jet: JetLayer;
   private readonly rings: RingsLayer;
@@ -38,17 +38,17 @@ export class Scene {
 
   constructor(private readonly renderer: WebGPURenderer, space: Space, stars: Stars) {
     this.lens = { table: createLightTable(renderer), noise: createNoise(7) };
-    this.hole = new BlackHoleLayer(renderer, this.camera, this.lens, stars, sagittariusA, [{ place: quasar, axes: quasarJet.axes }]);
+    this.hole = new BlackHoleLayer(renderer, this.camera, this.lens, stars, sagittariusA, [{ key: 'g:3c273', place: quasar, axes: quasarJet.axes }]);
     this.galaxy = new GalaxyLayer(renderer, this.camera, this.lens.noise);
     this.web = new WebLayer(renderer, this.camera, space);
-    const shared = volumePictures(); // the trail and the jet are 2 billion light-years apart, so never show together
+    const shared = volumePictures(); // the trail and a jet never show together: 3C 273 is 2 billion light-years off, others see jetsOf
     this.trail = new TrailLayer(renderer, this.camera, this.lens.noise, shared);
     this.bodies = new BodiesLayer(renderer, this.camera, this.lens.noise);
-    this.runaway = new RunawayLayer(renderer, this.camera, this.lens, space, this.web, this.trail);
+    this.bare = new BareHoleLayer(renderer, this.camera, this.lens, space, this.web, this.trail);
     this.jet = new JetLayer(renderer, this.camera, quasar, quasarJet, this.lens.noise, shared);
     this.rings = new RingsLayer(renderer, this.camera, this.lens.noise, saturn, daphnis);
     this.bodies.relight = (place) => this.rings.lightOf(place);
-    this.layers = [this.web, this.galaxy, this.trail, new StarLayer(renderer, this.camera, space), this.runaway, this.hole, this.jet, this.bodies, this.rings];
+    this.layers = [this.web, this.galaxy, this.trail, new StarLayer(renderer, this.camera, space), this.bare, this.hole, this.jet, this.bodies, this.rings];
     this.finish = new Finish(renderer);
   }
 
@@ -85,7 +85,7 @@ export class Scene {
     if (first > this.layers.indexOf(this.jet)) this.jet.reset();
     renderer.setRenderTarget(finish.target);
     // Alpha says how much glow may show. A covering black hole sets its own; planets and stars leave it alone.
-    const hole = this.layers[first] === this.hole || this.layers[first] === this.runaway;
+    const hole = this.layers[first] === this.hole || this.layers[first] === this.bare;
     renderer.setClearColor(0, presence[first] === 'cover' && hole ? 0 : 1);
     renderer.clear();
     renderer.autoClear = false; // layers add to each other

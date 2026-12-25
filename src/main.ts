@@ -59,7 +59,7 @@ async function start(): Promise<void> {
   if (options.named) {
     const entry = space.catalogue!.byName(options.named.name);
     if (!entry) throw new Error(`Unknown star or galaxy "${options.named.name}"`);
-    beside = voyage.standBeside(entry, options.named.view);
+    beside = voyage.standBeside(entry, options.named.view, options.named.hole);
     opening = options.named.view(beside);
   }
   // An address with options of the game's, as every tool has, neither comes back to where the player was nor saves it.

@@ -161,13 +161,13 @@ export class Pace {
 
   /**
    * The room with the visited places counted. Each counts by how far it has taken over, evenly in ratios. A galaxy
-   * counts in full only near it or in the way, by wide and stopping as in realRoom.
+   * counts in full only near it or in the way, by wide and stopping as in realRoom, and so does its black hole.
    */
   private slowed(pace: number, wide?: boolean, stopping = false): number {
     const { position } = this.ship.flight;
-    return this.visits.list.reduce((least, { place, planets, paced, kind }) => [place, ...planets].reduce((low, one) => {
+    return this.visits.list.reduce((least, { place, within, paced, kind }) => [place, ...within].reduce((low, one) => {
       let own = room(one, position);
-      if (kind === 'galaxy') own = this.counted(own, length(displacement(one.position, position)), one, one.radius, wide, stopping);
+      if (kind === 'galaxy') own = this.counted(own, length(displacement(place.position, position)), place, place.radius, wide, stopping);
       return own < pace ? Math.min(low, pace * (own / pace) ** paced) : low;
     }, least), pace);
   }

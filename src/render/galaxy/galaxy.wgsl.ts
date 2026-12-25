@@ -1,6 +1,7 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { BEND_SPAN, BULGE_END, FINE_STARS, FLARE_FROM, HAZY_STARS, SLAB, STARS, TORN_YOUNG } from '../../world/galaxyShape';
 import { volumeDepth } from '../volume.wgsl';
+import { nucleusLight } from './nucleus.wgsl';
 import { spiralArms } from './spiral.wgsl';
 
 const float = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
@@ -468,6 +469,7 @@ fn traceGalaxy(
   noise: texture_3d<f32>, s: sampler, eye: vec3f, ray: vec3f, plan: vec4f, build: vec4f, look: vec4f, ring: vec4f, glow: vec4f,
   more: vec4f, ramps: vec4f, tear: vec4f, bendX: vec4f, bendZ: vec4f, haze: f32, beaded: f32, brightness: f32, jitter: f32, maxSteps: f32, hidden: vec4f, givesWay: f32, spiral: f32,
   ball: vec4f, toward: vec4f, side: vec4f, leading: f32, cloud: vec4f,
+  core: vec4f, coreDisc: vec4f, coreAside: vec4f,
 ) -> vec4f {
   volumeDepth = -1.0;
   // Well inside a planet's disc, nothing of this is seen.
@@ -494,13 +496,16 @@ fn traceGalaxy(
   let middle = -dot(eye.xz, ray.xz) / flat;
   let miss = eye.xz + ray.xz * middle;
   let half2 = (1.1025 - dot(miss, miss)) / flat;
+  // Of its own light: nothing of the galaxy dims it, nor its brightness.
+  var nucleus = vec3f(0.0);
+  if (core.w > 0.0) { nucleus = nucleusLight(core.xyz, ray, core.w, coreDisc, coreAside) * nucleusGrain(core.xyz, ray); }
   let other = companionAt(noise, s, eye, ray, shape, ball, toward, side);
   let start = max(max(min(a, b), middle - sqrt(max(half2, 0.0))), 0.0);
   let end = min(max(a, b), middle + sqrt(max(half2, 0.0)));
   // Past the slab, only the companion shows.
   if (half2 <= 0.0 || end <= start) {
     volumeDepth = other.at;
-    return vec4f(other.light * brightness, other.clear.g);
+    return vec4f(other.light * brightness + nucleus, other.clear.g);
   }
   var waiting = other.at >= 0.0;
 
@@ -517,7 +522,7 @@ fn traceGalaxy(
   let passing = eye + ray * closest;
   while (t < end && steps < maxSteps * 1.6 && clear.g > 0.02) {
     let y = eye.y + ray.y * t;
-    let core = length(eye + ray * t);
+    let fromMiddle = length(eye + ray * t);
     var thin = (0.45 * shape.thickness + 0.4 * abs(y)) / max(abs(ray.y), 0.12);
     // The ring is thin and torn: short steps where the ray is in it, or nears its bent plane.
     var ringed = false;
@@ -532,7 +537,7 @@ fn traceGalaxy(
       }
       ringed = abs(aloft) < 4.0 * shape.thickness;
     }
-    let width = min(max(min(thin, 0.05 + 0.3 * core), max(3e-3, grow * (t - start) * 0.9)), 0.2) * 34.0 / maxSteps;
+    let width = min(max(min(thin, 0.05 + 0.3 * fromMiddle), max(3e-3, grow * (t - start) * 0.9)), 0.2) * 34.0 / maxSteps;
     // A fine ring is narrow: shorter steps yet close to it.
     let close = shape.fine > 0.0 && abs(off) < 2.5 * shape.ringWidth && abs(y) < 2.5 * shape.thickness;
     let short = select(0.022, 0.009, close);
@@ -571,5 +576,5 @@ fn traceGalaxy(
   }
   // Never very near: one grain of dust close by would make its neighbours take their past from a wrong place.
   if (depth.y > 1e-7) { volumeDepth = max(depth.x / depth.y, 0.05); }
-  return vec4f(light * brightness, clear.g);
-}`, [galaxyMatter, ringStretch, companionAt, volumeDepth]);
+  return vec4f(light * brightness + nucleus, clear.g);
+}`, [galaxyMatter, ringStretch, companionAt, volumeDepth, nucleusLight]);

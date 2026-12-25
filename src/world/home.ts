@@ -9,6 +9,7 @@ import { sidesOf, TO_CENTRE } from './directions';
 import type { GalaxyShape } from './galaxyShape';
 import { crowdNearSun, milkyWay, milkyWayAxes, sunPosition, surveys } from './handcrafted';
 import { quasarGalaxy } from './quasar';
+import { DISC_GALAXY, discPlane } from './nucleus';
 import { mixSeed } from './random';
 import { leftGalaxy, runawayHome } from './runaway';
 import { STAR_SIZES, type GalaxyAxes } from './starCells';
@@ -62,17 +63,27 @@ export const milkyWayHome: Home = {
   },
 };
 
-/** The home of another galaxy, which no survey or catalogue of stars reaches. id: what the galaxy is for good. */
-export function homeOf(place: Galaxy, id: Identity): Home {
+/** Home.key of another galaxy than the Milky Way. */
+export const homeKey = (id: Identity): string =>
+  (id.from === 'catalogue' ? `g:${id.key}` : `c:${id.level},${id.x},${id.y},${id.z},${id.index}`);
+
+/**
+ * The home of another galaxy, which no survey or catalogue of stars reaches. id: what the galaxy is for good.
+ * cusp: its stars crowd towards the centre.
+ */
+export function homeOf(place: Galaxy, id: Identity, cusp?: true): Home {
   if (place === milkyWay) return milkyWayHome;
-  const key = id.from === 'catalogue' ? `g:${id.key}` : `c:${id.level},${id.x},${id.y},${id.z},${id.index}`;
+  const key = homeKey(id);
   const seed = mixSeed(WORLD_SEED, ...[...key].map((letter) => letter.charCodeAt(0)));
   // A companion's stars come before its neighbour's near it, though the camera is then well inside that one.
   const holds: Home['holds'] = place.galaxy.host === undefined ? undefined
     : (at, held) => distance(place, at) < place.radius * COMPANION_REACH * (held ? KEEPS : 1);
   return {
     key, place, ...ball(place), holds,
-    recipe: { kind: 'stars', key, settings: [seed, place.galaxy, axesOf(place), { crowding: crowdNearSun, colours: 'byPlace' }] },
+    recipe: {
+      kind: 'stars', key: cusp ? `${key} cusp` : key,
+      settings: [seed, place.galaxy, axesOf(place), { crowding: crowdNearSun, colours: 'byPlace', cusp, disc: cusp && key === DISC_GALAXY ? discPlane(place, sunPosition) : undefined }],
+    },
   };
 }
 

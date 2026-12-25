@@ -50,7 +50,7 @@ With the keyboard:
 | Q / E | Roll |
 | Shift | Fly faster |
 | F | Fly to what you look at, or stop |
-| B | Fly to the black hole of the galaxy you are in |
+| B | Fly to the black hole of the galaxy you are in or have just reached |
 | Esc | Stop an automatic flight, close the help, or clear the selection |
 | H | Show or hide the help |
 | G | Change quality |

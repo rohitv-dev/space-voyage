@@ -1,3 +1,5 @@
+// @ts-expect-error the game has no Node types; only this test reads files
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { shots, viewFromShot } from '../src/debug/shots';
 import type { FlightInput } from '../src/flight/flight';
@@ -6,6 +8,8 @@ import { turnView, type Axes } from '../src/flight/flight';
 import { HeartOffer } from '../src/game/heart';
 import { readSpot, writeSpot } from '../src/game/spot';
 import { Voyage } from '../src/game/Voyage';
+import { searchAll } from '../src/ui/search';
+import { readGalaxies } from '../src/world/catalogue/read';
 import { displacement, move, rebase } from '../src/space/frames';
 import { AU, LIGHT_YEAR, MEGAPARSEC } from '../src/space/units';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../src/space/vec3';
@@ -91,12 +95,12 @@ describe('a voyage', () => {
   it('picks an imagined star looked at straight on, and not one of its planets beside it', async () => {
     const voyage = await begin(shots['milky-way-inside'], shots['milky-way-inside'].place);
     // Look around until an imagined star with planets is in the middle of the view.
-    const found = () => (voyage.visited as readonly { place: Place; planets?: readonly Place[] }[]).find((visit) => visit.planets?.length);
+    const found = () => (voyage.visited as readonly { place: Place; within?: readonly Place[] }[]).find((visit) => visit.within?.length);
     for (let i = 0; i < 2000 && !found(); i++) {
       voyage.step({ ...still, turn: [0.05, 0.03, 0] }, step);
       voyage.lookedAt();
     }
-    const star = found()!.place, planets = found()!.planets!;
+    const star = found()!.place, planets = found()!.within!;
     // From 20 astronomical units the star is a small dot, and its planets are within a few degrees of it.
     voyage.standBeside(star, () => viewFromShot({ ...shots.earth, place: star, distance: (20 * AU) / star.radius, elevation: 0, yaw: 0, pitch: 0 }));
     await voyage.settle();
@@ -575,16 +579,35 @@ describe('the offer of a galaxy\'s black hole', () => {
     expect(heart.offer(voyage)?.hole).toBe(sagittariusA);
   }, 30000);
 
-  it('is made only inside the galaxy, and does not flicker at its edge', async () => {
+  it('is made as far out as a flight to the galaxy ends, and does not flicker at the edge', async () => {
     const voyage = await begin(shots.earth, earth), heart = new HeartOffer();
     const at = (radii: number) => {
       put(voyage, milkyWay, radii * milkyWay.radius);
       return heart.offer(voyage)?.galaxy;
     };
-    expect(at(1.02)).toBeUndefined();
-    expect(at(0.99)).toBe(milkyWay);
-    expect(at(1.02)).toBe(milkyWay);
-    expect(at(1.1)).toBeUndefined();
-    expect(at(1.02)).toBeUndefined();
+    const ends = milkyWay.arrival.distance;
+    expect(at(1.07 * ends)).toBeUndefined();
+    expect(at(1.04 * ends)).toBe(milkyWay);
+    expect(at(1.07 * ends)).toBe(milkyWay);
+    expect(at(1.15 * ends)).toBeUndefined();
+    expect(at(1.07 * ends)).toBeUndefined();
+
+    const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
+    const galaxies = readGalaxies(new Uint8Array(file('galaxies.bin')).buffer, JSON.parse(String(file('galaxy-names.json'))));
+    const space = new Space((recipe) => (recipe.kind === 'stars'
+      ? (wanted) => Promise.resolve(new Float32Array(wanted.length * cook(starRecipe).capacity * STRIDE))
+      : cells(recipe)), { galaxies });
+    const there = new Voyage(space, viewFromShot(shots.earth), earth);
+    there.jumpTo(searchAll('Andromeda Galaxy', there.places, space.catalogue)[0]);
+    await there.settle();
+    const away = new HeartOffer();
+    expect(away.offer(there)?.galaxy.name).toBe('Andromeda Galaxy');
+
+    // A flight ends further out than the Milky Way becomes the home of the stars, and its hole is offered still.
+    there.flyTo(milkyWay);
+    for (let i = 0; i < 90 * 60 && there.trip; i++) await go(there, still);
+    expect(there.trip).toBeUndefined();
+    expect(distance(there, milkyWay)).toBeGreaterThan(milkyWay.radius + 65536 * LIGHT_YEAR);
+    expect(away.offer(there)?.hole).toBe(sagittariusA);
   });
 });

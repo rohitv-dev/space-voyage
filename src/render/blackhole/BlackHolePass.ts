@@ -34,6 +34,8 @@ export class BlackHolePass {
   private readonly frame = uniform(0);
   private readonly truthFlag = uniform(0);
   private readonly speck = uniform(new Vector2());
+  private readonly wash = uniform(new Vector4(1, 1, 1, 0));
+  private readonly own = uniform(new Vector2(0, 1));
   /** Size of the traced image. It can shrink at any moment, since its textures keep room for the largest. */
   private readonly traced = uniform(new Vector2(1, 1));
   private readonly small = [storageTexture(), storageTexture()];
@@ -89,7 +91,7 @@ export class BlackHolePass {
       const direction = cameraRay({ screen: at.div(size), ...aim });
       material.outputNode = (compositeBlackHole({
         direct: textureLoad(history[target], at.toIVec2()),
-        stars: textureLoad(sky, at.toIVec2()), ...shared, direction, pixelAngle, speck: this.speck,
+        stars: textureLoad(sky, at.toIVec2()), ...shared, direction, pixelAngle, speck: this.speck, wash: this.wash, own: this.own,
       }) as unknown as Node<'vec4'>).mul(this.presence);
       return new QuadMesh(material);
     });
@@ -130,6 +132,9 @@ export class BlackHolePass {
     const radius = hole.discOuter / distance / this.camera.pixelAngle.value; // in pixels
     const t = Math.min(1, Math.max(0, (radius - 3) / 6));
     this.speck.value.set(1 - t * t * (3 - 2 * t), radius);
+    const { galaxyLook } = hole;
+    this.wash.value.set(...(galaxyLook?.tint ?? [1, 1, 1] as const), galaxyLook?.wash ?? 0);
+    this.own.value.set(galaxyLook ? 1 : 0, galaxyLook?.glare ?? 1);
     this.disc.value.set(hole.discInner, hole.discOuter, hole.discThickness, hole.temperature);
     const time = (seconds * hole.timeScale) / lightCrossingSeconds(hole.solarMasses);
     this.look.value.set(hole.brightness, hole.dopplerStrength, time, this.fresh ? 0 : time - this.time);

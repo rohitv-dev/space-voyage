@@ -3,7 +3,7 @@ import { displacement } from '../space/frames';
 import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { ECLIPTIC_POLE } from '../world/solarSystem';
 import { celestial } from '../world/directions';
-import { boötesVoid, daphnis, saturn, earth, milkyWay, moon, sagittariusA, solar, sun, sunInUniverse, trappist1, universe } from '../world/handcrafted';
+import { boötesVoid, daphnis, saturn, earth, milkyWay, moon, neutronPlaces, sagittariusA, solar, sun, sunInUniverse, trappist1, universe } from '../world/handcrafted';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { leftGalaxy, rbh1, runawayTrail, trailLine, trailShape } from '../world/runaway';
 import type { Place } from '../world/types';
@@ -194,6 +194,9 @@ export const shots = {
   'inside-disc': { distance: 7, elevation: 2.3, yaw: 32, pitch: 0, fov: 68 },
 
   /** Where the game starts: 20,000 km above Earth. */
+  /** As a flight to them ends. */
+  'neutron-star': { place: neutronPlaces[0], distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
+  pulsar: { place: neutronPlaces[1], distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
   earth: { place: earth, distance: 4.14, elevation: 12, round: 62, yaw: -9, pitch: 3, fov: 50 },
   moon: { place: moon, distance: 4, elevation: 8, round: 60, yaw: 0, pitch: 0, fov: 50 },
   mercury: { place: planet('Mercury'), distance: 1.5, elevation: 8, round: 80, yaw: 0, pitch: 0, fov: 50 },

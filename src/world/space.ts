@@ -43,6 +43,8 @@ export interface Source { readonly stream: ObjectStream; readonly at: Vec3 }
 
 /** The camera's distance, in radii of the Milky Way's size, within which its glow gives way to stars. Squared. */
 const GIVES_WAY = 0.004, MILKY_WAY_YEARS = 52000, MOST_GIVEN = 0.25;
+/** What another galaxy's glow gives way by once all its stars have come. */
+export const fullGivesWay = (place: Place): number => Math.min(MOST_GIVEN, GIVES_WAY * ((MILKY_WAY_YEARS * LIGHT_YEAR) / place.radius) ** 2);
 
 /** The stars and galaxies around the camera, wherever it goes: imagined ones, and real ones if their catalogues are given. */
 export class Space {
@@ -108,8 +110,7 @@ export class Space {
   givesWay(place: Place): number {
     if (place === milkyWay) return GIVES_WAY;
     if (place !== this.home.place) return 0;
-    const full = Math.min(MOST_GIVEN, GIVES_WAY * ((MILKY_WAY_YEARS * LIGHT_YEAR) / place.radius) ** 2);
-    return full * this.there * this.stars.overall;
+    return fullGivesWay(place) * this.there * this.stars.overall;
   }
 
   /** seconds: since the last frame, or negative after a jump. */

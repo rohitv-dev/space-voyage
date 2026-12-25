@@ -1,6 +1,7 @@
 import type { RenderTarget } from 'three/webgpu';
 import type { Detail } from './quality';
 import type { Found } from '../world/cells';
+import type { Home } from '../world/home';
 import type { Place } from '../world/types';
 import type { Space } from '../world/space';
 import type { Pose } from './view';
@@ -20,6 +21,10 @@ export interface Visited extends StandIn {
   readonly found: Found;
   readonly place: Place;
   readonly kind: 'star' | 'galaxy';
+  /** A galaxy's black hole, if it is one that is drawn. */
+  readonly hole?: Place;
+  /** A galaxy's: what its own stars are made from. */
+  readonly stars?: Home;
 }
 
 /** One moment to draw. */

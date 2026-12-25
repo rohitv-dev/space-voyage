@@ -101,6 +101,8 @@ export function lookedAt(
     // A planet or moon too far to be seen is not looked at.
     const world = place.orbit || place.moonlet || (place.body && place.body.kind !== 'star');
     if (distance < place.radius * Math.max(1, place.closest) || (world && distance > PLANET_SEEN)) continue;
+    // A galaxy's black hole is picked only from near its centre: further off, the galaxy or a star of it is meant.
+    if (place.speaksWithin && distance > place.speaksWithin) continue;
     // What the camera is inside of is all around: nothing to point at.
     if (pointing && distance < place.radius) continue;
     // Anything large counts from its edge.
@@ -117,7 +119,7 @@ export function lookedAt(
     if (angle < least || inner || front) { least = angle; best = place; nearest = distance; }
   }
   // A planet does not win over its own star, where that is nearer the middle.
-  if (best && off < least && visits.ofPlace(small)!.planets.includes(best)) return sightOf(small!, visits);
+  if (best && off < least && visits.ofPlace(small)!.within.includes(best)) return sightOf(small!, visits);
   // Bright and central wins.
   const edge = Math.cos(reach ?? 0);
   const scoreOf = (kind: 'star' | 'galaxy') => (x: number, y: number, z: number, distance: number, data: Float32Array, start: number) => {

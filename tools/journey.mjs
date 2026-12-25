@@ -180,6 +180,12 @@ const flights = {
   passing: { query: 'beside=Andromeda&distance=4&yaw=22', fly: async (page) => {
     await press(page, ['ShiftLeft', 'KeyW'], 12);
   } },
+  /** From beside Andromeda to the black hole at its centre, by itself. */
+  'andromeda-hole': { query: 'beside=Andromeda', fly: async (page) => {
+    await page.evaluate(() => window.voyage.flyTo("Andromeda Galaxy's black hole"));
+    await landed(page, 60);
+    await wait(page, 2);
+  } },
   /** To the black hole from a light-year away, by itself. */
   hole: { query: 'shot=speck', fly: async (page) => {
     await page.evaluate(() => window.voyage.flyTo('Sagittarius A*'));

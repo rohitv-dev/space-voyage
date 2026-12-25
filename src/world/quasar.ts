@@ -70,6 +70,20 @@ export interface Jet {
   readonly speed: number;
   readonly strength: number;
   readonly seed: number;
+  /** As jetKnots gives them, if not by the seed. */
+  readonly knots?: Float32Array<ArrayBuffer>;
+  /** Over its own violet-blue. */
+  readonly tint?: Vec3;
+  /** 0..1, how much of its light is gone by its end. */
+  readonly fade?: number;
+  /** Too faint to see from outside its galaxy. */
+  readonly inside?: boolean;
+  /** 0..1, how much of its light is held back at its root, which is then faint and bluish about the hole. */
+  readonly hush?: number;
+  /** Over the light of the side that leaves along -y. */
+  readonly back?: number;
+  /** Times as strong seen from far off, where it is a thin line against its galaxy. */
+  readonly shine?: number;
 }
 
 export const quasarJet: Jet = { axes: quasarAxes, length: 200000, opening: 0.0055, speed: 0.6, strength: 0.095, seed: 273 };

@@ -1,7 +1,9 @@
+import { ballRim } from '../../physics/ball';
 import { displacement } from '../../space/frames';
 import { LIGHT_YEAR } from '../../space/units';
 import { POINT, widthOf } from '../../world/brightness';
 import { starGlow } from '../../world/imagined';
+import { inHorizons, type NeutronStar } from '../../world/neutronStars';
 import { add, dot, length, normalize, scale, type Vec3 } from '../../space/vec3';
 import { UP, type Body, type Place } from '../../world/types';
 import { from, type Pose } from '../view';
@@ -12,6 +14,10 @@ export const MOST = 16;
 export const CORONA = 6, AIR = 1.03;
 /** Light of a star's surface, and of a white surface in full sunlight. */
 export const STARLIGHT = 5.5, SUNLIGHT = 0.65;
+/** Light of the middle of a neutron star's surface: blue-white, bright, yet no glare. */
+export const BALL_LIGHT: Vec3 = [0.8, 1.3, 2.4];
+/** The mean over its disc, which is darker towards the edge (bare.wgsl.ts). */
+const BALL_MEAN = 0.65 + (0.35 * 2) / 3;
 
 /** Apparent radius, in window pixels, between which a soft point becomes a disc. */
 const DISC_FROM = 1, DISC_FULL = 2;
@@ -65,6 +71,9 @@ const smoothstep = (low: number, high: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 const brightest = (light: Vec3) => Math.max(...light);
+
+/** How much of a neutron star is drawn as a ball rather than a point. pixels: apparent radius in window pixels. */
+export const resolvedShare = (pixels: number): number => smoothstep(DISC_FROM, DISC_FULL, pixels);
 
 /** How far its rings, air or glow reach. */
 export const extent = (body: Body): number =>
@@ -147,14 +156,21 @@ function show(place: Place, body: Body, pose: Pose, lens: Lens, share: number): 
   const given = body.glow ? scale(surface(body, 1), resolved * window * window) : scale(point, resolved);
   const light = scale([0, 1, 2].map((i) => Math.max(0, point[i] - given[i])) as unknown as Vec3, share);
   // As wide as the star sprite of the same light, which is reckoned before the tint.
-  const softness = widthOf(brightest(light) / (body.glow ? brightest(body.colour) : 1));
+  const spread = pointAt(light, brightest(light) / (body.glow ? brightest(body.colour) : 1), toward, pose, lens);
+  if (!discBox && !spread.pointBox) return undefined;
+  return {
+    place, body, toward, distance, pixels, sun, disc, discBox, light, ...spread,
+    covers: disc === 1 && coversScreen(toward, distance, pose, lens),
+  };
+}
+
+/** Where a soft point of this light lies, how wide it is and the box it needs. */
+function pointAt(light: Vec3, strength: number, toward: Vec3, pose: Pose, lens: Lens): Pick<Shown, 'softness' | 'spot' | 'pointBox'> {
+  const softness = widthOf(strength);
   const pointBox = brightest(light) > 0 ? boxAround(toward, 0, pose, lens, Math.max(MARGIN, POINT.reach * softness)) : undefined;
-  if (!discBox && !pointBox) return undefined;
   const ahead = Math.max(1e-3, dot(toward, pose.forward));
   return {
-    place, body, toward, distance, pixels, sun, disc, discBox, light, pointBox,
-    covers: disc === 1 && coversScreen(toward, distance, pose, lens),
-    softness,
+    softness, pointBox,
     spot: [
       (0.5 + (0.5 * dot(toward, pose.right)) / (ahead * lens.scale[0])) * lens.size[0],
       (0.5 - (0.5 * dot(toward, pose.up)) / (ahead * lens.scale[1])) * lens.size[1],
@@ -162,11 +178,30 @@ function show(place: Place, body: Body, pose: Pose, lens: Lens, share: number): 
   };
 }
 
+/**
+ * A neutron star as a point, with the light its ball really has, which from afar is nothing. BareHoleLayer draws the
+ * ball itself, and takes over as this gives way.
+ */
+function showBall(place: Place, star: NeutronStar, pose: Pose, lens: Lens): Shown | undefined {
+  const eye = from(place, pose.position), distance = length(eye), toward = scale(eye, -1 / distance);
+  const ball = inHorizons(star), angle = (2 * lens.scale[1]) / lens.size[1];
+  const pixels = ballRim(ball, distance * ball) / angle, window = pixels / Math.sqrt(lens.density);
+  const whole = scale(BALL_LIGHT, BALL_MEAN * window * window), most = brightest(whole);
+  if (most <= FAINTEST) return undefined;
+  // Fades to exactly nothing, as other points do.
+  const light = scale(whole, ((1 - resolvedShare(window)) * (most - FAINTEST)) / most);
+  const spread = pointAt(light, brightest(light), toward, pose, lens);
+  if (!spread.pointBox) return undefined;
+  const body: Body = { kind: 'star', colour: BALL_LIGHT, seed: 0 };
+  return { place, body, toward, distance, pixels, sun: UP, disc: 0, light, covers: false, ...spread };
+}
+
 /** Everything worth drawing, furthest first. shares: how much of a visited place its sprite has handed over. */
 export function visibleBodies(places: readonly Place[], pose: Pose, lens: Lens, shares?: ReadonlyMap<Place, number>): Shown[] {
   const shown: Shown[] = [];
   for (const place of places) {
-    const one = place.body && show(place, place.body, pose, lens, shares?.get(place) ?? 1);
+    const one = place.body ? show(place, place.body, pose, lens, shares?.get(place) ?? 1)
+      : place.neutronStar && showBall(place, place.neutronStar, pose, lens);
     if (one) shown.push(one);
   }
   if (shown.length > MOST) shown.sort((a, b) => b.pixels - a.pixels).length = MOST;

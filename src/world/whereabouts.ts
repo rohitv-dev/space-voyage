@@ -24,7 +24,7 @@ interface Kind {
 
 /** In order: what names the camera's surroundings first comes first. */
 const KINDS: readonly Kind[] = [
-  { is: (p) => !!(p.body || p.blackHole || p.moonlet), limit: () => REACH, rank: room },
+  { is: (p) => !!(p.body || p.blackHole || p.neutronStar || p.moonlet), limit: () => REACH, rank: room },
   // Near a companion, though also inside its larger neighbour.
   { is: (p) => p.galaxy?.host !== undefined, limit: (p) => COMPANION_REACH * p.radius, rank: (p, _, distance) => distance / p.radius },
   { is: (p) => !!p.galaxy, limit: (p) => AROUND * p.radius, rank: (p, _, distance) => distance / p.radius },

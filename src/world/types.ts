@@ -1,6 +1,8 @@
 import type { Position } from '../space/frames';
 import type { Vec3 } from '../space/vec3';
 import type { GalaxyShape } from './galaxyShape';
+import type { NeutronStar } from './neutronStars';
+import type { Jet } from './quasar';
 import type { Orbiting } from './orbiting';
 import type { TrailShape } from './runaway';
 
@@ -23,6 +25,18 @@ export interface BlackHole {
   readonly timeScale: number;
   /** No disc: nothing is falling into it. */
   readonly bare?: true;
+  /** A visited galaxy's disc, chosen in holes.ts. The holes placed by hand have none, and looks of their own. */
+  readonly galaxyLook?: GalaxyLook;
+}
+
+export interface GalaxyLook {
+  /** The disc's light is turned towards this colour at the same brightness, by this share, 0..1. */
+  readonly tint: Vec3;
+  readonly wash: number;
+  /** How bright it is as a point, 0..1. */
+  readonly glare: number;
+  /** Colours the glare, which is blue-white by itself. */
+  readonly glareTint: Vec3;
 }
 
 /** What a rocky world of another star is like. Every number is 0..1. */
@@ -107,6 +121,9 @@ export interface Place {
   readonly about?: string;
   // What it is. At most one of these.
   readonly blackHole?: BlackHole;
+  /** A black hole's jet, if it has one and is not a place of its own making (3C 273's is quasarJet). */
+  readonly jet?: Jet;
+  readonly neutronStar?: NeutronStar;
   readonly body?: Body;
   /** How it moves, if it does while the game runs. */
   readonly orbit?: Orbiting;
@@ -122,6 +139,8 @@ export interface Place {
    * sets the pace of flight and names the surroundings as solid things do. Further off, its planet does.
    */
   readonly moonlet?: { readonly sun: Position; readonly within: number };
+  /** A galaxy's black hole: as moonlet.within, and further off its galaxy sets the pace and is the one near. */
+  readonly speaksWithin?: number;
   /** What it is in a catalogue, if it comes from one. */
   readonly catalogue?: CatalogueKey;
 }

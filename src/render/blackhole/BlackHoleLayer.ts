@@ -1,12 +1,18 @@
-import { Vector3, type RenderTarget, type WebGPURenderer } from 'three/webgpu';
-import { uniform } from 'three/tsl';
+import {
+  CustomBlending, MeshBasicNodeMaterial, OneFactor, QuadMesh, Vector2, Vector3, ZeroFactor, type Node, type RenderTarget,
+  type WebGPURenderer,
+} from 'three/webgpu';
+import { screenCoordinate, uniform, vec4 } from 'three/tsl';
 import { horizonRadiusMetres } from '../../physics/orbits';
 import { LIGHT_YEAR } from '../../space/units';
-import { dot, length, type Vec3 } from '../../space/vec3';
+import { dot, length, scale, type Vec3 } from '../../space/vec3';
+import { smooth } from '../../world/galaxyShape';
+import { axesAlong } from '../../world/holes';
 import type { Stars } from '../../world/stars';
 import type { BlackHole, Place } from '../../world/types';
-import { Eye, type Camera } from '../Camera';
-import type { Layer, Moment, Presence, RunPass } from '../Layer';
+import { cameraRay, Eye, type Camera } from '../Camera';
+import { coreGlare } from '../jet/jet.wgsl';
+import type { Layer, Moment, Presence, RunPass, Visited } from '../Layer';
 import type { Detail } from '../quality';
 import { StarField } from '../sky/StarField';
 import { from } from '../view';
@@ -17,14 +23,38 @@ import type { Lens } from './lightTable';
 const FADE = [3, 60] as const;
 
 type Hole = Place & { readonly blackHole: BlackHole };
-/** A hole, and its own axes if its disc does not lie in the world's xz plane. */
-interface Turned { readonly place: Hole; readonly axes?: readonly [Vec3, Vec3, Vec3] }
+/**
+ * A hole with a disc, known by its galaxy's lasting key (Home.key), and its own axes if its disc does not lie in the
+ * world's xz plane. galaxy: a visited one's, in which it glares.
+ */
+export interface Disc {
+  readonly key: string;
+  readonly place: Hole;
+  readonly axes?: readonly [Vec3, Vec3, Vec3];
+  readonly galaxy?: Place;
+}
+
+/** Point and halo of the glare of a visited galaxy's hole that feeds the most. 3C 273's are 25 and 0.35 there. */
+const GLARE = { point: 8, halo: 0.15 };
+/** The glare fades in from the galaxy's radius to this share of it less, so that from outside nothing changes. */
+const INWARD = 0.3;
+
+/** The holes placed by hand and those of the visited galaxies that have a disc. */
+export function discsOf(fixed: readonly Disc[], visited: readonly Visited[]): readonly Disc[] {
+  const discs = [...fixed];
+  for (const { place, hole, stars } of visited) {
+    if (!hole?.blackHole || hole.blackHole.bare || !stars) continue;
+    discs.push({ key: stars.key, place: hole as Hole, axes: axesAlong(hole.axis!), galaxy: place });
+  }
+  return discs;
+}
 
 const directions = () => ({ right: uniform(new Vector3()), up: uniform(new Vector3()), forward: uniform(new Vector3()) });
 
 /**
  * A black hole and the crowd of stars around it, whose light it bends. Near it, nothing else needs drawing. One layer
- * serves every hole with a disc, since only one can be near at a time, and one imagined crowd serves them all.
+ * serves every hole with a disc, since only one can be near at a time, and one imagined crowd serves them all. From
+ * further off, inside its galaxy, a visited one's hole glares as a point.
  */
 export class BlackHoleLayer implements Layer {
   readonly pass: BlackHolePass;
@@ -34,20 +64,40 @@ export class BlackHoleLayer implements Layer {
   // The crowd has its own camera, turned at the other holes so that their sky is not the first one's over again.
   private readonly starEye = new Eye();
   private readonly starView = directions();
-  private readonly holes: readonly Turned[];
-  private hole: Turned;
+  private readonly fixed: readonly Disc[];
+  private hole: Disc;
+  private readonly glare: QuadMesh;
+  private readonly toward = uniform(new Vector3(0, 0, -1));
+  private readonly widths = uniform(new Vector2(1, 1));
+  private readonly strength = uniform(new Vector2());
+  private readonly tint = uniform(new Vector3(1, 1, 1));
+  private near = false;
+  private glares = false;
 
   constructor(
     private readonly renderer: WebGPURenderer, private readonly camera: Camera, lens: Lens, stars: Stars, place: Hole,
-    others: readonly Turned[] = [],
+    others: readonly Disc[] = [],
   ) {
-    this.hole = { place };
-    this.holes = [this.hole, ...others];
+    this.hole = { key: '', place };
+    this.fixed = [this.hole, ...others];
     const starCamera = { now: this.starView, scale: camera.scale, size: camera.size } as Camera;
     this.stars = new StarField(renderer, starCamera, this.starEye, lens, stars);
     this.pass = new BlackHolePass(renderer, camera, this.eye, this.view, lens, this.stars.image);
     this.stars.unit.value = horizonRadiusMetres(place.blackHole.solarMasses) / LIGHT_YEAR;
+
+    const material = new MeshBasicNodeMaterial({
+      transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
+      depthTest: false, depthWrite: false,
+    });
+    const { right, up } = camera.now;
+    const ray = cameraRay({ screen: screenCoordinate.xy.div(camera.size), ...camera.now, scale: camera.scale });
+    const light = coreGlare({ ray, toward: this.toward, right, up, widths: this.widths, strength: this.strength, hole: uniform(0) }) as unknown as Node<'vec4'>;
+    material.outputNode = light.mul(vec4(this.tint, 1));
+    this.glare = new QuadMesh(material);
   }
+
+  /** The key of the galaxy whose hole it shows, or showed last. */
+  get shown(): string { return this.hole.key; }
 
   resize(most: number, density: number): void {
     this.stars.resize(density);
@@ -61,42 +111,66 @@ export class BlackHoleLayer implements Layer {
     await this.stars.prepare();
     this.renderer.setRenderTarget(target);
     await this.pass.prepare();
+    this.renderer.setRenderTarget(target);
+    await this.renderer.compileAsync(this.glare, this.glare.camera);
     this.renderer.setRenderTarget(null);
   }
 
   setDetail({ share, steps }: Detail): void { this.pass.setDetail(share, steps); }
 
-  update({ pose, seconds }: Moment): Presence {
-    let near = this.hole, position: Vec3 = [0, 0, 0], lightYears = Infinity;
-    for (const hole of this.holes) {
+  update({ pose, seconds, visited }: Moment): Presence {
+    const discs = discsOf(this.fixed, visited);
+    let near = discs[0], position: Vec3 = [0, 0, 0], lightYears = Infinity;
+    for (const hole of discs) {
       const way = from(hole.place, pose.position), far = length(way) * (hole.place.radius / LIGHT_YEAR);
       if (far < lightYears) { near = hole; position = way; lightYears = far; }
     }
-    if (near !== this.hole) {
-      this.hole = near;
+    // By the key: a galaxy forgotten and visited again has new places, but the same hole.
+    if (near.key !== this.hole.key) {
       this.pass.reset();
       this.stars.unit.value = horizonRadiusMetres(near.place.blackHole.solarMasses) / LIGHT_YEAR;
     }
-    if (lightYears > FADE[1]) { this.pass.reset(); return 'rest'; }
+    this.hole = near;
+    const t = Math.max(0, Math.log(lightYears / FADE[0]) / Math.log(FADE[1] / FADE[0]));
+    const presence = lightYears > FADE[1] ? 0 : 1 - t * t * (3 - 2 * t);
+    this.lookForGlare(near, position, pose.position, 1 - presence);
+    this.near = lightYears <= FADE[1];
+    if (!this.near) { this.pass.reset(); return this.glares ? 'show' : 'rest'; }
     const { axes } = near, turn = (v: Vec3): Vec3 => (axes ? [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])] : v);
     for (const when of ['now', 'before'] as const) {
       for (const key of ['right', 'up', 'forward'] as const) this.view[when][key].value.set(...turn(this.camera[when][key].value.toArray()));
     }
     this.eye.update(turn(position), this.pass.fresh);
     // A third of a turn about the corner of the axes, for any hole but the first.
-    const elsewhere = (v: Vec3): Vec3 => (near === this.holes[0] ? v : [v[1], v[2], v[0]]);
+    const elsewhere = (v: Vec3): Vec3 => (near.key === this.fixed[0].key ? v : [v[1], v[2], v[0]]);
     this.starEye.update(elsewhere(turn(position)), this.pass.fresh);
     for (const key of ['right', 'up', 'forward'] as const) this.starView[key].value.set(...elsewhere(this.view.now[key].value.toArray()));
     this.pass.update(near.place.blackHole, length(position), seconds);
-    const t = Math.max(0, Math.log(lightYears / FADE[0]) / Math.log(FADE[1] / FADE[0]));
-    this.pass.presence.value = 1 - t * t * (3 - 2 * t);
+    this.pass.presence.value = presence;
     return t > 0 ? 'show' : 'cover';
   }
 
+  /** eye: from the hole, in its radii. share: what the disc's own picture leaves to the glare, 0..1. */
+  private lookForGlare({ galaxy, place }: Disc, eye: Vec3, at: Moment['pose']['position'], share: number): void {
+    const { galaxyLook } = place.blackHole;
+    const inside = galaxy && galaxyLook ? smooth(0, 1, (1 - length(from(galaxy, at))) / INWARD) : 0;
+    const strength = inside * share * (galaxyLook?.glare ?? 0);
+    this.glares = strength > 0;
+    if (!this.glares) return;
+    const pixel = this.camera.pixelAngle.value;
+    this.toward.value.set(...scale(eye, -1 / length(eye)));
+    this.widths.value.set(2.6 * pixel, 22 * pixel);
+    this.strength.value.set(GLARE.point * strength, GLARE.halo * strength);
+    this.tint.value.set(...galaxyLook!.glareTint);
+  }
+
   draw(target: RenderTarget, pass: RunPass): void {
+    const glare = () => { if (this.glares) pass('hole glare', () => { this.renderer.setRenderTarget(target); this.glare.render(this.renderer); }); };
+    if (!this.near) return glare();
     pass('stars', () => { this.stars.place(); this.stars.draw(); });
     pass('disc', () => this.pass.trace());
     pass('past frames', () => this.pass.accumulate());
     pass('ring and sky', () => { this.renderer.setRenderTarget(target); this.pass.draw(); });
+    glare();
   }
 }

@@ -51,6 +51,25 @@ describe('the black hole maker', () => {
     expect(real.place('NGC0598').about).toContain('No black hole has been found');
   });
 
+  it('gathers stars round it, the same every time, and changes no others', () => {
+    const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
+    const real = new RealGalaxies(readGalaxies(new Uint8Array(file('galaxies.bin')).buffer, JSON.parse(String(file('galaxy-names.json')))));
+    const andromeda = real.place('NGC0224') as Galaxy, id = { from: 'catalogue', key: 'NGC0224' } as const;
+    const plain = cook(homeOf(andromeda, id).recipe), crowded = cook(homeOf(andromeda, id, true).recipe);
+    /** The stars of a cell, and how near the centre each is, in light-years. */
+    const stars = (source: typeof plain, x: number) => {
+      const data = fillCells(source, [{ level: 1, x, y: 0, z: 0 }]), size = source.sizes[1];
+      const all = Array.from({ length: source.capacity }, (_, i) => data.subarray(i * STRIDE, (i + 1) * STRIDE)).filter((star) => star[3]);
+      return { data, count: all.length, near: all.filter((s) => Math.hypot((x + s[0]) * size, s[1] * size, s[2] * size) < 2).length };
+    };
+    const before = stars(plain, 0), after = stars(crowded, 0);
+    expect(after.count).toBeGreaterThan(before.count);
+    expect(after.near).toBeGreaterThan(before.near + 10);
+    expect(after.data.slice(0, before.count * STRIDE)).toEqual(before.data.slice(0, before.count * STRIDE));
+    expect(stars(crowded, 0).data).toEqual(after.data);
+    expect(stars(crowded, 1).data).toEqual(stars(plain, 1).data);
+  });
+
   it('gives imagined galaxies the same hole every time, in the shares planned', () => {
     const galaxies = imagined();
     expect(galaxies.length).toBeGreaterThan(3000);

@@ -8,6 +8,8 @@ export const COLUMNS = 3, ROWS = 2;
 export const FACE = 1280, BORDER = 8;
 /** The tangent of half of a view's angle: a little more than 90 degrees. */
 export const FACE_SCALE = FACE / (FACE - 2 * BORDER);
+/** Pixels to a side of a view of the nucleus round the hole, which is smooth. The views lie as those of the sky. */
+export const NEAR_FACE = 160;
 
 export interface Face { readonly forward: Vec3; readonly right: Vec3; readonly up: Vec3 }
 

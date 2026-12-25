@@ -1,7 +1,9 @@
-import { dot, type Vec3 } from '../space/vec3';
+import { add, dot, scale, type Vec3 } from '../space/vec3';
+import { sidesOf } from './directions';
 import { knownShare, type Completeness } from './brightness';
 import type { Cell, CellSource } from './cells';
 import { densityParts, type GalaxyShape } from './galaxyShape';
+import { NUCLEUS, type DiscPlane } from './nucleus';
 import { mixSeed, seededRandom } from './random';
 import { inGap, type Gap } from './surveys';
 
@@ -10,6 +12,13 @@ const LOCAL_DENSITY = 0.004;
 const CAPACITY = 192;
 /** Share of the tries that are kept near the Sun. The centre keeps all of them. */
 const CROWD = 0.6;
+/**
+ * The crowd at the centre of a galaxy with a black hole: stars added to each cell of each size that touches it, as far as
+ * there is room. All chosen. nearest: light-years from the centre at least. glare: a star's luminosity is at most about
+ * this times its distance from the centre squared (up to 4 times more, as they differ), so that from the hole none is much
+ * brighter than the brightest stars of our own sky.
+ */
+const CUSP = { stars: 90, nearest: 0.02, glare: 250, salt: 0x6375 };
 /** Cell sizes in light-years, smallest first. The real stars are sorted by brightness into the same. */
 export const STAR_SIZES: readonly number[] = Array.from({ length: 13 }, (_, i) => 8 * 2 ** i);
 
@@ -25,6 +34,10 @@ export interface StarRules {
   readonly known?: Completeness;
   /** Old stars are orange and young ones blue, by where they are. Without it any colour is as likely. */
   readonly colours?: 'byPlace';
+  /** Stars crowd towards the centre, as round a giant black hole. */
+  readonly cusp?: true;
+  /** A thin disc of blue stars round that hole (nucleus.ts). */
+  readonly disc?: DiscPlane;
 }
 
 /** The Milky Way's size and thicknesses, against which other galaxies are measured. */
@@ -40,8 +53,20 @@ const DWARF = 0.03;
  * there should be.
  */
 export function starCells(seed: number, shape: GalaxyShape, axes: GalaxyAxes, rules: StarRules): CellSource {
-  const { crowding, gaps = [], sun = [0, 0, 0], known, colours } = rules;
+  const { crowding, gaps = [], sun = [0, 0, 0], known, colours, cusp, disc } = rules;
   const sizes = STAR_SIZES;
+  /** The shape's density at a point, as parts, and the stars' own share of it in the disc and the middle. */
+  const partsAt = (p: Vec3) => {
+    const [disc, bulge, arm, fresh] = densityParts(shape, dot(p, axes.x) / axes.radius, dot(p, axes.y) / axes.radius, dot(p, axes.z) / axes.radius);
+    // The glow is as bright for its area whatever the galaxy's size, so a smaller one has its stars closer together.
+    // It also spreads the disc over its thickness and the bulge over its size. All of this is 1 for the Milky Way.
+    return { flat: disc / (shape.thickness / THICKNESS), middle: bulge / (shape.bulge / BULGE), arm, fresh };
+  };
+  // The same random number either way, so that a star's place does not depend on its colour.
+  const colourOf = (heat: number, { flat, middle, arm, fresh }: ReturnType<typeof partsAt>) =>
+    (colours ? heat ** ageOf(shape, flat, middle, arm, fresh) : heat);
+  // Each level covers a factor of 4 in brightness, so together they form one smooth range.
+  const spread = (bright: number) => (1 - bright * 0.875) ** (-1 / 1.5);
   return {
     sizes, capacity: CAPACITY,
     fill({ level, x, y, z }: Cell, into) {
@@ -52,21 +77,43 @@ export function starCells(seed: number, shape: GalaxyShape, axes: GalaxyAxes, ru
       for (let i = 0; i < room && placed < CAPACITY; i++) {
         const a = random(), b = random(), c = random(), chance = random(), bright = random(), heat = random(), own = random();
         const p: Vec3 = [(x + a) * size, (y + b) * size, (z + c) * size];
-        const [disc, bulge, arm, fresh] = densityParts(shape, dot(p, axes.x) / axes.radius, dot(p, axes.y) / axes.radius, dot(p, axes.z) / axes.radius);
-        // The glow is as bright for its area whatever the galaxy's size, so a smaller one has its stars closer together.
-        // It also spreads the disc over its thickness and the bulge over its size. All of this is 1 for the Milky Way.
-        const flat = disc / (shape.thickness / THICKNESS), middle = bulge / (shape.bulge / BULGE);
-        const crowd = (flat + middle) * (RADIUS / axes.radius) / crowding;
+        const parts = partsAt(p);
+        const crowd = (parts.flat + parts.middle) * (RADIUS / axes.radius) / crowding;
         if (chance > CROWD * crowd || inGap(gaps, ...p)) continue;
-        // Each level covers a factor of 4 in brightness, so together they form one smooth range.
-        const luminosity = size * size * (1 - bright * 0.875) ** (-1 / 1.5);
+        const luminosity = size * size * spread(bright);
         placed++;
         const seen = luminosity / ((p[0] - sun[0]) ** 2 + (p[1] - sun[1]) ** 2 + (p[2] - sun[2]) ** 2);
         // Decided by a number made from the star's own, which takes nothing from the sequence.
         if (known && mixSeed(Math.floor(own * 4294967296)) / 4294967296 < knownShare(seen, known)) continue;
-        // The same random number either way, so that a star's place does not depend on its colour.
-        const colour = colours ? heat ** ageOf(shape, flat, middle, arm, fresh) : heat;
-        into.set([a, b, c, luminosity, colour, own], kept++ * 8);
+        into.set([a, b, c, luminosity, colourOf(heat, parts), own], kept++ * 8);
+      }
+      if (!cusp || ![x, y, z].every((n) => n === 0 || n === -1)) return;
+      // Numbers of their own, so that the stars above stay as they are.
+      const more = seededRandom(mixSeed(seed, level, x, y, z, CUSP.salt));
+      for (let i = 0; i < CUSP.stars && kept < CAPACITY; i++) {
+        const up = more(), around = (more() * Math.PI) / 2, u = more(), bright = more(), heat = more(), own = more();
+        // Any way into this cell's eighth of the sky, and ever more of them the nearer the centre.
+        const off = CUSP.nearest + (size - CUSP.nearest) * u * u, flat = Math.sqrt(1 - up * up);
+        const p: Vec3 = [
+          (x ? -off : off) * flat * Math.cos(around), (y ? -off : off) * flat * Math.sin(around), (z ? -off : off) * up,
+        ];
+        const luminosity = Math.min(size * size, CUSP.glare * off * off) * spread(bright);
+        into.set([p[0] / size - x, p[1] / size - y, p[2] / size - z, luminosity, colourOf(heat, partsAt(p)), own], kept++ * 8);
+      }
+      const { levels, faint } = NUCLEUS.stars;
+      if (!disc || level >= levels) return;
+      // The whole disc, the same for each of the smallest cells, which keep their own part of it, of their size's turn.
+      const flat = seededRandom(mixSeed(seed, CUSP.salt, NUCLEUS.stars.count));
+      const [first, second] = sidesOf(disc.normal);
+      for (let i = 0; i < NUCLEUS.stars.count; i++) {
+        const u = flat(), around = flat() * 2 * Math.PI, lift = flat() + flat() - 1, bright = flat(), heat = flat(), own = flat();
+        const r = CUSP.nearest + (NUCLEUS.stars.end - CUSP.nearest) * u ** 1.2, up = lift * NUCLEUS.disc.inner.flare * r;
+        const p = add(scale(disc.normal, up), add(scale(first, r * Math.cos(around)), scale(second, r * Math.sin(around))));
+        if (i % levels !== level || kept >= CAPACITY || Math.floor(p[0] / size) !== x || Math.floor(p[1] / size) !== y || Math.floor(p[2] / size) !== z) continue;
+        // Mostly faint, a few up to the limit.
+        const luminosity = Math.min(size * size, CUSP.glare * dot(p, p)) * (faint + (1 - faint) * bright ** 10);
+        const blue = NUCLEUS.stars.heat + (1 - NUCLEUS.stars.heat) * heat;
+        into.set([p[0] / size - x, p[1] / size - y, p[2] / size - z, luminosity, blue, own], kept++ * 8);
       }
     },
   };

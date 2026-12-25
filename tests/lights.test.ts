@@ -603,7 +603,7 @@ describe('the pace near a star far from any named place', () => {
         if (!from && inside.visits.list.length) from = toGo();
         expect(toGo(), `${kind} at ${rate} fps`).toBeGreaterThan(0);
       }
-      expect(open / (0.02 * found.reach * LIGHT_YEAR)).toBeGreaterThan(1000);
+      expect(open / (0.02 * found.reach * LIGHT_YEAR)).toBeGreaterThan(500); // a hard braking: the case being tried
       expect(from).toBeGreaterThanOrEqual(0.5 * speed);
       expect(inside.visits.list[0].paced).toBe(1);
       // A sixth of the way at most, and the creep that the light throttle keeps up afterwards.

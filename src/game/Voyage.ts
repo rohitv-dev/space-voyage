@@ -73,7 +73,7 @@ export class Voyage {
   get visited(): readonly Visited[] { return this.visits.list; }
   get places(): readonly Place[] {
     const visits = this.visits.list;
-    return visits.length ? [...this.real, ...visits.flatMap((visit) => [visit.place, ...visit.planets])] : this.real;
+    return visits.length ? [...this.real, ...visits.flatMap((visit) => [visit.place, ...visit.within])] : this.real;
   }
   get near(): Place { return nearest(this.places, this.flight.position); }
   get clock(): { time: number; share: number } { return { time: this.time, share: this.share }; }
@@ -192,9 +192,17 @@ export class Voyage {
     this.takeUp(goal);
   }
 
-  /** Stands at a view of a destination, measured in its radii, for the tools. Returns the place it became. */
-  standBeside(destination: Destination, view: (place: Place) => View): Place {
-    const goal = this.visits.recall(destination);
+  /**
+   * Stands at a view of a destination, measured in its radii, for the tools. Returns the place it became.
+   * hole: beside the black hole of that galaxy instead.
+   */
+  standBeside(destination: Destination, view: (place: Place) => View, hole = false): Place {
+    let goal = this.visits.recall(destination);
+    if (hole) {
+      const its = this.visits.ofPlace(goal)?.hole;
+      if (!its) throw new Error(`${goal.name} has no black hole that is drawn`);
+      goal = its;
+    }
     this.flight = startFlight(view(goal), goal);
     this.visits.arriveAt(goal);
     this.takeUp(goal);

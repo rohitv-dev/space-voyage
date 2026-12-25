@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error the tool is plain JavaScript, with no types
 import { NEAR_SIDES } from '../tools/catalogue/distances.mjs';
 import { readOptions } from '../src/debug/options';
+import { HeartOffer } from '../src/game/heart';
 import { shots, viewFromShot } from '../src/debug/shots';
 import type { FlightInput } from '../src/flight/flight';
 import { readSpot, writeSpot } from '../src/game/spot';
@@ -414,6 +415,74 @@ describe('beside a real galaxy', () => {
     expect(length(toM87) / MEGAPARSEC).toBeCloseTo(15, 0);
     expect(dot(normalize(toM87), viewFromShot(virgo).forward)).toBeGreaterThan(0.999);
   });
+});
+
+describe('the black hole of a real galaxy', () => {
+  it('is a place at its centre, which is offered, flown to and come back to after a refresh', async () => {
+    const voyage = await begin(), heart = new HeartOffer();
+    voyage.jumpTo(names.byName('Andromeda')!);
+    await voyage.settle();
+    voyage.step(still, step);
+    const { place: galaxy, hole } = voyage.visited[0];
+    expect(voyage.places).toContain(hole);
+    expect(hole!.blackHole!.solarMasses).toBe(1.4e8);
+    expect(hole!.about).toContain('140 million Suns');
+    expect(length(displacement(galaxy.position, hole!.position))).toBe(0);
+    expect(length(displacement(hole!.position, move(hole!.position, [500, 0, 0])))).toBeCloseTo(500, 6);
+    // From outside, F means the galaxy.
+    expect(voyage.lookedAt()).toBe(galaxy);
+
+    expect(heart.offer(voyage)?.hole).toBe(hole); // where a flight ends too
+    voyage.flight = { ...voyage.flight, position: rebase(move(hole!.position, [0, 0.5 * galaxy.radius, 0])) };
+    voyage.step(still, step);
+    expect(heart.offer(voyage)?.hole).toBe(hole);
+    voyage.flyTo(hole!);
+    for (let i = 0; i < 90 * 60 && voyage.trip; i++) voyage.step(still, step);
+    expect(voyage.trip).toBeUndefined();
+    expect(length(displacement(hole!.position, voyage.flight.position)) / hole!.radius).toBeCloseTo(hole!.arrival.distance, 0);
+    expect(voyage.near).toBe(hole);
+    expect(voyage.lookedAt()).toBe(hole);
+
+    const next = await begin();
+    expect(next.restore(readSpot(writeSpot(voyage.spot))!)).toBe(true);
+    expect(next.near.name).toBe(hole!.name);
+    expect(length(sub(displacement(next.near.position, next.flight.position), displacement(hole!.position, voyage.flight.position)))).toBeLessThan(1000);
+  }, 30000);
+
+  it('is where the address asks to start, and Triangulum has none', async () => {
+    const { named } = readOptions('?beside=Andromeda&hole'), voyage = await begin();
+    const place = voyage.standBeside(names.byName(named!.name)!, named!.view, named!.hole);
+    expect(place.blackHole).toBeDefined();
+    expect(length(displacement(place.position, voyage.flight.position)) / place.radius).toBeCloseTo(16, 6);
+    expect(() => voyage.standBeside(names.byName('M33')!, named!.view, true)).toThrow(/no black hole/);
+  });
+});
+
+describe('the black hole offered by galaxies close together', () => {
+  /** Flies there, asking every frame as the game does, and returns whose hole is offered at the end. */
+  const flown = async (voyage: Voyage, heart: HeartOffer, name: string | Place) => {
+    voyage.flyTo(typeof name === 'string' ? names.byName(name)! : name);
+    for (let i = 0; i < 200 * 60 && voyage.trip; i++) {
+      voyage.step(still, step);
+      await Promise.resolve();
+      heart.offer(voyage);
+    }
+    expect(voyage.trip).toBeUndefined();
+    voyage.step(still, step);
+    return heart.offer(voyage)?.galaxy.name;
+  };
+
+  it('is that of the one flown to, and none for one without', async () => {
+    const voyage = await begin(), heart = new HeartOffer();
+    expect(await flown(voyage, heart, 'NGC 5195')).toBe('NGC 5195');
+    expect(await flown(voyage, heart, 'Whirlpool')).toBe('Whirlpool Galaxy');
+    expect(await flown(voyage, heart, 'Andromeda')).toBe('Andromeda Galaxy');
+    // M32 has none, and a flight to it ends inside Andromeda.
+    expect(await flown(voyage, heart, 'M32')).toBeUndefined();
+    const andromeda = real.place('NGC0224');
+    expect(length(displacement(andromeda.position, voyage.flight.position))).toBeLessThan(andromeda.radius);
+    expect(await flown(voyage, heart, milkyWay)).toBe(milkyWay.name);
+  }, 60000);
 });
 
 describe('looking towards the Large Magellanic Cloud from Earth', () => {

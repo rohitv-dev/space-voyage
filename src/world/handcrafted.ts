@@ -4,6 +4,7 @@ import { AU, KM, LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { cross, dot, scale } from '../space/vec3';
 import { celestial, GALACTIC_POLE, TO_CENTRE } from './directions';
 import { starDensity, type GalaxyShape } from './galaxyShape';
+import { neutronStars } from './neutronStars';
 import { quasar, quasarPlaces } from './quasar';
 import { runawayPlaces } from './runaway';
 import { solarSystem } from './solarSystem';
@@ -46,6 +47,8 @@ export const sunPosition: Position = { frame: milkyWayFrame, offset: sunOffset }
 export const solar = solarSystem(sunPosition);
 export const { sun, earth, moon, saturn, daphnis } = solar;
 export const trappist1 = trappist(sunPosition);
+/** The neutron stars that are listed. The Crab and Vela wait for their clouds. */
+export const neutronPlaces = neutronStars(sunPosition).filter(({ name }) => name === 'RX J1856.5-3754' || name === 'PSR J0437-4715');
 
 const GALAXY_RADIUS = 52000; // light-years
 const shape: GalaxyShape = { seed: 3, arms: 4, pitch: 0.22, turn: 0.55, disc: 0.2, thickness: 0.012, bulge: 0.045, bar: 0.16 };
@@ -83,5 +86,5 @@ export const surveys: readonly Survey[] = [
   { name: quasar.name, of: 'galaxies', centre: quasar.position, radius: 0.4 * MEGAPARSEC, source: 'Its galaxy is placed by hand' },
 ];
 
-const places: readonly Place[] = [earth, ...solar.places.filter((p) => p !== earth), sagittariusA, milkyWay, boötesVoid, ...runawayPlaces, ...quasarPlaces, ...trappist1.places];
+const places: readonly Place[] = [earth, ...solar.places.filter((p) => p !== earth), sagittariusA, milkyWay, boötesVoid, ...runawayPlaces, ...quasarPlaces, ...trappist1.places, ...neutronPlaces];
 export const handcrafted: Provider = { places: () => places };

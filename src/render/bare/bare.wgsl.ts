@@ -1,8 +1,9 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { FADE_OUT, GLOW, POINT, TINT } from '../../world/brightness';
 import { lensing } from '../blackhole/lensing.wgsl';
+import { nucleusLight } from '../galaxy/nucleus.wgsl';
 import { lensMap, LENS_SIZE, skyAngle } from '../sky/sky.wgsl';
-import { COLUMNS, FACE_SCALE, FACES, ROWS } from './atlas';
+import { COLUMNS, FACE_SCALE, FACES, NEAR_FACE, ROWS } from './atlas';
 
 const float = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const vector = (value: readonly number[]) => `vec3f(${value.map(float).join(', ')})`;
@@ -22,6 +23,20 @@ fn atlasLight(atlas: texture_2d<f32>, s: sampler, d: vec3f) -> vec3f {
   let cell = vec2f(f32(face % ${COLUMNS}), f32(face / ${COLUMNS}));
   return textureSampleLevel(atlas, s, (cell + spot) / vec2f(${COLUMNS}.0, ${ROWS}.0), 0.0).rgb;
 }`);
+
+/** One pixel of the six views of the nucleus from the camera (atlas.ts, NEAR_FACE). core: as nucleusUniforms. x, y, z: the axes it is along. */
+export const nucleusSky = wgslFn(/* wgsl */ `
+fn nucleusSky(pixel: vec2f, core: vec4f, coreDisc: vec4f, coreAside: vec4f, x: vec3f, y: vec3f, z: vec3f) -> vec4f {
+  var forwards = array<vec3f, 6>(${FACES.map((face) => vector(face.forward)).join(', ')});
+  var rights = array<vec3f, 6>(${FACES.map((face) => vector(face.right)).join(', ')});
+  var ups = array<vec3f, 6>(${FACES.map((face) => vector(face.up)).join(', ')});
+  let at = (pixel + 0.5) / ${float(NEAR_FACE)};
+  let cell = vec2i(at);
+  let face = cell.y * ${COLUMNS} + cell.x;
+  let spot = (fract(at) * 2.0 - 1.0) * ${float(FACE_SCALE)};
+  let d = normalize(forwards[face] + rights[face] * spot.x - ups[face] * spot.y);
+  return vec4f(nucleusLight(core.xyz, vec3f(dot(d, x), dot(d, y), dot(d, z)), core.w, coreDisc, coreAside), 1.0);
+}`, [nucleusLight]);
 
 /** The mean light of the whole sky, from points spread evenly over it. */
 export const skyMean = wgslFn(/* wgsl */ `
@@ -91,11 +106,14 @@ fn skyPatches(d: vec3f) -> f32 {
 /**
  * The sky around a bare hole, bent, with the lensed stars over it. eye: from the hole, in horizon radii. Returns light
  * and how much of the glow may show: none inside the shadow. Under full presence it instead blends over what is there.
+ * ball: a neutron star's radius in horizon radii, 0 for a hole. glow: its surface's light. resolved: how much of it is
+ * drawn here rather than as a point.
  */
 export const lensPicture = wgslFn(/* wgsl */ `
 fn lensPicture(
   lut: texture_2d<f32>, lutSampler: sampler, atlas: texture_2d<f32>, atlasSampler: sampler, mean: vec4f, stars: vec4f,
-  eye: vec3f, direction: vec3f, pixelAngle: f32, presence: f32,
+  eye: vec3f, direction: vec3f, pixelAngle: f32, presence: f32, nucleus: texture_2d<f32>, nucleusSampler: sampler, core: vec4f,
+  x: vec3f, y: vec3f, z: vec3f, ball: f32, glow: vec3f, resolved: f32,
 ) -> vec4f {
   let rc = length(eye);
   let outward = eye / rc;
@@ -114,6 +132,7 @@ fn lensPicture(
     let source = 0.5 * (low + high);
     let d = sin(source) * across - cos(source) * outward;
     light = atlasLight(atlas, atlasSampler, d);
+    if (core.w > 0.0) { light += atlasLight(nucleus, nucleusSampler, d) * nucleusGrain(core.xyz, vec3f(dot(d, x), dot(d, y), dot(d, z))); }
     cover = 1.0;
     // How far the lens draws things out along the ring.
     let stretched = abs(sin(seen)) / max(abs(sin(source)), 1e-4);
@@ -134,7 +153,9 @@ fn lensPicture(
       if (source > -1e8) {
         // From a swallowed neighbour the gap is endless, which is right: it is at the very edge.
         let blur = smoothstep(0.005, 0.04, abs(source - before));
-        light += mix(atlasLight(atlas, atlasSampler, sin(source) * across - cos(source) * outward), mean.rgb, blur) / 32.0;
+        let d = sin(source) * across - cos(source) * outward;
+        light += mix(atlasLight(atlas, atlasSampler, d), mean.rgb, blur) / 32.0;
+        if (core.w > 0.0) { light += atlasLight(nucleus, nucleusSampler, d) / 32.0; }
         cover += 1.0 / 32.0;
       }
       before = source;
@@ -142,8 +163,20 @@ fn lensPicture(
   }
   light += stars.rgb * cover;
   // While fading in, the shadow is far smaller than a pixel.
-  return vec4f(light * presence, select(presence, cover, presence >= 1.0));
-}`, [skyAngle, atlasLight, lensing, skyGrain]);
+  var picture = vec4f(light * presence, select(presence, cover, presence >= 1.0));
+  if (ball > 0.0) {
+    // The ray that grazes the surface has this impact, and is seen this far from the middle (physics/ball.ts).
+    let edge = ball / sqrt(1.0 - 1.0 / ball);
+    let rim = asin(min(edge * sqrt(1.0 - 1.0 / rc) / rc, 1.0));
+    // All behind is hidden. The edge is soft over one pixel.
+    let share = clamp(0.5 + (rim - seen) / pixelAngle, 0.0, 1.0) * resolved;
+    // The sine of the angle at which the light left the surface, from the ray's impact. Darker towards the edge.
+    let slant = min(rc * sin(min(seen, rim)) / (sqrt(1.0 - 1.0 / rc) * edge), 1.0);
+    let surface = glow * (0.65 + 0.35 * sqrt(1.0 - slant * slant));
+    picture = mix(picture, vec4f(surface * presence, presence), share);
+  }
+  return picture;
+}`, [skyAngle, atlasLight, lensing, skyGrain, nucleusLight]);
 
 const starLight = wgsl('var<private> homeStarLight: vec4f;');
 

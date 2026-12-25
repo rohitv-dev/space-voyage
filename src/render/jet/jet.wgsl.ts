@@ -2,18 +2,25 @@ import { wgslFn } from 'three/tsl';
 import { KNOTS } from '../../world/quasar';
 import { volumeDepth } from '../volume.wgsl';
 
+/** The peak light of a hushed jet's beam, seen from the side: from near the hole, and from far off. */
+const BEAM = { near: 0.04, far: 0.3 };
+
 /**
  * Follows one ray through a jet. Lengths are in light-years from the hole, y along the jet.
  * shape: length, opening, half-width at the hole, strength. disc: radius of the disc, which hides what lies behind it.
+ * unit: the length over 3C 273's, for which the distances in light-years here were made. tint: over its colours.
+ * fade: how much of its light is gone by its end. hush: how much is held back at its root (Jet). back: over the -y side.
  * The samples crowd where the ray passes nearest the axis, so that a thread of light stays smooth from any distance.
  * All its unevenness comes from the noise, read along the logarithm of the distance: it then grows with the jet's
  * width and never comes round again.
+ * A hushed jet (M87's and the imagined ones) also has a smooth beam, worked out exactly and not from samples, so that
+ * it is unbroken from the hole outwards at any distance. Its knots are swellings on it.
  */
 export const traceJet = wgslFn(/* wgsl */ `
 fn traceJet(
   knots: texture_2d<f32>, noise: texture_3d<f32>, noiseSampler: sampler,
   eye: vec3f, ray: vec3f, pixel: f32, jitter: f32, maxSteps: f32, hidden: vec4f,
-  shape: vec4f, speed: f32, disc: f32,
+  shape: vec4f, speed: f32, disc: f32, unit: f32, tint: vec3f, fade: f32, hush: f32, back: f32,
 ) -> vec4f {
   volumeDepth = -1.0;
   let none = vec4f(0.0, 0.0, 0.0, 1.0);
@@ -22,8 +29,10 @@ fn traceJet(
   let flat = max(dot(ray.xz, ray.xz), 1e-6);
   let middle = -dot(eye.xz, ray.xz) / flat;
   let miss = length(eye.xz + ray.xz * middle);
-  // Nothing is further from the axis than this: its glow, its kinks, and its bend at the end.
-  let wide = shape.y * size * 9.0 + shape.z * 8.0;
+  // Nothing is further from the axis than this: its glow, its kinks, and its bend at the end. From far off, the beam
+  // of a hushed jet is a few pixels wide, which is more.
+  let least = select(0.0, 6.0 * pixel * max(middle, 0.0), hush > 0.0);
+  let wide = shape.y * size * 9.0 + shape.z * 8.0 + least;
   let half2 = (wide * wide - miss * miss) / flat;
   if (half2 <= 0.0) { return none; }
   let inverse = 1.0 / select(ray.y, 1e-9, abs(ray.y) < 1e-9);
@@ -40,7 +49,7 @@ fn traceJet(
   let there = abs(eye.y + ray.y * middle);
   let width = length(vec2f(shape.z, shape.y * there));
   // A ray that crosses the cone's way, and passes well outside it, meets none of it. Far out, where it bends, is left alone.
-  if (there < 0.4 * size && flat > 100.0 * shape.y * shape.y && miss > 9.0 * (shape.z + shape.y * there)) { return none; }
+  if (there < 0.4 * size && flat > 100.0 * shape.y * shape.y && miss > 9.0 * (shape.z + shape.y * there) + least) { return none; }
   let reach = max(length(vec2f(miss, width)) / sqrt(flat), 1e-7);
   let first = atan((start - middle) / reach);
   let last = atan((end - middle) / reach);
@@ -51,7 +60,7 @@ fn traceJet(
   let each = (last - first) / steps;
   // Seen from among the galaxy's stars, but not from beside the disc.
   let apart = length(eye);
-  let inGalaxy = smoothstep(2e3, 2e4, apart) * (1.0 - smoothstep(2e5, 4e5, apart));
+  let inGalaxy = smoothstep(2e3 * unit, 2e4 * unit, apart) * (1.0 - smoothstep(2e5 * unit, 4e5 * unit, apart));
   var light = vec3f(0.0);
   var depth = vec2f(0.0);
   for (var i = 0.0; i < steps; i += 1.0) {
@@ -115,7 +124,7 @@ fn traceJet(
     let ridge = max(1.0 - 4.0 * abs(grain.y - 0.5), 0.0);
     let strand = ridge * ridge;
     // Bright as it leaves the hole, dim for a long way, and brighter again in its outer half.
-    let along = 2.6 * pow(1.0 + far / 0.01, -0.36) + 0.3 + 0.22 * smoothstep(0.3, 0.75, s);
+    let along = 2.6 * pow(1.0 + far / (0.01 * unit), -0.36) + 0.3 + 0.22 * smoothstep(0.3, 0.75, s);
     let ends = smoothstep(shape.z, 4.0 * shape.z, far) * (1.0 - smoothstep(0.82, 1.1, s));
     // A faint wide sheath round the thread.
     // Long bright stretches and dim gaps, uneven in length. The root stays whole.
@@ -126,7 +135,7 @@ fn traceJet(
     var thread = along * beads * mix(1.0, 0.6, fine * smoothstep(0.55, 0.7, s)) * (form + 0.012 * exp(-r2 * 0.15));
     // Where it leaves the hole, a narrow bright beam.
     let root = far / (90.0 * shape.z);
-    thread += 6.0 * exp(-r2 * 5.0) / (1.0 + root * root);
+    thread += 6.0 * exp(-r2 * 5.0) / (1.0 + root * root) * (1.0 - step(1e-3, hush));
     var bright = 0.0;
     // The innermost knot is past a tenth of the way out, and each stays within a few widths of the axis.
     let knotty = select(0, ${KNOTS}, s > 0.08 && r2 < 14.0 && t < behind);
@@ -164,10 +173,14 @@ fn traceJet(
     let shift = sqrt(1.0 - speed * speed) / (1.0 - speed * cosine);
     var beamed = clamp(shift * shift * shift, 0.05, 4.0);
     // Only one side is seen from home. Away from the hole the other is kept faint.
-    if (side < 0.0) { beamed *= mix(1.0, 0.4, smoothstep(5.0, 500.0, far)); }
+    if (side < 0.0) { beamed *= mix(1.0, 0.4, smoothstep(5.0 * unit, 500.0 * unit, far)); }
     var gain = (thread * vec3f(0.34, 0.42, 1.0) + bright * vec3f(0.64, 0.58, 1.0)) * (beamed * ends * thin * dt / (1.772 * shown));
+    // A hushed root keeps its own violet-blue, and takes its colour and light only well away from the hole.
+    let rise = 1.0 - hush * (1.0 - smoothstep(0.015, 0.11, s));
+    gain *= mix(vec3f(1.0), tint, rise) * (rise * (1.0 - fade * smoothstep(0.4, 1.0, s)));
+    if (side < 0.0) { gain *= back; }
     // Among the stars, a thread only a few pixels wide is brightened, to stand out from the galaxy's glow.
-    gain *= 1.0 + select(3.0, 18.0, side > 0.0) * inGalaxy * (1.0 - smoothstep(1.0, 9.0, across));
+    gain *= 1.0 + select(3.0, 18.0, side > 0.0) * inGalaxy * (1.0 - smoothstep(1.0, 9.0, across)) * (1.0 - step(1e-3, hush));
     // Close up, where it fills much of the picture, the eye turns down so that its insides show.
     gain *= mix(1.0, mix(0.45, 0.16, outside), smoothstep(10.0, 80.0, across) * smoothstep(0.02, 0.1, s));
     // Gas right round the camera thins out, and breaks into strands that pass by.
@@ -177,9 +190,42 @@ fn traceJet(
     light += gain;
     depth += vec2f(t, 1.0) * (gain.r + gain.b);
   }
-  if (depth.y > 1e-9) { volumeDepth = depth.x / depth.y; }
   // The brightest parts level off short of white, so that their colour and what is inside them show.
   light *= shape.w;
+  // The beam: a round gaussian about the axis, whose light along a whole ray is known exactly.
+  if (hush > 0.0) {
+    var high = abs(eye.y + ray.y * middle);
+    let s = high / size;
+    let side = select(-1.0, 1.0, eye.y + ray.y * middle >= 0.0);
+    // It follows the thread's bend and kinks, so that the knots sit on it.
+    let bend = smoothstep(0.7, 1.1, s);
+    var centre = bend * bend * size * 0.012 * vec2f(1.0, -0.6);
+    if (s > 0.12) {
+      let out = log(high + shape.z) + 3.7 * side;
+      let way = textureSampleLevel(noise, noiseSampler, vec3f(0.31 + 0.137 * out, 0.62 + 0.071 * out, 1.9 * out), 0.0);
+      let w = length(vec2f(shape.z, shape.y * high)) * (1.0 + 0.8 * bend);
+      centre += (way.xy - 0.5) * w * (3.4 * smoothstep(0.12, 0.6, s) + 4.0 * smoothstep(0.72, 1.0, s));
+    }
+    let beside = eye.xz - centre;
+    let at = -dot(beside, ray.xz) / flat;
+    high = abs(eye.y + ray.y * at);
+    // Narrow where it leaves the hole, and never thinner than the pixels can show, without dimming.
+    let thick = length(vec2f(0.25 * shape.z, 0.7 * shape.y * high)) * (1.0 + 0.8 * bend);
+    let shown = max(thick, 1.4 * pixel * max(at, 0.0));
+    let q = length(beside + ray.xz * at) / shown;
+    let front = smoothstep(-1.5, 1.5, at * sqrt(flat) / shown);
+    // Brighter from further off, where it is seen against the galaxy's glow.
+    let strong = mix(${BEAM.near}, ${BEAM.far}, smoothstep(-13.0, -2.0, log(max(apart, 1e-9) / size)));
+    // See-through over the hole and its ring.
+    let along = smoothstep(0.5 * shape.z, 2.0 * shape.z, high) * mix(0.5, 1.0, smoothstep(2.0 * shape.z, 12.0 * shape.z, high))
+      * (1.0 - fade * smoothstep(0.4, 1.0, high / size)) * (1.0 - smoothstep(0.82, 1.1, high / size));
+    var beam = strong * along * exp(-q * q) * front / max(sqrt(flat), 0.3);
+    if (side < 0.0) { beam *= back; }
+    if (at > behind) { beam *= 0.12; }
+    light += beam * vec3f(0.5, 0.68, 1.0);
+    depth += vec2f(at, 1.0) * (1.5 * beam / max(shape.w, 1e-3));
+  }
+  if (depth.y > 1e-9) { volumeDepth = depth.x / depth.y; }
   let peak = max(light.r, max(light.g, light.b));
   let over = max(peak - 0.35, 0.0);
   light *= (min(peak, 0.35) + over / (1.0 + over / 0.65)) / max(peak, 1e-9);

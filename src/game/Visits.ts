@@ -6,9 +6,10 @@ import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { add, length, type Vec3 } from '../space/vec3';
 import { sameObject, type Found, type Identity } from '../world/cells';
 import { smooth, VOLUME_FROM, type GalaxyShape } from '../world/galaxyShape';
+import { DRAWN, holeOf, holePlace } from '../world/holes';
 import { galaxyPlace, starPlace } from '../world/imagined';
 import { milkyWayFrame, universe } from '../world/handcrafted';
-import { homeOf, milkyWayHome, WORLD_SEED, type Home } from '../world/home';
+import { homeKey, homeOf, milkyWayHome, WORLD_SEED, type Home } from '../world/home';
 import { nearest, room } from '../world/nearest';
 import { orbitTo } from '../world/orbiting';
 import { imaginedPlanets } from '../world/planets';
@@ -44,8 +45,10 @@ const SLOW = 0.5;
 export class Visit implements Visited {
   /** 0..1, how far the hand-over has gone. */
   progress = 0;
-  /** An imagined star's planets and their moons. */
-  planets: readonly Place[] = [];
+  /** The places inside it: a star's planets and moons, a galaxy's black hole. */
+  within: readonly Place[] = [];
+  /** A galaxy's black hole, if it is one that is drawn. */
+  hole?: Place;
   /** 0..1, how far it has taken over the pace of flight: share, or behind it where that would be too sudden. */
   paced = 0;
   /** Set when it has to make room for another. */
@@ -94,8 +97,8 @@ export class Visits {
       : this.visit(this.space.realOf(destination.catalogue.kind)!.blocks.found(destination.catalogue.key)!, destination.catalogue.kind);
     const before = this.forgotten.get(goal);
     if (before) {
-      const star = this.revisit(before), { name } = goal;
-      goal = goal === before.place ? star : this.visitOf(star).planets.find((one) => one.name === name)!;
+      const again = this.revisit(before), { name } = goal;
+      goal = goal === before.place ? again : this.visitOf(again).within.find((one) => one.name === name)!;
     }
     for (const one of chain(this.ofPlace(goal))) one.evicted = false;
     return goal;
@@ -111,9 +114,9 @@ export class Visits {
 
   private visitOf(place: Place): Visit { return this.list.find((one) => one.place === place)!; }
 
-  /** The visit a place belongs to, if any: as its star or galaxy, or as one of its planets. */
+  /** The visit a place belongs to, if any: as its star or galaxy, or as a place inside it. */
   ofPlace(place: Place | undefined): Visit | undefined {
-    return place && this.list.find((one) => one.place === place || one.planets.includes(place));
+    return place && this.list.find((one) => one.place === place || one.within.includes(place));
   }
 
   /** After a jump, only the goal is still visited, and shows exactly at once. */
@@ -156,7 +159,7 @@ export class Visits {
       // A star of another home than the Milky Way is told apart by whose it is.
       const id: Identity = host && own.found.id.from === 'cells' ? { ...own.found.id, of: host.home.key } : own.found.id;
       const visited = this.visit({ ...own.found, id }, own.kind, host);
-      return this.visitOf(visited).planets.find((one) => one.name === near) ?? visited;
+      return this.visitOf(visited).within.find((one) => one.name === near) ?? visited;
     };
   }
 
@@ -232,13 +235,16 @@ export class Visits {
     const forgetBeyond = kind === 'galaxy' ? 60 * place.radius : Math.max(5, STAR_FAR * found.reach) * LIGHT_YEAR;
     const visit = new Visit(place, frame, found, kind, forgetBeyond);
     if (kind === 'galaxy') {
-      this.space.visited.push(visit.stars = homeOf(place as Place & { galaxy: GalaxyShape }, found.id));
+      const galaxy = place as Place & { galaxy: GalaxyShape }, hole = holeOf(homeKey(found.id), galaxy);
+      const drawn = hole && DRAWN.includes(hole.kind) ? hole : undefined;
+      this.space.visited.push(visit.stars = homeOf(galaxy, found.id, drawn && true));
+      if (drawn) visit.within = [visit.hole = holePlace(galaxy, drawn)];
       visit.host = neighbour;
     }
     else if (imagined) {
       visit.livesIn = own;
       visit.host = host?.host;
-      visit.planets = this.planetsOf(place, found);
+      visit.within = this.planetsOf(place, found);
     }
     this.list.push(visit);
     return place;
@@ -294,7 +300,7 @@ export class Visits {
     const [gone] = this.list.splice(index, 1);
     removeFrame(gone.frame);
     if (gone.kind === 'galaxy') this.space.visited.splice(this.space.visited.indexOf(gone.stars!), 1);
-    for (const place of [gone.place, ...gone.planets]) this.forgotten.set(place, gone);
+    for (const place of [gone.place, ...gone.within]) this.forgotten.set(place, gone);
   }
 
   /** Moves every share on, and forgets the places that are far behind once their sprites have them back. */
