@@ -12,10 +12,11 @@ const ICONS = {
   fly: 'M5 12h13M13 6l6 6-6 6', stop: 'M7 7h10v10H7z', forward: 'M12 19V6M6 11l6-6 6 6', slower: 'M6 12h12',
   faster: 'M6 12h12M12 6v12', destinations: 'M8 7h11M8 12h11M8 17h11M4 7h.5M4 12h.5M4 17h.5',
   help: 'M9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 18h.01', field: 'M12 3v18M12 7C2 3 2 21 12 17M12 7c10-4 10 14 0 10',
+  mute: 'M4 9h4l5-4v14l-5-4H4zM16 9q2 3 0 6M19 6q4 6 0 12', unmute: 'M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6',
 };
 type Icon = keyof typeof ICONS;
 
-export interface BarActions { fly(): void; slower(): void; faster(): void; field(): void; destinations(): void; help(): void }
+export interface BarActions { fly(): void; slower(): void; faster(): void; field(): void; destinations(): void; sound(): void; help(): void }
 
 /** The buttons at the bottom, for playing with the mouse alone. */
 export class Bar {
@@ -31,6 +32,8 @@ export class Bar {
   /** Shown only beside a neutron star. */
   private readonly field: HTMLElement;
   private offered = '';
+  private readonly sound: HTMLElement;
+  private heard = true;
   /** Forward held with the mouse, which looks round too, or from the keyboard. */
   private readonly mouse = new Gestures();
   private key = false;
@@ -59,12 +62,13 @@ export class Bar {
     this.field.title = 'Show the magnetic field';
     this.field.hidden = true;
     const destinations = this.button('destinations', 'Destinations', actions.destinations, 'M');
+    this.sound = this.button('mute', 'Mute', actions.sound, 'V');
     this.helpButton = this.button('help', 'Help', actions.help, 'H');
     this.helpButton.className = 'help';
     this.helpButton.setAttribute('aria-controls', 'help');
     // Or the press takes the keyboard from the open list, which closes it, and the click opens it again.
     destinations.addEventListener('mousedown', (event) => event.preventDefault());
-    this.buttons.append(this.fly, forward, this.slower, this.pace, this.faster, this.field, destinations, this.helpButton);
+    this.buttons.append(this.fly, forward, this.slower, this.pace, this.faster, this.field, destinations, this.sound, this.helpButton);
     element.replaceChildren(this.says, this.buttons);
     this.holdForward(forward);
     addEventListener('pointermove', () => this.wake());
@@ -119,6 +123,13 @@ export class Bar {
     this.field.hidden = !offered;
     this.field.ariaPressed = String(on);
     if (offered) this.wake();
+  }
+
+  /** Call it every frame: whether sound is wanted. */
+  showSound(on: boolean): void {
+    if (on === this.heard) return;
+    this.heard = on;
+    this.label(this.sound, on ? 'mute' : 'unmute', on ? 'Mute' : 'Unmute', 'V');
   }
 
   /** Other words are where the hint would be. */

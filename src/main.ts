@@ -18,6 +18,7 @@ import { Destinations } from './ui/Destinations';
 import { metresTo } from './ui/groups';
 import { Label } from './ui/Label';
 import { Message } from './ui/Message';
+import { SoundChoice } from './ui/SoundChoice';
 import { displacement } from './space/frames';
 import { length } from './space/vec3';
 import { addExtras, earth, moon, sagittariusA } from './world/handcrafted';
@@ -129,8 +130,10 @@ async function start(): Promise<void> {
     },
     report: (error) => console.warn(error),
   });
+  const choice = new SoundChoice();
+  let sound: { chime(): void } | undefined;
   const controls = new Controls({
-    voyage, canvas: renderer.domElement, destinations, quality, showQuality, field: scene.field,
+    voyage, canvas: renderer.domElement, destinations, quality, showQuality, field: scene.field, sound: choice,
     visit: { asked, restored, clean: options.clean },
     stopped: () => message.stopped, jumping: () => jump.busy,
   });
@@ -193,6 +196,18 @@ async function start(): Promise<void> {
     void space.full().then(() => { filling = false; render(voyage.moment(time + at, 1 / 60, true)); });
   };
   if (!message.stopped) void renderer.setAnimationLoop(frames ? script : play);
+  // Sound, loaded apart as the journal is. None with the text hidden, as there is no button to quiet it.
+  if (!options.clean && !message.stopped) {
+    void import('./sound').then(({ startSound }) => {
+      sound = startSound({
+        places: () => voyage.places,
+        position: () => voyage.flight.position,
+        speed: () => voyage.speed,
+        flying: () => !!voyage.trip,
+        stopped: () => message.stopped,
+      }, choice);
+    }).catch((error: unknown) => console.warn(error));
+  }
   if (store) {
     // The journal, loaded apart so that nothing about it can stop the game.
     void import('./journal').then(({ startJournal }) => startJournal({
@@ -207,6 +222,7 @@ async function start(): Promise<void> {
       flying: () => !!voyage.trip,
       goTo: (goal) => voyage.flyTo(goal),
       busy: () => jump.busy || message.stopped,
+      found: () => sound?.chime(),
     })).catch((error: unknown) => console.warn(error));
     const save = () => store.save(voyage.spot);
     setInterval(save, SAVE_EVERY);

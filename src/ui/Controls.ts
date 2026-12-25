@@ -39,6 +39,8 @@ export interface Game {
   readonly visit: Visit;
   /** The field lines of neutron stars. */
   readonly field: { on: boolean };
+  /** Whether the player wants sound. */
+  readonly sound: { readonly on: boolean; toggle(): void };
 }
 
 const element = (selector: string) => document.querySelector<HTMLElement>(selector)!;
@@ -103,6 +105,7 @@ export class Controls {
     const all = {
       ...actions,
       ...guarded(() => !game.stopped(), {
+        sound: () => game.sound.toggle(),
         help: () => {
           if (help.isOpen) return help.close();
           destinations.close();
@@ -165,6 +168,7 @@ export class Controls {
     const beside = off ? undefined : neutronBeside(voyage.places, voyage.flight.position);
     this.magnetic = !!beside && beside.distance < SHOWN_WITHIN;
     this.bar.offerField(this.magnetic, this.game.field.on);
+    this.bar.showSound(this.game.sound.on);
     // Before the markers, which drop a selection as a flight starts.
     const unseen = off ? undefined : voyage.unseen;
     const hint = this.hints.frame(now, {

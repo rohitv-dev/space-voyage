@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Space Voyage: sound sample</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0 auto; max-width: 30rem; padding: 1rem 1rem 3rem; background: #05070d; color: #cfd6e4; font: 16px/1.45 system-ui, sans-serif; }
+  h1 { font-size: 1.3rem; font-weight: 600; }
+  h2 { font-size: 1rem; font-weight: 600; margin: 1.4rem 0 .5rem; color: #8e9ab3; }
+  button { display: block; width: 100%; min-height: 3.4rem; margin: .5rem 0; padding: .6rem .9rem; text-align: left;
+    background: #121829; color: inherit; border: 1px solid #2a3450; border-radius: .7rem; font: inherit; touch-action: manipulation; }
+  button[aria-pressed="true"] { background: #26345c; border-color: #8fa8e8; }
+  button small { display: block; color: #8e9ab3; }
+  label { display: block; margin: .8rem 0; }
+  input[type="range"] { display: block; width: 100%; height: 2.4rem; }
+  #now { position: sticky; top: 0; background: #05070d; padding: .6rem 0; min-height: 3em; margin: 0; }
+</style>
+</head>
+<body>
+<h1>Space Voyage: sounds to listen to</h1>
+<p>Space is silent. These sounds are our own, made in the browser. Tap a button to begin; tap it again to end it.</p>
+<p id="now" aria-live="polite">Nothing is playing.</p>
+<button id="stop">Stop all</button>
+
+<h2>Music</h2>
+<button data-music="system">Warm<small>in a star system, near a star</small></button>
+<button data-music="stars">Open<small>among the stars</small></button>
+<button data-music="galaxies">Sparse<small>between the galaxies</small></button>
+<button data-music="void">Hush<small>the Boötes Void: almost silent</small></button>
+<label>Music volume<input id="music" type="range" min="0" max="100" value="80"></label>
+
+<h2>Effects</h2>
+<button id="chime">A new journal page<small>a soft chime</small></button>
+<button id="flight">A flight<small>speeds up, then arrives (about 16 seconds)</small></button>
+<button data-place="vela">Vela pulsar<small></small></button>
+<button data-place="crab">Crab pulsar<small></small></button>
+<button data-place="magnetar">Magnetar<small></small></button>
+<button data-place="hole">Black hole<small>slow deep breaths</small></button>
+<label>Effects volume<input id="effects" type="range" min="0" max="100" value="80"></label>
+<!--script-->
+</body>
+</html>

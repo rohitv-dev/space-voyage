@@ -121,6 +121,8 @@
       /* The open list and the help need the room. The buttons make way for the first choice, while that is in sight. */
       body:has(#destinations.open, #help:not([hidden])) :is(#start, #heart) { visibility: hidden; }
       body:has(#start:not([hidden])):not(:has(#destinations.open, #help:not([hidden]))) #bar { visibility: hidden; }
+      /* On a phone the buttons take two rows. */
+      @media (max-width: 500px) { #label { bottom: 140px; } }
       @media (max-width: 700px) { #heart .galaxy { display: none; } body:has(#help:not([hidden])) #label { visibility: hidden; } }
       @media (max-width: 680px) { #start { flex-direction: column; width: 340px; } body:has(#start:not([hidden])) #label { bottom: 240px; } }
       @media (max-width: 620px) { #bar button { padding: 4px; } #bar button .word { display: none; } }
@@ -180,6 +182,7 @@
             <dt>L</dt><dd>Show or hide the magnetic field, beside a neutron star</dd>
             <dt>Esc</dt><dd>Stop an automatic flight, close the help, or clear the selection</dd>
             <dt>J</dt><dd>Journal: the places you have been to, and hints to find more</dd>
+            <dt>V</dt><dd>Sound on or off</dd>
             <dt>H</dt><dd>Show or hide the help</dd>
             <dt>G</dt><dd>Change quality</dd>
             <dt>P</dt><dd>Show performance</dd>
@@ -188,6 +191,7 @@
             <button id="quality-button" type="button">Quality: <span id="quality">automatic</span></button>
             <button id="performance" type="button">Show performance</button>
           </div>
+          <p><small>Space is silent. The sounds and music are our own.</small></p>
           <p><small>Places in the list are real, unless marked imagined. The stars and galaxies in between are real or imagined.<br>Data: HYG by David Nash (astronexus) and OpenNGC by Mattia Verga, CC BY-SA 4.0.</small></p>
         </details>
       </div>

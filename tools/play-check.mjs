@@ -31,6 +31,15 @@ await withGame(async (open) => {
   await hold('KeyA', 100);
   expect('a movement key takes back control', !await flying());
 
+  const soundButton = () => page.locator('#bar button[aria-keyshortcuts="V"]').getAttribute('aria-label');
+  expect('sound is on at the start', await soundButton() === 'Mute');
+  await page.keyboard.press('KeyV');
+  await page.waitForTimeout(100);
+  expect('V mutes', await soundButton() === 'Unmute');
+  await page.locator('#bar button[aria-keyshortcuts="V"]').click();
+  await page.waitForTimeout(100);
+  expect('the button unmutes', await soundButton() === 'Mute');
+
   // Somewhere far, so that it cannot arrive while the view is being turned.
   const flyFar = () => page.evaluate(() => window.voyage.flyTo('Jupiter'));
   await flyFar();
@@ -152,6 +161,11 @@ await withGame(async (open) => {
   const back = await place();
   expect('a refresh comes back to the same place', back.named === there.named && Math.abs(back.fromEarth / there.fromEarth - 1) < 0.01,
     `${there.fromEarth.toPrecision(4)} to ${back.fromEarth.toPrecision(4)} m from Earth`);
+  await home.keyboard.press('KeyV');
+  await home.reload();
+  await ready();
+  await home.waitForTimeout(600);
+  expect('a mute is remembered', await home.locator('#bar button[aria-keyshortcuts="V"]').getAttribute('aria-label') === 'Unmute');
   // Leaving the page saves it, so the broken data goes in as the next one starts.
   await home.addInitScript(() => sessionStorage.setItem('space-voyage-spot', '{"version":1,'));
   await home.reload();

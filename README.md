@@ -45,7 +45,9 @@ With the mouse alone:
 | Hold the right button | Fly forward, and move the mouse to steer |
 | Wheel | Fly faster or slower |
 
-The buttons at the bottom do the rest: Fly there or Stop, Forward (hold it), Slower and Faster, Destinations and Help.
+The buttons at the bottom do the rest: Fly there or Stop, Forward (hold it), Slower and Faster, Destinations, Mute and Help.
+
+Sound is on from your first click, tap or key, as browsers require; the Mute button or V turns it off, and that is remembered. Space is silent: the sounds and music are our own, made in the browser.
 
 A first visit asks where you would like to go: Saturn, a black hole, or nowhere yet. Moving the ship answers that too. Short hints above the buttons then tell what you have not tried. The Help button, which stays when the others fade, shows how to play, with all keys and the settings.
 
@@ -64,6 +66,7 @@ With the keyboard:
 | L | Show or hide the magnetic field, beside a neutron star |
 | Esc | Stop an automatic flight, close the help, or clear the selection |
 | J | Journal: the places you have been to, and hints to find more |
+| V | Sound on or off |
 | H | Show or hide the help |
 | G | Change quality |
 | P | Show performance |

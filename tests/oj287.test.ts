@@ -1,4 +1,4 @@
-import { Data3DTexture } from 'three/webgpu';
+import { Data3DTexture, StorageTexture } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { placedDiscs } from '../src/render/blackhole/BlackHoleLayer';
 import { Camera } from '../src/render/Camera';
@@ -86,7 +86,7 @@ describe('OJ 287', () => {
     const camera = new Camera();
     camera.size.value.set(1920, 1080);
     const blazar = { key: oj287.name, place: oj287, jet: ojJet, share: 1, glares: true as const };
-    const layer = new JetLayer({} as never, camera, quasar, quasarJet, new Data3DTexture(), volumePictures(), [blazar]);
+    const layer = new JetLayer({} as never, camera, quasar, quasarJet, { table: new StorageTexture(), noise: new Data3DTexture() }, volumePictures(), [blazar]);
     const at = (place: typeof oj287 | typeof quasar, metres: number) => {
       const pose = { position: move(place.position, [metres, 0, 0]), right: [0, 1, 0] as Vec3, up: [0, 0, 1] as Vec3, forward: [-1, 0, 0] as Vec3, fov: 50 };
       camera.update(pose, false);

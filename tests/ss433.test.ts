@@ -1,4 +1,4 @@
-import { Data3DTexture } from 'three/webgpu';
+import { Data3DTexture, StorageTexture } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { placedDiscs } from '../src/render/blackhole/BlackHoleLayer';
 import { Camera } from '../src/render/Camera';
@@ -63,7 +63,7 @@ describe('SS 433', () => {
     const camera = new Camera();
     camera.size.value.set(1920, 1080);
     const source = { key: ss433.name, place: { ...ss433, blackHole: ss433.blackHole! }, jet, share: 1 };
-    const layer = new JetLayer({} as never, camera, quasar, quasarJet, new Data3DTexture(), volumePictures(), [source]);
+    const layer = new JetLayer({} as never, camera, quasar, quasarJet, { table: new StorageTexture(), noise: new Data3DTexture() }, volumePictures(), [source]);
     const at = (position: typeof ss433.position) => {
       const pose = { position, right: [1, 0, 0] as Vec3, up: [0, 1, 0] as Vec3, forward: [0, 0, -1] as Vec3, fov: 50 };
       camera.update(pose, false);

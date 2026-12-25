@@ -114,7 +114,10 @@ export function startJournal(game: Game): void {
           .filter((id) => journal.find(id, game.spot()))
           .map((id) => journal.pages.find((one) => one.id === id)!);
         jumped = false;
-        if (found.length) panel.announce(found.map((page) => page.title));
+        if (found.length) {
+          panel.announce(found.map((page) => page.title));
+          game.found?.();
+        }
         // The picture is of this moment, or there is none until the player takes one.
         for (const page of found) void take(page, false); // the tick does not wait for it
         if (panel.isOpen) panel.refresh();
