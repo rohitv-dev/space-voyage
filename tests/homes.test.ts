@@ -142,7 +142,7 @@ describe('a saved spot beside a star of another galaxy', () => {
     expect(voyage.lookedAt()!.name).toMatch(/^Star /);
     expect(await visitStar(voyage)).toBe(voyage.near);
     await comesBack(voyage);
-  }, 60000);
+  });
 
   it('comes back in a companion with its larger neighbour, and keeps both', async () => {
     const voyage = await begin();
@@ -161,7 +161,7 @@ describe('a saved spot beside a star of another galaxy', () => {
     await next.settle();
     expect(galaxies()).toHaveLength(2);
     both.forEach((place, i) => expect(galaxies()[i]).toBe(place));
-  }, 60000);
+  });
 
   it('comes back in an imagined galaxy', async () => {
     const voyage = await begin(), { space } = voyage;
@@ -174,7 +174,7 @@ describe('a saved spot beside a star of another galaxy', () => {
     expect(space.home.key).toMatch(/^c:/);
     expect(await visitStar(voyage)).toBe(voyage.near);
     await comesBack(voyage);
-  }, 60000);
+  });
 });
 
 describe('choosing the home', () => {

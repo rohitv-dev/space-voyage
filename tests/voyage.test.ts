@@ -41,7 +41,7 @@ describe('a voyage', () => {
       for (let i = 0; i < 90 * 60 && voyage.places.includes(goal!); i++) voyage.step({ ...still, move: [0, 0, -1], boost: true }, step);
       expect(voyage.places).not.toContain(goal);
       expect(frame.children.length).toBe(known);
-    }, 20000);
+    });
   }
 
   it('picks an imagined star looked at straight on, and not one of its planets beside it', async () => {
@@ -76,7 +76,7 @@ describe('a voyage', () => {
     }
     expect(fastest).toBeGreaterThan(8);
     expect(jerk).toBeLessThan(1.1);
-  }, 20000);
+  });
 
   it('flies round a planet that stands in the way, smoothly, and can be taken over there', async () => {
     const voyage = await begin(shots.earth, earth);
@@ -118,7 +118,7 @@ describe('a voyage', () => {
     expect(low).toBeGreaterThan(1);
     expect(sharpest).toBeLessThan(0.12);
     expect(distance(voyage, trappist1.star) / trappist1.star.radius).toBeCloseTo(trappist1.star.arrival.distance, 0);
-  }, 30000);
+  });
 
   it('comes back from a refresh still carried by the planet that was holding on', async () => {
     const voyage = await begin(shots.earth, earth);
@@ -152,5 +152,5 @@ describe('a voyage', () => {
     next.flight = { ...next.flight, position: move(next.flight.position, scale(away, before)) };
     next.step(still, step);
     expect(next.spot.held).not.toBe(mars.name);
-  }, 30000);
+  });
 });

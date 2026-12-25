@@ -47,7 +47,7 @@ describe('a flight between neighbouring galaxies', () => {
     voyage.jumpTo(cloud);
     await voyage.settle();
     await fly(voyage, earth);
-  }, 60000);
+  });
 
   it('arrives smoothly at a planet of a star in the Large Magellanic Cloud, flown to from Earth', async () => {
     const { voyage, cloud } = await begin();

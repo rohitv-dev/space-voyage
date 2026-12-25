@@ -97,5 +97,5 @@ describe('leaving a planet for a moon close behind it', () => {
     expect(voyage.trip).toBeUndefined();
     expect(length(displacement(daphnis.position, voyage.flight.position)) / daphnis.radius / daphnis.arrival.distance).toBeCloseTo(1, 1);
     expect(length(displacement(saturn.position, voyage.flight.position))).toBeGreaterThan(held);
-  }, 20000);
+  });
 });

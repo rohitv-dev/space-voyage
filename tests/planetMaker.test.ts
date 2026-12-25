@@ -114,7 +114,7 @@ describe('moving planets', () => {
     for (let i = 0; i < 600; i++) voyage.step(still, step);
     expect(length(sub(out(goal, voyage), there)) / goal.radius).toBeLessThan(0.05); // the last of the flight's own coasting
     expect(voyage.near).toBe(goal);
-  }, 20000);
+  });
 
   it('are left without rushing at the camera', async () => {
     const voyage = await begin();
@@ -129,7 +129,7 @@ describe('moving planets', () => {
     expect(nearest).toBeGreaterThan(3.4);
     expect(voyage.trip).toBeUndefined();
     expect(length(out(goal, voyage)) / goal.radius).toBeCloseTo(goal.arrival.distance, 0);
-  }, 20000);
+  });
 
   it('come back with a saved spot beside an imagined one', async () => {
     const voyage = await begin();
@@ -158,5 +158,5 @@ describe('moving planets', () => {
     expect(back.about).toBe(planet!.about);
     expect(back.radius).toBe(planet!.radius);
     expect(length(sub(out(back, next), offset)) / back.radius).toBeLessThan(1e-6);
-  }, 20000);
+  });
 });

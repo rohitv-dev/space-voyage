@@ -48,7 +48,7 @@ describe('looking around during an automatic flight', () => {
     expect(looking.trip).toBeUndefined(); // still dragging when it arrived
     expect(lookedBack).toBe(true);
     expect(apart).toBeGreaterThan(1);
-  }, 30000);
+  });
 
   for (const goal of [moon, milkyWay, boötesVoid]) {
     it(`comes round gently to arrive at ${goal.name}, after looking backwards`, async () => {
@@ -69,7 +69,7 @@ describe('looking around during an automatic flight', () => {
       expect(between(voyage.flight, plain.flight)).toBeLessThan(0.01);
       expect(fastest).toBeLessThan(0.02);
       expect(frames).toBe(usual); // the view was round before the ship had arrived, so it cost no time
-    }, 30000);
+    });
   }
 
   for (const [shot, place, goal] of [
@@ -91,7 +91,7 @@ describe('looking around during an automatic flight', () => {
       const last = turns.slice(-4 * 60);
       const sudden = Math.max(...last.slice(1).map((turn, i) => Math.abs(turn - last[i])));
       expect(sudden).toBeLessThan(1e-4);
-    }, 30000);
+    });
   }
 
   it('keeps the view where the player put it until the arrival', async () => {
@@ -208,7 +208,7 @@ describe('the offer of a galaxy\'s black hole', () => {
     expect(heart.offer(voyage)?.hole).toBe(sagittariusA);
     put(voyage, sagittariusA, 3.5 * arrival);
     expect(heart.offer(voyage)?.hole).toBe(sagittariusA);
-  }, 30000);
+  });
 
   it('is made as far out as a flight to the galaxy ends, and does not flicker at the edge', async () => {
     const voyage = await begin(shots.earth, earth), heart = new HeartOffer();

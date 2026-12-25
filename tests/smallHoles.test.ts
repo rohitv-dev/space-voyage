@@ -96,7 +96,7 @@ describe('the small black holes that are real', () => {
         expect(off(voyage, star)).toBeGreaterThan(30);
       } else expect(off(voyage, star)).toBeLessThan(20);
     }
-  }, 60000);
+  });
 
   it('give Cygnus X-1 a disc alone, over its sky, and neither a galaxy\'s core of light', () => {
     const camera = new Camera();

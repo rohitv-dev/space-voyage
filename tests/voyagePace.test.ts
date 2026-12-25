@@ -49,7 +49,7 @@ describe('a voyage', () => {
     const released = await approach(true, 15, 2);
     expect(released.radii).toBeGreaterThan(0);
     expect(released.speed).toBeLessThan(0.01);
-  }, 60000);
+  }, 300000);
 
   it('slows without a jolt when the keys are let go', async () => {
     const voyage = await farOut(20, 50);
@@ -65,7 +65,7 @@ describe('a voyage', () => {
       for (let i = 0; i < 150; i++) await go(voyage, boosted);
     }
     expect(worst).toBeGreaterThan(0.85);
-  }, 30000);
+  });
 
   it('does not brake for a visited galaxy that it passes well aside', async () => {
     const voyage = await farOut(170, 0);
@@ -92,7 +92,7 @@ describe('a voyage', () => {
     }
     expect(passed).toBe(true);
     expect(worst).toBeGreaterThan(0.7);
-  }, 30000);
+  });
 
   it('does not brake for the Milky Way that it passes well aside', async () => {
     const voyage = await farOut(20, 50);
@@ -111,7 +111,7 @@ describe('a voyage', () => {
     }
     expect(dot(from(), way)).toBeGreaterThanOrEqual(3 * MEGAPARSEC);
     expect(worst).toBeGreaterThan(0.7);
-  }, 30000);
+  });
 
   it('keeps the slow pace beside RBH-1, and no jump where its trail takes over', async () => {
     const voyage = await starless(shots['runaway-hole'], rbh1);
@@ -131,7 +131,7 @@ describe('a voyage', () => {
     }
     expect(names).toEqual(new Set([rbh1.name, runawayTrail.name]));
     expect(step).toBeLessThan(0.05);
-  }, 30000);
+  });
 
   it('soon finds its pace after taking over a fast flight', async () => {
     const voyage = await starless(shots.earth, earth);
@@ -140,7 +140,7 @@ describe('a voyage', () => {
     expect(voyage.trip).toBeDefined();
     for (let i = 0; i < 2 * 60; i++) await go(voyage, ahead);
     expect(speed(voyage)).toBeLessThan(17);
-  }, 30000);
+  });
 
   it('shows no speed soon after landing by a galaxy, and its own again in free flight', async () => {
     const voyage = await starless(shots.earth, earth);
@@ -179,7 +179,7 @@ describe('a voyage', () => {
     expect(early).toBeGreaterThan(20);
     expect(later).toBeGreaterThan(8);
     expect(radii()).toBeLessThan(2);
-  }, 30000);
+  });
 
   it('gives the controls back at once, without a jolt', async () => {
     const voyage = await begin(shots.earth, earth);

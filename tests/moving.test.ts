@@ -99,7 +99,7 @@ describe('the camera', () => {
       expect(length(sub(out(place, voyage), before)), place.name).toBeLessThan(0.001);
       expect(length(sub(displacement(sun.position, place.position), was)), place.name).toBeGreaterThan(10000);
     }
-  }, 20000);
+  });
 
   for (const [from, to] of [[earth, moon], [earth, planet('Mars')], [planet('Mars'), earth], [moon, earth], [earth, daphnis], [planet('Mercury'), sun]]) {
     it(`flies from ${from.name} to ${to.name} without a leap`, async () => {
@@ -119,7 +119,7 @@ describe('the camera', () => {
       expect(length(out(to, voyage)) / to.radius / to.arrival.distance).toBeCloseTo(1, 1);
       expect(sharpest).toBeLessThan(0.1 * fastest);
       expect(lowest).toBeGreaterThan(0.999999);
-    }, 30000);
+    });
   }
 
   it('is let go by Earth and taken up again by hand without a leap', async () => {
@@ -144,7 +144,7 @@ describe('the camera', () => {
       // Well beyond where it lets go, so that it has.
       if (way < 0) expect(length(before)).toBeGreaterThan(2 * earth.orbit!.within);
     }
-  }, 60000);
+  });
 });
 
 describe('the clock', () => {
@@ -199,5 +199,5 @@ describe('the clock', () => {
     expect(next.restore({ ...spot, offset: [0, 0, 0], time: 500 })).toBe(false);
     expect(next.clock.time).toBe(spot.time);
     expect(displacement(sun.position, earth.position)).toEqual(where);
-  }, 20000);
+  });
 });

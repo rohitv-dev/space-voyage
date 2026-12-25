@@ -439,7 +439,7 @@ describe('the black hole of a real galaxy', () => {
     expect(next.restore(readSpot(writeSpot(voyage.spot))!)).toBe(true);
     expect(next.near.name).toBe(hole!.name);
     expect(length(sub(displacement(next.near.position, next.flight.position), displacement(hole!.position, voyage.flight.position)))).toBeLessThan(1000);
-  }, 30000);
+  });
 
   it('is where the address asks to start, and Triangulum has none', async () => {
     const { named } = readOptions('?beside=Andromeda&hole'), voyage = await begin();
@@ -474,7 +474,7 @@ describe('the black hole offered by galaxies close together', () => {
     const andromeda = real.place('NGC0224');
     expect(length(displacement(andromeda.position, voyage.flight.position))).toBeLessThan(andromeda.radius);
     expect(await flown(voyage, heart, milkyWay)).toBe(milkyWay.name);
-  }, 60000);
+  });
 });
 
 describe('looking towards the Large Magellanic Cloud from Earth', () => {
