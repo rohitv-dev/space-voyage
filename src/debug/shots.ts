@@ -214,6 +214,9 @@ export const shots = {
   /** As a flight to them ends. */
   'neutron-star': { place: neutron('RX J1856.5-3754'), distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
   pulsar: { place: neutron('PSR J0437-4715'), distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
+  /** The magnetar, then from further off, where all its field lines fit. */
+  magnetar: { place: neutron('XTE J1810-197'), distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
+  'magnetar-wide': { place: neutron('XTE J1810-197'), distance: 17, elevation: 25, round: 90, yaw: 0, pitch: 0, fov: 50 },
   /** The Crab's rings as a flight ends, then from inside its cloud (the dearest), and its star. */
   crab: { ...fromHome(crab, 1), yaw: 0, pitch: 0, fov: 50 },
   'crab-inside': { ...fromHome(crab, 0.3), yaw: 0, pitch: 0, fov: 50 },

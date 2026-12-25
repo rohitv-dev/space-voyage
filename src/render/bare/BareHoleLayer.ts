@@ -5,10 +5,9 @@ import { sampler, screenCoordinate, texture, texture3D, textureLoad, uniform, uv
 import { ballRim } from '../../physics/ball';
 import { displacement } from '../../space/frames';
 import { LIGHT_YEAR } from '../../space/units';
-import { add, scale } from '../../space/vec3';
-import { sidesOf } from '../../world/directions';
+import { scale } from '../../space/vec3';
 import { smooth } from '../../space/smooth';
-import { turnedBy } from '../../world/neutronStars';
+import { magneticPole, turnedBy } from '../../world/neutronStars';
 import { LEAST_EXPOSURE } from '../post/Finish';
 import { UP, type Place } from '../../world/types';
 import { axesAbout } from '../../world/directions';
@@ -37,8 +36,6 @@ const SETTLED = 2;
 const OPEN = { bare: 0.9, cloud: 0.6 } as const;
 /** How much more light the stars round a rich site give, in full within so many horizon radii. */
 const RICH = { gain: 10, full: 300 } as const;
-/** Degrees between a neutron star's axis and its magnetic pole. Chosen. */
-const SPOT_LEAN = 42;
 
 /**
  * A black hole with no disc of its own here, or a neutron star, which bends the sky and the stars around it. Nothing
@@ -56,6 +53,7 @@ export class BareHoleLayer implements Layer {
   /** A neutron star's axis and how far it has turned, and the pole of its hot spots: see lensPicture. */
   private readonly spin = uniform(new Vector4(0, 1, 0, 0));
   private readonly spot = uniform(new Vector4());
+  private readonly magnetar = uniform(0);
   private readonly companionFace = uniform(0);
   /** The least exposure the eye may close to in this view (Finish), so that the stars round a neutron star stay. */
   steadies = LEAST_EXPOSURE;
@@ -100,7 +98,7 @@ export class BareHoleLayer implements Layer {
       direction: cameraRay({ screen: at.div(size), right, up, forward, scale: view }), pixelAngle, presence: this.presence,
       nucleus: near, nucleusSampler: sampler(near), core, x: sky.axes[0], y: sky.axes[1], z: sky.axes[2],
       ball: this.ball, glow: uniform(new Vector3(...BALL_LIGHT)), resolved: this.resolved,
-      rimLight: uniform(new Vector3(...BALL_EDGE)), spin: this.spin, spot: this.spot, companionFace: this.companionFace,
+      rimLight: uniform(new Vector3(...BALL_EDGE)), spin: this.spin, spot: this.spot, magnetar: this.magnetar, companionFace: this.companionFace,
       noise: texture3D(lens.noise), noiseSampler: sampler(texture3D(lens.noise)), companion: this.companion,
       companionColour: this.companionColour, companionSeed: this.companionSeed, companionX: this.companionAxes[0],
       companionY: this.companionAxes[1], companionZ: this.companionAxes[2],
@@ -130,9 +128,9 @@ export class BareHoleLayer implements Layer {
     const star = hole.neutronStar;
     if (!star) return;
     this.spin.value.set(...star.axis, turnedBy(star, seconds));
-    // The magnetic pole leans from the axis. Only the star whose spots are known to be many has them shown.
-    const side = sidesOf(star.axis)[0], lean = (SPOT_LEAN * Math.PI) / 180;
-    this.spot.value.set(...add(scale(star.axis, Math.cos(lean)), scale(side, Math.sin(lean))), star.kind === 'fast' ? 0.75 : 0);
+    // Only the star whose spots are known to be many has them shown, about its magnetic poles.
+    this.spot.value.set(...magneticPole(star), star.kind === 'fast' ? 0.75 : 0);
+    this.magnetar.value = star.kind === 'magnetar' ? 1 : 0;
     // By a cloud, which is bright itself, the eye may close further.
     this.steadies = LEAST_EXPOSURE + ((wind ? OPEN.cloud : OPEN.bare) - LEAST_EXPOSURE) * this.presence.value;
   }

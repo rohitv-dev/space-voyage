@@ -1,6 +1,6 @@
 /** What each key does. Flying and looking are in flight/input.ts, and the list has its own keys. */
 export const KEYS = {
-  KeyF: 'flyOrStop', KeyB: 'blackHole', Escape: 'escape', KeyM: 'destinations', KeyP: 'performance', KeyG: 'quality', KeyH: 'help',
+  KeyF: 'flyOrStop', KeyB: 'blackHole', KeyL: 'field', Escape: 'escape', KeyM: 'destinations', KeyP: 'performance', KeyG: 'quality', KeyH: 'help',
 } as const;
 export type KeyAction = (typeof KEYS)[keyof typeof KEYS];
 

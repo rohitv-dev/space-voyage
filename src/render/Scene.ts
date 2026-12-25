@@ -11,6 +11,7 @@ import { Camera } from './Camera';
 import { StarLayer } from './cells/StarLayer';
 import { WebLayer } from './cells/WebLayer';
 import type { Layer, Moment, RunPass } from './Layer';
+import { FieldLayer } from './field/FieldLayer';
 import { JetLayer } from './jet/JetLayer';
 import { RingsLayer } from './rings/RingsLayer';
 import { BareHoleLayer } from './bare/BareHoleLayer';
@@ -31,6 +32,8 @@ export class Scene {
   private readonly wind: WindLayer;
   private readonly bare: BareHoleLayer;
   private readonly bodies: BodiesLayer;
+  /** The field lines of a neutron star, which the player switches. */
+  readonly field: FieldLayer;
   private readonly rings: RingsLayer;
   readonly finish: Finish;
   private readonly camera = new Camera();
@@ -49,12 +52,13 @@ export class Scene {
     this.wind = new WindLayer(renderer, this.camera, this.lens.noise, shared, winds);
     this.bodies = new BodiesLayer(renderer, this.camera, this.lens.noise);
     this.bare = new BareHoleLayer(renderer, this.camera, this.lens, space, this.web, this.trail, this.wind);
+    this.field = new FieldLayer(renderer, this.camera, this.lens);
     const jet = new JetLayer(renderer, this.camera, quasar, quasarJet, this.lens.noise, shared);
     this.rings = new RingsLayer(renderer, this.camera, this.lens.noise, saturn, daphnis);
     // Given once all are made. Bodies asks for lensed as it updates, so bare has to stand before it in layers.
     this.bodies.relight = (place) => this.rings.lightOf(place);
     this.bodies.lensed = () => this.bare.lensed;
-    this.layers = [this.web, this.galaxy, this.trail, this.wind, new StarLayer(renderer, this.camera, space), this.bare, this.hole, jet, this.bodies, this.rings];
+    this.layers = [this.web, this.galaxy, this.trail, this.wind, new StarLayer(renderer, this.camera, space), this.bare, this.field, this.hole, jet, this.bodies, this.rings];
     this.finish = new Finish(renderer);
   }
 
@@ -78,6 +82,7 @@ export class Scene {
   async prepare(): Promise<void> {
     await Promise.all([...this.layers.map((layer) => layer.prepare(this.finish.target)), this.finish.prepare()]);
     this.bare.warm(this.finish.target);
+    this.field.warm(this.finish.target);
   }
 
   render(moment: Moment, pass: RunPass): void {

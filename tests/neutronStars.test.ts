@@ -133,7 +133,7 @@ describe('neutron stars', () => {
       const same = real.find((one) => one.name === place.name)!;
       expect(length(displacement(place.position, same.position))).toBe(0);
     }
-    expect(neutronPlaces.map((place) => place.name)).toEqual(['RX J1856.5-3754', 'PSR J0437-4715', 'Vela pulsar', 'Crab pulsar']);
+    expect(neutronPlaces.map((place) => place.name)).toEqual(['RX J1856.5-3754', 'PSR J0437-4715', 'Vela pulsar', 'Crab pulsar', 'XTE J1810-197']);
   });
 
   it('are sites with a ball, measured in the horizon radii of their mass', () => {
@@ -199,6 +199,7 @@ describe('neutron stars', () => {
       // Parsecs, degrees of right ascension and declination, position angle, tilt.
       [1900, 83.633, 22.014, 124, 61], [293, 128.836, -45.176, 131, 64],
       [123, 284.149, -37.91, 40, 50], [156.96, 69.316, -47.253, 300, 70],
+      [2500, 272.463, -19.731, 30, 65],
     ];
     expect(real).toHaveLength(expected.length);
     real.forEach((place, i) => {

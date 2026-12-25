@@ -5,7 +5,7 @@ import { horizonRadiusMetres } from '../physics/orbits';
 import { move, type Position } from '../space/frames';
 import { LIGHT_YEAR, PARSEC } from '../space/units';
 import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
-import { celestial } from './directions';
+import { celestial, sidesOf } from './directions';
 import { galaxyAxis } from './imagined';
 import { mixSeed, seededRandom } from './random';
 import { starFrame } from './solarSystem';
@@ -55,6 +55,14 @@ export const brighteningsPerSecond = (star: NeutronStar): number => 1 / (BRIGHTE
 
 /** Its radius in horizon radii, the unit in which light is bent. */
 export const inHorizons = (star: NeutronStar): number => star.radius / horizonRadiusMetres(star.solarMasses);
+
+/** Degrees between a star's axis and its magnetic pole. Chosen. */
+const MAGNETIC_LEAN = 42;
+/** The magnetic pole as the star stands at no turn: the axis of its field, and of its warm spots. */
+export function magneticPole({ axis }: NeutronStar): Vec3 {
+  const lean = (MAGNETIC_LEAN * Math.PI) / 180;
+  return add(scale(axis, Math.cos(lean)), scale(sidesOf(axis)[0], Math.sin(lean)));
+}
 
 const SALT = 0x6e73; // chosen
 type Range = readonly [number, number];
@@ -134,6 +142,11 @@ const REAL: readonly Real[] = [
     name: 'PSR J0437-4715', aliases: ['J0437'], kind: 'fast', ascension: [4, 37, 15.9], declination: [-1, 47, 15, 9],
     parsecs: 156.96, turn: 1 / 173.688, temperature: 3e5, size: { solarMasses: 1.418, radius: 11360 }, pointing: [300, 70],
   },
+  // Place: McGill magnetar catalogue. Distance: arXiv 2008.06438. Turn: arXiv 1903.02660. Temperature and axis chosen.
+  {
+    name: 'XTE J1810-197', aliases: ['magnetar', 'J1810'], kind: 'magnetar', ascension: [18, 9, 51.087],
+    declination: [-1, 19, 43, 51.93], parsecs: 2500, turn: 5.54, temperature: 3e6, pointing: [30, 65],
+  },
 ];
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
@@ -151,7 +164,8 @@ function about(star: NeutronStar, metres: number): string {
   const turns = star.turn < 1 ? `${Math.round(1 / star.turn)} times a second` : `once in ${star.turn.toFixed(1)} seconds`;
   const slowed = slowedBy(star), pace = slowed > 1 ? ` Its turning is shown ${rounded(Math.round(slowed))} times slower.` : '';
   const known = star.measured ? 'measured' : 'assumed';
-  return `A neutron star ${away} light-years away that really turns ${turns}. Its mass and size are ${known}, and its look is imagined.${pace}`;
+  const what = star.kind === 'magnetar' ? 'A magnetar, a neutron star with a huge magnetic field,' : 'A neutron star';
+  return `${what} ${away} light-years away that really turns ${turns}. Its mass and size are ${known}, and its look is imagined.${pace}`;
 }
 
 /** What is added for a star with a cloud. */

@@ -74,6 +74,7 @@ async function start(): Promise<void> {
   const settled = voyage.settle().catch(failed);
   const scene = new Scene(renderer, space, stars);
   scene.hole.pass.truth = options.truth;
+  scene.field.on = options.field;
   const overlay = new Overlay(renderer, element('#overlay'), gpuName);
   const label = new Label(element('#label'));
   const destinations = new Destinations(element('#destinations'), (place) => voyage.flyTo(place), (place) => void jump.to(place), space.catalogue);
@@ -127,7 +128,7 @@ async function start(): Promise<void> {
     report: (error) => console.warn(error),
   });
   const controls = new Controls({
-    voyage, canvas: renderer.domElement, destinations, quality, showQuality,
+    voyage, canvas: renderer.domElement, destinations, quality, showQuality, field: scene.field,
     visit: { asked, restored, clean: options.clean },
     stopped: () => message.stopped, jumping: () => jump.busy,
   });
@@ -161,7 +162,7 @@ async function start(): Promise<void> {
       lookedAround = now;
       around = nearestGalaxy(voyage.space, voyage.places, voyage.flight.position);
     }
-    label.show({ place, flyingTo, faster: voyage.faster(place), metres: metresTo(flyingTo ?? place, voyage.flight.position), speed: voyage.speed, nearest: around });
+    label.show({ place, flyingTo, faster: voyage.faster(place), metres: metresTo(flyingTo ?? place, voyage.flight.position), speed: voyage.speed, nearest: around, drawn: scene.field.drawnRound(place) });
     overlay.endFrame(now, [
       `quality       ${quality.label}, detail ${Math.round(quality.level * 100)}%`,
       `near          ${voyage.near.name}, ${voyage.distance(voyage.near).toPrecision(4)} radii, ${voyage.flight.position.frame.name} frame`,

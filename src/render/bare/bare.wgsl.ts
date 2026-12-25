@@ -138,7 +138,7 @@ fn lensPicture(
   eye: vec3f, direction: vec3f, pixelAngle: f32, presence: f32, nucleus: texture_2d<f32>, nucleusSampler: sampler, core: vec4f,
   x: vec3f, y: vec3f, z: vec3f, ball: f32, glow: vec3f, resolved: f32,
   noise: texture_3d<f32>, noiseSampler: sampler, companion: vec4f, companionColour: vec3f, companionSeed: vec4f,
-  companionX: vec3f, companionY: vec3f, companionZ: vec3f, companionFace: f32, rimLight: vec3f, spin: vec4f, spot: vec4f,
+  companionX: vec3f, companionY: vec3f, companionZ: vec3f, companionFace: f32, rimLight: vec3f, spin: vec4f, spot: vec4f, magnetar: f32,
 ) -> vec4f {
   let rc = length(eye);
   let outward = eye / rc;
@@ -244,6 +244,13 @@ fn lensPicture(
         let other = normalize(-spot.xyz + 0.35 * cross(spin.xyz, spot.xyz));
         let warm = smoothstep(0.62, 1.0, dot(p, spot.xyz) + 0.25 * coarse.x) + 0.75 * smoothstep(0.72, 1.0, dot(p, other) + 0.25 * coarse.y);
         surface = mix(surface, vec3f(1.5, 0.95, 0.5) * (0.15 + 0.85 * facing), spot.w * min(warm, 1.0));
+      }
+      // A magnetar is a little warmer and more mottled, and brighter round its magnetic poles.
+      if (magnetar > 0.0) {
+        let broad = detail(noise, noiseSampler, TURN * p * 0.11 + 0.55, 0.11 * g);
+        let mottled = smoothstep(-0.35, 0.35, broad.w + 0.5 * coarse.y);
+        let pole = smoothstep(0.6, 1.0, abs(dot(p, spot.xyz)) + 0.1 * coarse.x);
+        surface *= mix(vec3f(1.05, 0.66, 0.4), vec3f(1.6, 1.06, 0.68), mottled) * (1.0 + 0.45 * pole);
       }
       // Its glow is held down.
       picture = mix(picture, vec4f(surface * presence, 0.4 * presence), share);

@@ -23,7 +23,7 @@ Every recipe ends with: `npx vitest run tests/<its file>.test.ts`, then `npx tsc
 2. `tests/neutronStars.test.ts`: add its name to the list in "are found by name" (nearest first), and a row to the table in "stand where they are measured" (same order as `REAL`).
 3. Optional shot in `debug/shots.ts`: `neutron('Its name')`, as `'neutron-star'` does.
 
-Follows by itself: listed, searchable, label text, a point from afar, and the bent ball up close (`render/bare/site.ts`). `unlisted: true` makes it but lists nothing. A cloud round it is data too: a `WindShape` in `world/wind.ts` (copy `VELA_WIND`, sizes in light-years, sources in a comment) and `wind:` on its row. One layer draws the nearest one, and it shows in the bent sky. Add its `shot=` views as `vela` and `vela-inside`, and check `tests/wind.test.ts`.
+Follows by itself: listed, searchable, label text, a point from afar, the bent ball up close (`render/bare/site.ts`) and its field lines when switched on (`world/magneticField.ts`, `render/field`). A look of its own for a `kind` is a uniform set in `BareHoleLayer.lookAtBall` and a branch in `lensPicture` that nothing else takes; `BALL_LIGHT` is strongly blue, so a warm tint needs about 1.6 red to 0.7 blue to be seen. `unlisted: true` makes it but lists nothing. A cloud round it is data too: a `WindShape` in `world/wind.ts` (copy `VELA_WIND`, sizes in light-years, sources in a comment) and `wind:` on its row. One layer draws the nearest one, and it shows in the bent sky. Add its `shot=` views as `vela` and `vela-inside`, and check `tests/wind.test.ts`.
 
 ### A small black hole with a companion star
 
@@ -64,7 +64,7 @@ A new shape parameter touches `world/galaxyShape.ts`, `render/galaxy/shapeUnifor
 ### A render layer
 
 1. `render/<name>/<Name>Layer.ts` implementing `Layer` (`render/Layer.ts`), its shader in `<name>.wgsl.ts`. For a glowing volume extend `VolumeLayer` and copy `render/trail/TrailLayer.ts`. For a full-screen quad see the glare in `BlackHoleLayer`; for shapes, `BodiesLayer`.
-2. `render/Scene.ts`: build it and put it in `layers`, furthest first. That is all: resize, prepare, reset, detail and hiding are looped.
+2. `render/Scene.ts`: build it and put it in `layers`, furthest first. That is all: resize, prepare, reset, detail and hiding are looped. A mesh (not a quad) also needs a `warm` called from `Scene.prepare`: copy `render/field/FieldLayer.ts`, which places its own corners in a vertex shader.
 3. If it covers the view and sets how much glow shows (alpha), add it to the `hole` line in `Scene.render`. To show in the bent sky round a dark hole, `bare/BareHoleLayer.ts` and `SiteSky.ts` take it by name.
 
 Check `npm run check:shaders` (it builds the real `Scene`; a WGSL function behind a branch it does not take goes in `tools/shader-capture.ts`), then `npm run check:gpu`, and `node tools/sweep.mjs` with a shot of it.
@@ -77,6 +77,8 @@ One entry in `shots` in `debug/shots.ts`: `?shot=name` works at once. `distance`
 
 - Key: a line in `KEYS` (`ui/keys.ts`) and an action of that name in `actions` (or `all`) in `ui/Controls.ts`. The types insist on it. Movement keys are in `flight/input.ts`.
 - Button: in `ui/Bar.ts` (`this.button`, and `BarActions`) or in `index.html` with `onPress` in `Controls.ts`. A new panel on screen goes into `CONTROLS` and `COVERED`.
+- A button that is there only sometimes: copy the Field button (`Bar.offerField`, `Controls.frame`). Its `hidden` works by the rule `#bar button[hidden]` in `index.html`.
+- A switch for something drawn: the layer holds the flag, `Game` in `Controls.ts` is given it, and it gets an address option (`NAMES` and `Options` in `debug/options.ts`, set in `main.ts`) so that the tools can picture and time it, as `?field`.
 - Both: the help card in `index.html`, the table in `README.md`, `tests/ui.test.ts` or `tests/controls.test.ts`, and `node tools/play-check.mjs`.
 
 ### A flight test
@@ -120,6 +122,8 @@ Built for one place each. A second one needs the work named:
 | Large black box for a frame | One invalid pixel spread by the glow: `sqrt` or `pow` of a negative number. Clamp, or multiply by hand (`sky.wgsl.ts`) |
 | Grain or dust jumps when one layer hands over to another | The two read the noise along different axes. Give both the galaxy's axes (`axesOf`) |
 | Stale or missing stars after an update | A partial buffer upload cut a full one down to its range. Add ranges only when no full upload waits (`StarField.changed`) |
+| A mesh of your own draws nothing, and no error | Its triangles face away on screen and are culled (`side: DoubleSide`), or a `varying` of a value the vertex function sets was read before it ran: assign a `varyingProperty` inside an `Fn`, after the call |
+| Shader passes the tests but the game says "reserved keyword" | `patch`, `from`, `where`, `target` and more are reserved in WGSL; naga lets some through. Run the game |
 | Stall at first sight though "compiled ahead" | The renderer had a depth buffer, or the quad's own vertex shader was unknown. Keep `depth: false`, use `compileQuad` |
 | A thing drawn twice, or too bright | Its sprite or catalogue star still shows. `CellSprites.hide`, `Place.hip`, `OWN` |
 | Shader passes `check:shaders` but Chrome refuses it | naga is laxer (derivatives in branches, `&&` with `\|\|` unbracketed). Run the game. `from`, `where` are reserved; no local named like an input |

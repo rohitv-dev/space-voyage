@@ -100,6 +100,8 @@
       #bar button, #sights button { min-width: 44px; min-height: 44px; background: none; border: 1px solid rgb(207 200 191 / 0.2); color: inherit; font: inherit; cursor: pointer; touch-action: none; user-select: none; }
       #bar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 10px; }
       #bar button:hover, #sights button:hover { background: rgb(207 200 191 / 0.1); }
+      #bar button[hidden] { display: none; }
+      #bar button[aria-pressed="true"] { background: rgb(207 200 191 / 0.18); border-color: rgb(207 200 191 / 0.55); }
       #bar svg { width: 20px; height: 20px; }
       #bar .pace { display: flex; flex-direction: column; min-width: 68px; text-align: center; }
       #bar kbd { font: inherit; font-weight: 600; color: #fff; }
@@ -174,6 +176,7 @@
             <dt>Shift</dt><dd>Fly faster</dd>
             <dt>F</dt><dd>Fly to what you look at, or stop</dd>
             <dt>B</dt><dd>Fly to the black hole of the galaxy you are in or have just reached</dd>
+            <dt>L</dt><dd>Show or hide the magnetic field, beside a neutron star</dd>
             <dt>Esc</dt><dd>Stop an automatic flight, close the help, or clear the selection</dd>
             <dt>H</dt><dd>Show or hide the help</dd>
             <dt>G</dt><dd>Change quality</dd>

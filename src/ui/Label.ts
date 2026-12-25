@@ -4,6 +4,7 @@ import { distanceText, nameInside, nearestText, originText, speedText, timeText 
 
 const PAUSE = 125; // milliseconds between updates
 const LINGER = 6000; // milliseconds before the label fades
+const FIELD_NOTE = 'The field lines are drawn to show what is invisible.';
 
 export interface LabelState {
   /** Where the camera is, by whereabouts(). */
@@ -17,6 +18,8 @@ export interface LabelState {
   readonly nearest?: NearestGalaxy;
   /** How many times faster than really time runs at `place`, where anything moves. */
   readonly faster?: number;
+  /** Field lines are drawn round `place`. */
+  readonly drawn?: boolean;
 }
 
 /** A quiet caption: what is there, how far, how fast, and whether it is real. */
@@ -30,20 +33,22 @@ export class Label {
   private updated = -Infinity;
   private changed = -Infinity;
   private quiet = false;
+  private drawn = false;
 
   constructor(private readonly element: HTMLElement) {
     element.replaceChildren(...this.lines.map((line) => line.element));
   }
 
   /** Call it every frame. It touches the page only when the words change. */
-  show({ place, metres, speed, flyingTo, nearest, faster }: LabelState): void {
+  show({ place, metres, speed, flyingTo, nearest, faster, drawn = false }: LabelState): void {
     const now = performance.now();
     if (now - this.updated < PAUSE) return;
     this.updated = now;
 
     const subject = flyingTo ?? place, pace = speedText(speed);
-    if (subject !== this.place || pace || flyingTo) this.changed = now;
+    if (subject !== this.place || pace || flyingTo || drawn !== this.drawn) this.changed = now;
     this.place = subject;
+    this.drawn = drawn;
     const quiet = now - this.changed > LINGER;
     if (quiet !== this.quiet) {
       this.quiet = quiet;
@@ -56,7 +61,7 @@ export class Label {
     this.write(0, flyingTo ? `Flying to ${nameInside(flyingTo)}` : place?.name ?? '');
     this.write(1, detail.filter(Boolean).join(' · '));
     const about = place && metres < (place.aboutWithin ?? Infinity) ? place.about : undefined;
-    this.write(2, flyingTo ? 'Press Stop or F to stop here' : [about, faster && timeText(faster)].filter(Boolean).join(' '));
+    this.write(2, flyingTo ? 'Press Stop or F to stop here' : [about, faster && timeText(faster), drawn && FIELD_NOTE].filter(Boolean).join(' '));
   }
 
   private write(index: number, text: string): void {

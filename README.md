@@ -51,6 +51,7 @@ With the keyboard:
 | Shift | Fly faster |
 | F | Fly to what you look at, or stop |
 | B | Fly to the black hole of the galaxy you are in or have just reached |
+| L | Show or hide the magnetic field, beside a neutron star |
 | Esc | Stop an automatic flight, close the help, or clear the selection |
 | H | Show or hide the help |
 | G | Change quality |

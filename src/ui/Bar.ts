@@ -11,11 +11,11 @@ const NOTHING = 'Nothing there. Click a star or planet first.';
 const ICONS = {
   fly: 'M5 12h13M13 6l6 6-6 6', stop: 'M7 7h10v10H7z', forward: 'M12 19V6M6 11l6-6 6 6', slower: 'M6 12h12',
   faster: 'M6 12h12M12 6v12', destinations: 'M8 7h11M8 12h11M8 17h11M4 7h.5M4 12h.5M4 17h.5',
-  help: 'M9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 18h.01',
+  help: 'M9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 18h.01', field: 'M12 3v18M12 7C2 3 2 21 12 17M12 7c10-4 10 14 0 10',
 };
 type Icon = keyof typeof ICONS;
 
-export interface BarActions { fly(): void; slower(): void; faster(): void; destinations(): void; help(): void }
+export interface BarActions { fly(): void; slower(): void; faster(): void; field(): void; destinations(): void; help(): void }
 
 /** The buttons at the bottom, for playing with the mouse alone. */
 export class Bar {
@@ -28,6 +28,9 @@ export class Bar {
   private readonly fly: HTMLElement;
   private readonly slower: HTMLElement;
   private readonly faster: HTMLElement;
+  /** Shown only beside a neutron star. */
+  private readonly field: HTMLElement;
+  private offered = '';
   /** Forward held with the mouse, which looks round too, or from the keyboard. */
   private readonly mouse = new Gestures();
   private key = false;
@@ -52,13 +55,16 @@ export class Bar {
     const forward = this.button('forward', 'Forward', undefined, 'W');
     this.slower = this.button('slower', 'Slower', actions.slower);
     this.faster = this.button('faster', 'Faster', actions.faster);
+    this.field = this.button('field', 'Field', actions.field, 'L');
+    this.field.title = 'Show the magnetic field';
+    this.field.hidden = true;
     const destinations = this.button('destinations', 'Destinations', actions.destinations, 'M');
     this.helpButton = this.button('help', 'Help', actions.help, 'H');
     this.helpButton.className = 'help';
     this.helpButton.setAttribute('aria-controls', 'help');
     // Or the press takes the keyboard from the open list, which closes it, and the click opens it again.
     destinations.addEventListener('mousedown', (event) => event.preventDefault());
-    this.buttons.append(this.fly, forward, this.slower, this.pace, this.faster, destinations, this.helpButton);
+    this.buttons.append(this.fly, forward, this.slower, this.pace, this.faster, this.field, destinations, this.helpButton);
     element.replaceChildren(this.says, this.buttons);
     this.holdForward(forward);
     addEventListener('pointermove', () => this.wake());
@@ -103,6 +109,16 @@ export class Bar {
     this.pace.ariaDisabled = String(flying);
     this.slower.ariaDisabled = String(flying || this.speed.slowest);
     this.faster.ariaDisabled = String(flying || this.speed.fastest);
+  }
+
+  /** Call it every frame: whether the button for the field is there, and whether the field is on. */
+  offerField(offered: boolean, on: boolean): void {
+    const now = `${offered} ${on}`;
+    if (now === this.offered) return;
+    this.offered = now;
+    this.field.hidden = !offered;
+    this.field.ariaPressed = String(on);
+    if (offered) this.wake();
   }
 
   /** Other words are where the hint would be. */

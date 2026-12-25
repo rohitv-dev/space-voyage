@@ -158,8 +158,8 @@ describe('keys', () => {
   const key = (code: string, held: object = {}) => keyAction({ code, repeat: false, ctrlKey: false, metaKey: false, altKey: false, ...held });
 
   it('leaves repeats and the browser\'s own shortcuts alone', () => {
-    expect(['KeyF', 'KeyB', 'Escape', 'KeyM', 'KeyP', 'KeyG', 'KeyH', 'KeyW'].map((code) => key(code)))
-      .toEqual(['flyOrStop', 'blackHole', 'escape', 'destinations', 'performance', 'quality', 'help', undefined]);
+    expect(['KeyF', 'KeyB', 'KeyL', 'Escape', 'KeyM', 'KeyP', 'KeyG', 'KeyH', 'KeyW'].map((code) => key(code)))
+      .toEqual(['flyOrStop', 'blackHole', 'field', 'escape', 'destinations', 'performance', 'quality', 'help', undefined]);
     for (const held of ['repeat', 'ctrlKey', 'metaKey', 'altKey']) expect(key('KeyF', { [held]: true })).toBeUndefined();
   });
 

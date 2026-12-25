@@ -93,6 +93,23 @@ await withGame(async (open) => {
   await page.screenshot({ path: `${out}/resized.png` });
   await page.close();
 
+  // Beside a neutron star, and nowhere else, its field can be switched.
+  const tilted = await open('shot=tilted');
+  expect('no Field button far from a neutron star', !await tilted.getByRole('button', { name: 'Field', exact: true }).isVisible());
+  await tilted.close();
+  const magnetar = await open('shot=magnetar');
+  const field = magnetar.getByRole('button', { name: 'Field', exact: true });
+  expect('beside a neutron star the Field button shows, off', await field.isVisible() && await field.getAttribute('aria-pressed') === 'false');
+  await magnetar.keyboard.press('KeyL');
+  await magnetar.waitForTimeout(1500);
+  expect('L switches the field on', await field.getAttribute('aria-pressed') === 'true');
+  expect('the label says the lines are drawn', (await magnetar.locator('#label').innerText()).includes('drawn to show'));
+  await magnetar.screenshot({ path: `${out}/field.png` });
+  await field.click();
+  await magnetar.waitForTimeout(200);
+  expect('the button switches it off', await field.getAttribute('aria-pressed') === 'false');
+  await magnetar.close();
+
   // A common small window: the black hole must be in the list without scrolling.
   const small = await open('shot=tilted', { width: 1280, height: 720 });
   await small.keyboard.press('KeyM');

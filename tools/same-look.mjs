@@ -9,7 +9,7 @@ import { fail, folder, still, together, withGame } from './browser.mjs';
 
 const shots = (names) => names.split(' ').map((shot) => [shot, `shot=${shot}`]);
 const PARTS = {
-  1: shots('speck tilted edge-on lensed-stars skimming inside-disc neutron-star pulsar crab crab-inside crab-star earth moon-low mars saturn sun'),
+  1: shots('speck tilted edge-on lensed-stars skimming inside-disc neutron-star pulsar magnetar crab crab-inside crab-star earth moon-low mars saturn sun'),
   2: shots('milky-way-inside orion-wide andromeda-from-earth magellanic virgo milky-way milky-way-side void runaway-afar runaway-along runaway-tip runaway-hole quasar-afar quasar-jet quasar-along quasar-galaxy quasar-disc'),
   3: [
     ...shots('trappist trappist-b trappist-e jupiter red-spot saturn-rings rings-low daphnis daphnis-gap cygnus-x1 cygnus-x1-takes-over cygnus-x1-afar gaia-bh1'),

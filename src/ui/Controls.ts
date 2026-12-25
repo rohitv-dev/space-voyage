@@ -4,6 +4,7 @@ import { HeartOffer, type Heart } from '../game/heart';
 import type { Voyage } from '../game/Voyage';
 import type { QualitySettings } from '../render/QualitySettings';
 import { sagittariusA, saturn } from '../world/handcrafted';
+import { neutronBeside, SHOWN_WITHIN } from '../world/magneticField';
 import { guarded } from './actions';
 import { Bar } from './Bar';
 import type { Destinations } from './Destinations';
@@ -36,6 +37,8 @@ export interface Game {
   /** A jump is going on. */
   jumping(): boolean;
   readonly visit: Visit;
+  /** The field lines of neutron stars. */
+  readonly field: { on: boolean };
 }
 
 const element = (selector: string) => document.querySelector<HTMLElement>(selector)!;
@@ -51,6 +54,8 @@ export class Controls {
   private readonly heart = new HeartOffer();
   /** The black hole offered now, for the button and its key. */
   private offered?: Heart;
+  /** Beside a neutron star, its field can be switched, by the button and its key. */
+  private magnetic = false;
   private readonly heartButton: HeartButton;
   private readonly bar: Bar;
   private readonly markers: Markers;
@@ -83,6 +88,7 @@ export class Controls {
       },
       flyToSelected,
       blackHole: () => { if (this.offered) voyage.flyTo(this.offered.hole); },
+      field: () => { if (this.magnetic) game.field.on = !game.field.on; },
       destinations: () => { help.close(); destinations.toggle(...list()); },
       performance: () => { element('#overlay').hidden = !element('#overlay').hidden; },
       quality: () => {
@@ -156,6 +162,9 @@ export class Controls {
     if (jumping) this.mouse.cancel();
     if (voyage.trip || jumping) this.start.close();
     this.bar.show(!!voyage.trip, jumping);
+    const beside = off ? undefined : neutronBeside(voyage.places, voyage.flight.position);
+    this.magnetic = !!beside && beside.distance < SHOWN_WITHIN;
+    this.bar.offerField(this.magnetic, this.game.field.on);
     // Before the markers, which drop a selection as a flight starts.
     const unseen = off ? undefined : voyage.unseen;
     const hint = this.hints.frame(now, {

@@ -29,13 +29,15 @@ export interface Options {
   readonly clock: number;
   /** Scripted runs move the planets on from there, which otherwise stand. */
   readonly turning: boolean;
+  /** Starts with the field lines of neutron stars switched on. */
+  readonly field: boolean;
   readonly quality: FixedQuality;
 }
 
 /** Every name that the game reads from the address. Nothing else can be asked for below. */
 const NAMES = [
   'shot', 'distance', 'elevation', 'round', 'yaw', 'pitch', 'fov', 'stars', 'clean', 'repeat', 'frames', 'move', 'truth', 'time',
-  'width', 'height', 'scale', 'steps', 'ground', 'beside', 'hole', 'clock', 'turning',
+  'width', 'height', 'scale', 'steps', 'ground', 'beside', 'hole', 'clock', 'turning', 'field',
 ] as const;
 type Name = (typeof NAMES)[number];
 
@@ -92,6 +94,7 @@ export function readOptions(address: string): Options {
     time: number('time'),
     clock: number('clock') ?? shot.clock ?? 0,
     turning: query.has('turning'),
+    field: query.has('field'),
     quality: {
       fixed: (['clean', 'repeat', 'frames', 'scale', 'steps', 'ground'] as const).some((name) => query.has(name)),
       width: number('width'), height: number('height'), scale: number('scale'), steps: number('steps'), ground: number('ground'),
