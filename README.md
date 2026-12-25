@@ -54,6 +54,7 @@ With the keyboard:
 | B | Fly to the black hole of the galaxy you are in or have just reached |
 | L | Show or hide the magnetic field, beside a neutron star |
 | Esc | Stop an automatic flight, close the help, or clear the selection |
+| J | Journal: the places you have been to, and hints to find more |
 | H | Show or hide the help |
 | G | Change quality |
 | P | Show performance |

@@ -24,7 +24,7 @@ export const CONTROLS = ['#panels', '#label', '#destinations', '#heart', '#bar',
 /** The line by a lone black hole, where the hints are. */
 export const BENDING = 'Something unseen is bending the starlight here';
 /** What the words beside a marked object must not cover. */
-const COVERED = ['#bar [role=toolbar]', '#bar [role=status]:not(:empty)', '#start', '#help', '#label', '#heart', '#destinations'];
+const COVERED = ['#bar [role=toolbar]', '#bar [role=status]:not(:empty)', '#start', '#help', '#label', '#heart', '#destinations', '#journal-button', '#journal'];
 
 export interface Game {
   readonly voyage: Voyage;

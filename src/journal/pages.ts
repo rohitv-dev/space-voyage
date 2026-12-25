@@ -1,0 +1,427 @@
+/** The journal's pages. Each number's source is noted outside the repo. Ids never change, as journals keep them. */
+import type { Page } from './types';
+
+export const pages: readonly Page[] = [
+  {
+    id: 'sun', title: 'The Sun', chapter: 'Home', of: 'The Sun',
+    facts: [
+      'About 1.3 million Earths would fit inside it.',
+      'Deep in its middle it is about 15 million degrees Celsius.',
+    ],
+    hint: 'The light you live by comes from the biggest thing near home',
+  },
+  {
+    id: 'mercury', title: 'Mercury', chapter: 'Home', of: 'Mercury',
+    facts: [
+      'Here, one sunrise to the next takes two of its years.',
+      'Deep craters near its poles may hold ice, even this close to the Sun.',
+    ],
+    hint: 'A small grey world that never strays far from the fire',
+  },
+  {
+    id: 'venus', title: 'Venus', chapter: 'Home', of: 'Venus',
+    facts: [
+      'It turns backwards, and so slowly that one turn outlasts its year.',
+      'Its ground is hot enough to melt lead.',
+    ],
+    hint: 'The bright neighbour that keeps its face behind a veil',
+  },
+  {
+    id: 'earth', title: 'Earth', chapter: 'Home', of: 'Earth',
+    facts: [
+      'Ocean covers about seven tenths of it.',
+      'It is the only place where we know anything lives.',
+    ],
+    hint: 'A blue world you already know better than any other',
+  },
+  {
+    id: 'moon', title: 'The Moon', chapter: 'Home', of: 'The Moon',
+    facts: [
+      'It was likely born when something as big as Mars struck the young Earth.',
+      'It is still drifting away, a few centimetres every year.',
+    ],
+    hint: 'A quiet companion that never turns its back on home',
+  },
+  {
+    id: 'mars', title: 'Mars', chapter: 'Home', of: 'Mars',
+    facts: [
+      'It has the largest volcano we know among the planets.',
+      'Dry river valleys and old lake beds show that water once lay here.',
+    ],
+    hint: 'Look for a rusty world a little further out than home',
+  },
+  {
+    id: 'jupiter', title: 'Jupiter', chapter: 'Home', of: 'Jupiter',
+    facts: [
+      'It holds more than twice as much matter as all the other planets together.',
+      'It spins round in under ten hours, faster than any other planet.',
+      'Its Great Red Spot is a storm bigger than Earth.',
+    ],
+    hint: 'Seek the giant that wears stripes',
+  },
+  {
+    id: 'saturn', title: 'Saturn', chapter: 'Home', of: 'Saturn',
+    facts: [
+      'It is so light for its size that it would float in water.',
+      'Its main rings are mostly only about ten metres thick.',
+    ],
+    hint: 'One world is circled by wide, bright rings',
+  },
+  {
+    id: 'daphnis', title: 'Daphnis', chapter: 'Home', of: 'Daphnis',
+    facts: [
+      'This moon is only about 8 kilometres across.',
+      'Its pull lifts waves in the ring as high as about 4 kilometres.',
+    ],
+    hint: 'A small moon that makes waves in a ring',
+  },
+  {
+    id: 'uranus', title: 'Uranus', chapter: 'Home', of: 'Uranus',
+    facts: [
+      'It is tipped so far that it goes round the Sun on its side.',
+      'Near its poles, winter night lasts for decades.',
+    ],
+    hint: 'Far out, a pale world lies down as it travels',
+  },
+  {
+    id: 'neptune', title: 'Neptune', chapter: 'Home', of: 'Neptune',
+    facts: [
+      'People worked out where it had to be before they found it in the sky.',
+      'One trip round the Sun takes it about 165 of our years.',
+    ],
+    hint: 'Go to the last and bluest of the great worlds',
+  },
+  {
+    id: 'milky-way', title: 'The Milky Way', chapter: 'Our galaxy', of: 'The Milky Way', outside: true,
+    facts: [
+      'Our home is one of about 100 billion stars in this great wheel.',
+      'The Sun takes about 230 million years to go once around it.',
+    ],
+    hint: 'To see your whole house, you must first step far outside',
+  },
+  {
+    id: 'proxima-centauri', title: 'Proxima Centauri', chapter: 'Our galaxy', of: { kind: 'star', key: 70666 },
+    facts: [
+      'No star is closer to the Sun than this one.',
+      'A planet circles it once in about 11 days, where water might stay liquid.',
+    ],
+    hint: 'The nearest neighbour is small, red and easy to overlook',
+  },
+  {
+    id: 'sirius', title: 'Sirius', chapter: 'Our galaxy', of: { kind: 'star', key: 32263 },
+    facts: [
+      'It is the brightest star in our night sky, and it has a tiny partner.',
+      'The partner is smaller than Earth, yet holds nearly as much matter as the Sun.',
+    ],
+    hint: 'Follow the brightest point in the night',
+  },
+  {
+    id: 'vega', title: 'Vega', chapter: 'Our galaxy', of: { kind: 'star', key: 90979 },
+    facts: [
+      'It spins so fast that it bulges out around its middle.',
+      'We look almost straight down on one of its poles.',
+    ],
+    hint: 'A blue-white star that whirls so fast it bulges',
+  },
+  {
+    id: 'polaris', title: 'Polaris', chapter: 'Our galaxy', of: { kind: 'star', key: 11734 },
+    facts: [
+      'The North Star is really three stars.',
+      'Its light rises and falls, like stars we use to measure far galaxies.',
+    ],
+    hint: 'Sailors looked north for this steady friend',
+  },
+  {
+    id: 'alcyone', title: 'Alcyone', chapter: 'Our galaxy', of: { kind: 'star', key: 17661 },
+    facts: [
+      'It is the brightest of the Pleiades, also called the Seven Sisters.',
+      'The sisters are really a family of more than a thousand stars.',
+    ],
+    hint: 'Find the brightest of a little huddle of sisters',
+  },
+  {
+    id: 'betelgeuse', title: 'Betelgeuse', chapter: 'Our galaxy', of: { kind: 'star', key: 27919 },
+    facts: [
+      'Put it where the Sun is, and it would swallow Mars.',
+      'In 2019 it faded, likely hidden by a cloud of its own dust.',
+      'One day it will explode, though probably not soon.',
+    ],
+    hint: 'A huge red star on the shoulder of a hunter',
+  },
+  {
+    id: 'rigel', title: 'Rigel', chapter: 'Our galaxy', of: { kind: 'star', key: 24378 },
+    facts: [
+      'It gives out about 100,000 times as much light as the Sun.',
+      'This blue giant is expected to end its life in a huge explosion.',
+    ],
+    hint: 'The hunter has a blazing blue foot',
+  },
+  {
+    id: 'trappist-1', title: 'TRAPPIST-1', chapter: 'Our galaxy', of: 'TRAPPIST-1',
+    facts: [
+      'This red star is barely larger than the planet Jupiter.',
+      'All seven of its planets would fit inside Mercury\'s path around our Sun.',
+    ],
+    hint: 'A small red ember with a crowd of seven around it',
+  },
+  {
+    id: 'trappist-1-b', title: 'TRAPPIST-1 b', chapter: 'Our galaxy', of: 'TRAPPIST-1 b',
+    facts: [
+      'A whole year here lasts only about a day and a half.',
+      'Its day side is about 230 degrees Celsius, with seemingly little or no air.',
+    ],
+    hint: 'Closest of seven to its small red fire',
+  },
+  {
+    id: 'trappist-1-c', title: 'TRAPPIST-1 c', chapter: 'Our galaxy', of: 'TRAPPIST-1 c',
+    facts: [
+      'A whole year here lasts less than two and a half days.',
+      'The Webb telescope found it is unlikely to have a thick blanket of carbon dioxide, as Venus does.',
+      'Its day side is a little over 100 degrees Celsius.',
+    ],
+    hint: 'Step one world out from the closest to the small red fire',
+  },
+  {
+    id: 'trappist-1-d', title: 'TRAPPIST-1 d', chapter: 'Our galaxy', of: 'TRAPPIST-1 d',
+    facts: [
+      'A whole year here lasts only about four days.',
+      'The Webb telescope found no sign here of water, methane or carbon dioxide, gases found in our own air.',
+      'It may have very thin air, thick high clouds, or no air at all.',
+    ],
+    hint: 'Third in line, counting out from the small red fire',
+  },
+  {
+    id: 'trappist-1-e', title: 'TRAPPIST-1 e', chapter: 'Our galaxy', of: 'TRAPPIST-1 e',
+    facts: [
+      'Water could lie on this world, but only if it has air.',
+      'Nobody knows yet whether it does.',
+    ],
+    hint: 'Among seven sisters, seek one neither too warm nor too cold',
+  },
+  {
+    id: 'trappist-1-f', title: 'TRAPPIST-1 f', chapter: 'Our galaxy', of: 'TRAPPIST-1 f',
+    facts: [
+      'A whole year here lasts about nine days.',
+      'With the right kind of air, water could stay liquid here.',
+    ],
+    hint: 'Fifth of the seven, counting out from the red star',
+  },
+  {
+    id: 'trappist-1-g', title: 'TRAPPIST-1 g', chapter: 'Our galaxy', of: 'TRAPPIST-1 g',
+    facts: [
+      'A whole year here lasts about twelve days.',
+      'It is a little wider than Earth, and about a third heavier.',
+    ],
+    hint: 'Sixth of the seven, the next to last out into the cold',
+  },
+  {
+    id: 'trappist-1-h', title: 'TRAPPIST-1 h', chapter: 'Our galaxy', of: 'TRAPPIST-1 h',
+    facts: [
+      'It is the outermost of the seven, and a year here lasts about 19 days.',
+      'Warmed by its star alone, it would be about 100 degrees Celsius below freezing.',
+    ],
+    hint: 'Go to the far edge of the family of seven',
+  },
+  {
+    id: 'large-magellanic-cloud', title: 'Large Magellanic Cloud', chapter: 'Other galaxies', of: { kind: 'galaxy', key: 'ESO056-115' },
+    facts: [
+      'This small galaxy travels with ours, like a companion.',
+      'In 1987 a star blew up here, the nearest such blast seen in centuries.',
+    ],
+    hint: 'Look for the larger of two soft clouds beside our galaxy',
+  },
+  {
+    id: 'small-magellanic-cloud', title: 'Small Magellanic Cloud', chapter: 'Other galaxies', of: { kind: 'galaxy', key: 'NGC0292' },
+    facts: [
+      'In 1912 Henrietta Leavitt studied flickering stars here.',
+      'Her discovery gave us a way to measure how far away galaxies are.',
+    ],
+    hint: 'The little sister of two clouds holds a clue to distance',
+  },
+  {
+    id: 'andromeda', title: 'Andromeda Galaxy', chapter: 'Other galaxies', of: { kind: 'galaxy', key: 'NGC0224' },
+    facts: [
+      'On a dark night you can see this whole galaxy with just your eyes.',
+      'The Hubble telescope has picked out over 100 million separate stars in it.',
+    ],
+    hint: 'A great tilted wheel, the big neighbour of our own',
+  },
+  {
+    id: 'triangulum', title: 'Triangulum Galaxy', chapter: 'Other galaxies', of: { kind: 'galaxy', key: 'NGC0598' },
+    facts: [
+      'It is about half as wide as our galaxy.',
+      'It makes new stars far more busily than its big neighbour Andromeda.',
+    ],
+    hint: 'A loose, pale spiral keeps close to our great neighbour\'s side of the sky',
+  },
+  {
+    id: 'centaurus-a', title: 'Centaurus A', chapter: 'Other galaxies', of: { kind: 'galaxy', key: 'NGC5128' },
+    facts: [
+      'It seems to be what is left of two galaxies that crashed together.',
+      'At its heart sits a black hole of about 100 million Suns or more.',
+    ],
+    hint: 'A round glow with a dark band drawn across its face',
+  },
+  {
+    id: 'whirlpool', title: 'Whirlpool Galaxy', chapter: 'Other galaxies', of: { kind: 'galaxy', key: 'NGC5194' },
+    facts: [
+      'A small galaxy has been sliding past behind it for hundreds of millions of years.',
+      'That visitor\'s pull may have helped draw out its bold arms.',
+    ],
+    hint: 'Seek a spiral with a small friend at the end of one arm',
+  },
+  {
+    id: 'sombrero', title: 'Sombrero Galaxy', chapter: 'Other galaxies', of: { kind: 'galaxy', key: 'NGC4594' },
+    facts: [
+      'About 2,000 tight balls of stars swarm around it.',
+      'That is about ten times as many as our own galaxy has.',
+    ],
+    hint: 'Seen almost edge-on, one galaxy shows a bright bulge and a dark rim',
+  },
+  {
+    id: 'm87', title: 'M87', chapter: 'Other galaxies', of: { kind: 'galaxy', key: 'NGC4486' },
+    facts: [
+      'This giant galaxy holds several trillion stars.',
+      'In 2019 its black hole became the first ever shown in a picture.',
+      'That black hole weighs about as much as 6.5 billion Suns.',
+    ],
+    hint: 'A giant smooth ball of light hides a famous shadow',
+  },
+  {
+    id: 'sagittarius-a', title: 'Sagittarius A*', chapter: 'Black holes', of: 'Sagittarius A*',
+    facts: [
+      'This black hole holds about as much matter as 4 million Suns.',
+      'One star races round it in about 16 years.',
+      'At its closest, that star moves at almost 3 percent of light\'s speed.',
+    ],
+    hint: 'At the very middle of home\'s great wheel, something dark waits',
+  },
+  {
+    id: 'gaia-bh1', title: 'Gaia BH1', chapter: 'Black holes', of: 'Gaia BH1',
+    facts: [
+      'It is one of the nearest black holes we know of.',
+      'It weighs nearly as much as 10 Suns, and gives off no light.',
+      'It was found because the star going round it wobbled across the sky.',
+    ],
+    hint: 'Where a lone yellow star circles nothing at all, look at the nothing',
+  },
+  {
+    id: 'gaia-bh1-star', title: 'Gaia BH1\'s star', chapter: 'Black holes', of: 'Gaia BH1\'s star',
+    facts: [
+      'This star is much like our Sun.',
+      'It takes about 186 days to go once round its dark partner.',
+    ],
+    hint: 'A yellow dancer gives away a partner that cannot be seen',
+  },
+  {
+    id: 'cygnus-x-1', title: 'Cygnus X-1', chapter: 'Black holes', of: 'Cygnus X-1',
+    facts: [
+      'This black hole weighs about as much as 21 Suns, by a measurement made in 2021.',
+      'It pulls gas from a blue star into a swirling disk, and some is shot out in jets.',
+      'Stephen Hawking once bet that it was not a black hole, and lost.',
+    ],
+    hint: 'Beside a great blue star, look for a small glowing whirl',
+  },
+  {
+    id: 'hde-226868', title: 'HDE 226868', chapter: 'Black holes', of: 'HDE 226868',
+    facts: [
+      'This blue supergiant and a black hole circle each other every 5.6 days.',
+      'The gas it gives the black hole flows mostly along the line between them.',
+    ],
+    hint: 'A huge blue lantern is feeding a dark neighbour',
+  },
+  {
+    id: 'rx-j1856', title: 'RX J1856.5-3754', chapter: 'Neutron stars', of: 'RX J1856.5-3754',
+    facts: [
+      'Its surface is fiercely hot, about 700,000 degrees Celsius.',
+      'It moves fast enough that telescopes saw it shift across the sky within a few years.',
+    ],
+    hint: 'The nearest of the tiny dead stars to home drifts bare and alone',
+  },
+  {
+    id: 'psr-j0437', title: 'PSR J0437-4715', chapter: 'Neutron stars', of: 'PSR J0437-4715',
+    facts: [
+      'It spins about 174 times every second.',
+      'Of the pulsars that turn in a few thousandths of a second, it is the nearest yet seen.',
+    ],
+    hint: 'One tiny dead star has had its mass and size measured: its label says so',
+  },
+  {
+    id: 'vela-pulsar', title: 'Vela pulsar', chapter: 'Neutron stars', of: 'Vela pulsar',
+    facts: [
+      'It spins more than 11 times every second.',
+      'The star it came from blew up over 10,000 years ago.',
+      'It shoots out a jet of particles at about 70 percent of the speed of light.',
+    ],
+    hint: 'A small young heart sits wrapped in curved arcs of light',
+  },
+  {
+    id: 'crab-pulsar', title: 'Crab pulsar', chapter: 'Neutron stars', of: 'Crab pulsar',
+    facts: [
+      'It is what was left by an exploding star that Chinese astronomers saw in 1054.',
+      'It spins about 30 times every second.',
+      'Its energy lights up the great cloud around it.',
+    ],
+    hint: 'Something small ticks at the heart of a ragged, glowing cloud',
+  },
+  {
+    id: 'xte-j1810', title: 'XTE J1810-197', chapter: 'Neutron stars', of: 'XTE J1810-197',
+    facts: [
+      'It is a magnetar: a dead star with an enormously strong magnetic field.',
+      'It turns once in about five and a half seconds.',
+      'In 2006 it showed that magnetars can send out radio pulses.',
+    ],
+    hint: 'One tiny star is wrapped in fiercer magnetism than all the rest',
+  },
+  {
+    id: 'bootes-void', title: 'The Boötes Void', chapter: 'The edge', of: 'The Boötes Void',
+    facts: [
+      'This is a hollow in space about 290 million light-years across.',
+      'It is not quite empty: some unusual galaxies live inside.',
+    ],
+    hint: 'Travel to where the galaxies suddenly stop crowding',
+  },
+  {
+    id: 'rbh-1', title: 'RBH-1', chapter: 'The edge', of: 'RBH-1',
+    facts: [
+      'This may be a giant black hole thrown out of its own galaxy.',
+      'If so, it flies at about 950 kilometres every second.',
+      'Not every astronomer agrees that it is there.',
+    ],
+    hint: 'Something unseen is fleeing, and bends the light behind it',
+  },
+  {
+    id: 'runaway-trail', title: 'The runaway trail', chapter: 'The edge', of: 'The runaway trail',
+    facts: [
+      'This line of young stars is about 200,000 light-years long.',
+      'Hubble came upon it purely by chance.',
+      'Some astronomers think it is really a thin galaxy seen from its edge.',
+    ],
+    hint: 'A thin bright thread runs across the dark: follow it',
+  },
+  {
+    id: 'runaway-galaxy', title: 'The galaxy it left', chapter: 'The edge', of: 'The galaxy it left',
+    facts: [
+      'A black hole may have been flung out of here, leaving stars in its wake.',
+      'The idea is that two galaxies joined, and their black holes then tussled.',
+    ],
+    hint: 'Walk back along the thread to where it may have begun',
+  },
+  {
+    id: '3c-273', title: '3C 273', chapter: 'The edge', of: '3C 273',
+    facts: [
+      'It was the first quasar ever found, in 1963.',
+      'Seen from 30 light-years, it would shine as brightly as our Sun.',
+      'It fires a jet about 200,000 light-years long.',
+    ],
+    hint: 'It looks like a star, but it shines from unimaginably far away',
+  },
+  {
+    id: '3c-273-galaxy', title: 'The galaxy of 3C 273', chapter: 'The edge', of: 'The galaxy of 3C 273',
+    facts: [
+      'This giant, rounded galaxy is home to a quasar.',
+      'Its heart shines so fiercely that Hubble had to block the glare to study it.',
+    ],
+    hint: 'Look past the dazzling lamp to the house around it',
+  },
+];

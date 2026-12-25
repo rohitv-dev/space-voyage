@@ -4,7 +4,7 @@ import { Overlay } from './debug/overlay';
 import { shots, viewFromShot, type Shot } from './debug/shots';
 import { startFlight } from './flight/flight';
 import { Jump } from './game/Jump';
-import { spotStore } from './game/spot';
+import { spotStore, writeSpot } from './game/spot';
 import { Voyage } from './game/Voyage';
 import { PlayerError } from './PlayerError';
 import { createRenderer } from './render/device';
@@ -141,6 +141,11 @@ async function start(): Promise<void> {
   });
 
   const notice = element('#notice');
+  // Pictures the journal waits for. A WebGPU canvas can only be read in the task that drew it.
+  const wanted: (() => void)[] = [];
+  const picture = () => new Promise<ImageBitmap>((done, failed) => wanted.push(() => {
+    try { void createImageBitmap(renderer.domElement).then(done, failed); } catch (error) { failed(error); }
+  }));
   let last = 0;
   // What the label names, and inside an empty region the nearest galaxy, looked up twice a second.
   let named: Place | undefined, around: NearestGalaxy | undefined, lookedAround = 0;
@@ -154,6 +159,7 @@ async function start(): Promise<void> {
     const input = controls.read(seconds);
     voyage.step(jump.busy ? STILL : input, seconds);
     render(voyage.moment(options.time ?? now / 1000, seconds));
+    if (wanted.length) for (const copy of wanted.splice(0)) copy();
     notice.hidden = options.clean || !space.stuck;
     controls.frame(now);
     const flyingTo = voyage.trip?.goal, place = name();
@@ -186,6 +192,20 @@ async function start(): Promise<void> {
   };
   if (!message.stopped) void renderer.setAnimationLoop(frames ? script : play);
   if (store) {
+    // The journal, loaded apart so that nothing about it can stop the game.
+    void import('./journal').then(({ startJournal }) => startJournal({
+      places: () => voyage.places,
+      listed: (key, title) => {
+        const found = space.catalogue!.byName(key.kind === 'star' ? `HYG ${key.key}` : title);
+        return found?.catalogue.key === key.key ? found : undefined;
+      },
+      camera: () => voyage.flight,
+      spot: () => writeSpot(voyage.spot),
+      picture,
+      flying: () => !!voyage.trip,
+      goTo: (goal) => voyage.flyTo(goal),
+      busy: () => jump.busy || message.stopped,
+    })).catch((error: unknown) => console.warn(error));
     const save = () => store.save(voyage.spot);
     setInterval(save, SAVE_EVERY);
     addEventListener('pagehide', save);

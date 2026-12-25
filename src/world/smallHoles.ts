@@ -78,7 +78,7 @@ const CYGNUS: Pair = {
 
 const GAIA: Pair = {
   name: 'Gaia BH1', aliases: ['nearest black hole'],
-  about: 'The nearest black hole known, 1,560 light-years away: about 9.6 Suns, dark, with a star like the Sun going round it'
+  about: 'One of the nearest black holes known, 1,560 light-years away: about 9.6 Suns, dark, with a star like the Sun going round it'
     + ' every 186 days. Mass, star and orbit are measured; the close view is imagined.',
   // El-Badry et al. 2023, arXiv 2209.06833.
   sky: [262.17120816, -0.58109202], parsecs: 477,

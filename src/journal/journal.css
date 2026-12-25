@@ -1,0 +1,44 @@
+/* The look of the list of destinations (index.html), whose --more animation this shares. Shown by the class "open". */
+#journal { position: fixed; top: 24px; right: 24px; display: flex; flex-direction: column; box-sizing: border-box; width: 384px; max-width: calc(100vw - 48px); max-height: calc(100vh - 160px); padding: 8px 8px 10px; background: rgb(8 8 10 / 0.85); border: 1px solid rgb(207 200 191 / 0.15); font: 14px/1.4 system-ui, sans-serif; outline: none; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s, visibility 0s 0.3s; }
+#journal.open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.3s; }
+#journal .pages { min-height: 0; overflow-y: auto; scroll-padding-bottom: 32px; mask-image: linear-gradient(#000 calc(100% - var(--more)), transparent); animation: more-below linear both; animation-timeline: scroll(self); animation-range: calc(100% - 32px) 100%; }
+#journal h2 { margin: 8px 8px 2px; font-size: 12px; font-weight: 400; opacity: 0.75; }
+#journal p { margin: 6px 8px; }
+#journal button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+#journal button:hover { background: rgb(207 200 191 / 0.06); }
+#journal button:focus, #journal .hint:focus { outline: 1px solid rgb(207 200 191 / 0.55); outline-offset: -1px; }
+#journal .row { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: baseline; width: 100%; padding: 4px 8px; text-align: left; }
+#journal .day { font-size: 12px; opacity: 0.75; white-space: nowrap; }
+#journal .hint { margin: 2px 0; padding: 4px 8px; background: rgb(0 0 0 / 0.3); font-style: italic; color: rgb(207 200 191 / 0.68); }
+#journal .detail { padding: 4px 0 8px; }
+#journal .picture { display: grid; place-items: center; aspect-ratio: 16 / 9; margin: 0 8px 8px; background: #050506; font-size: 12px; color: rgb(207 200 191 / 0.68); }
+#journal img.picture { display: block; width: calc(100% - 16px); object-fit: cover; }
+#journal .where { font-size: 12px; opacity: 0.75; }
+#journal .go, #journal .take { margin: 2px 8px 0; padding: 4px 10px; border: 1px solid rgb(207 200 191 / 0.3); }
+#journal .take { margin-left: 0; }
+#journal .take[aria-disabled='true'] { cursor: default; opacity: 0.5; }
+#journal .files { display: flex; flex: none; gap: 8px; margin-top: 8px; font-size: 12px; }
+#journal .files button { padding: 3px 8px; opacity: 0.75; }
+#journal .files button:hover, #journal .files button:focus { opacity: 1; }
+#journal .told, #journal .unsaved { flex: none; font-size: 12px; opacity: 0.75; }
+#journal .told:empty { margin: 0; }
+
+/* Below #heart, and like it. */
+#journal-button { position: fixed; top: 62px; right: 24px; padding: 5px 10px; background: rgb(8 8 10 / 0.6); border: 1px solid rgb(207 200 191 / 0.15); color: #cfc8bf; font: 14px/1.4 system-ui, sans-serif; cursor: pointer; opacity: 0.6; transition: opacity 0.3s; }
+#journal-button:hover, #journal-button:focus-visible { opacity: 1; }
+#journal-button kbd { margin-left: 6px; font: 12px/1 system-ui, sans-serif; opacity: 0.7; }
+
+#journal-line { position: fixed; top: 102px; right: 24px; margin: 0; font: 13px/1.5 system-ui, sans-serif; text-shadow: 0 0 6px #000; opacity: 0; pointer-events: none; transition: opacity 0.6s; }
+#journal-line.shown { opacity: 0.85; }
+
+/* The open panel takes the place of what is under it. The help and the list of places come before the journal. */
+body:has(#journal.open) :is(#journal-button, #journal-line, #heart, #start) { visibility: hidden; }
+body:has(#destinations.open, #help:not([hidden])) :is(#journal, #journal-button, #journal-line) { visibility: hidden; }
+/* These are added after the veil and the words that cover the game, so they step aside for both. */
+body:has(#veil.on, #message:not([hidden])) :is(#journal, #journal-button, #journal-line) { visibility: hidden; }
+
+/* As the game's own narrow rules: there the open panel covers the label and the words beside objects. On a phone the
+   buttons at the bottom can take two rows. */
+@media (max-width: 700px) { body:has(#journal.open) :is(#label, #sights) { visibility: hidden; } }
+@media (max-width: 500px) { #journal { right: 8px; max-width: calc(100vw - 16px); max-height: calc(100vh - 200px); } #journal-button, #journal-line { right: 8px; } }
+@media (prefers-reduced-motion: reduce) { #journal, #journal.open, #journal-button, #journal-line { transition: none; } }
