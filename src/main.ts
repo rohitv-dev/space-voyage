@@ -11,7 +11,7 @@ import { createRenderer } from './render/device';
 import type { Moment } from './render/Layer';
 import { QualitySettings } from './render/QualitySettings';
 import { Scene } from './render/Scene';
-import { timeFrames } from './render/speedTest';
+import { cardDone, timeFrames } from './render/speedTest';
 import { CONTROLS, Controls } from './ui/Controls';
 import { Destinations } from './ui/Destinations';
 import { metresTo } from './ui/groups';
@@ -87,6 +87,8 @@ async function start(): Promise<void> {
       render(voyage.moment(options.time ?? performance.now() / 1000, i ? 1 / 60 : -1, true));
       await nextFrame();
     }
+    // A bent sky is drawn whole in the first of them, and the screen must not come back while the card is still at it.
+    await cardDone(renderer);
   };
 
   const quality = new QualitySettings(renderer, scene, options.quality);

@@ -82,7 +82,10 @@ fn aimRay(lut: texture_2d<f32>, s: sampler, eye: vec3f, ray: vec3f) -> Ray {
   let outward = eye / r;
   let side = cross(outward, ray);
   let sinView = max(length(side), 1e-6);
-  return castRay(lut, s, 1.0 / r, outward, normalize(cross(side, outward)), dot(outward, ray), sinView);
+  // Straight at the hole side can be zero, which normalize() cannot take.
+  let turning = cross(side, outward);
+  let across = select(vec3f(0.0), normalize(turning), dot(turning, turning) > 0.0);
+  return castRay(lut, s, 1.0 / r, outward, across, dot(outward, ray), sinView);
 }
 
 /** u along the ray at theta. 0 once it has escaped, 1 once it has fallen in. */

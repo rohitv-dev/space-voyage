@@ -186,6 +186,8 @@ export class BareHoleLayer implements Layer {
     const nearest = nearestSite(sitesOf(visited, places), pose.position, PREPARES);
     this.drawnCompanion = undefined;
     this.steadies = LEAST_EXPOSURE;
+    // A resize redraws at once only a sky in view. Out of range it waits, and is then drawn a pass a frame.
+    if (!nearest || nearest.distance > FADES) this.sky.resized = false;
     if (!nearest) return 'rest';
     const { site, eye, distance } = nearest;
     // By the key and name: a galaxy forgotten and visited again has new places, but the same hole.

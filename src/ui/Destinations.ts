@@ -7,6 +7,7 @@ import { listed, searchAll } from './search';
 import { distanceText, nameInside, originMark } from './words';
 
 const VOID_NOTE = 'One unbroken flight, about 90 seconds from Earth';
+const REFRESH = 500; // milliseconds between new distances while the list is open
 const NOTHING = 'Nothing found by that name. Search the places in this list, or a real star or galaxy by name or catalogue number.';
 
 function make(tag: string, className: string, text = ''): HTMLElement {
@@ -27,6 +28,9 @@ export class Destinations {
   private jumps: HTMLElement[] = [];
   private places: readonly Destination[] = [];
   private at!: Position;
+  /** Writes each row's distance anew. */
+  private rewrites: (() => void)[] = [];
+  private written = 0;
   /** Keys pressed while the list had them. */
   private readonly pressed = new Set<string>();
 
@@ -79,12 +83,21 @@ export class Destinations {
     if (this.isOpen) this.close(); else this.open(places, at);
   }
 
+  /** Call it every frame: the game goes on behind the open list, so its distances are written anew. */
+  refresh(now: number, at: Position): void {
+    if (!this.isOpen || now - this.written < REFRESH) return;
+    this.written = now;
+    this.at = at;
+    for (const rewrite of this.rewrites) rewrite();
+  }
+
   /** Groups while the box is empty, otherwise one list, best first. */
   private render(): void {
     // Removing a result that has the keyboard would close the list.
     if (this.results.contains(document.activeElement)) this.input.focus();
     this.buttons = [];
     this.jumps = [];
+    this.rewrites = [];
     const query = this.input.value;
     const content = plain(query)
       ? searchAll(query, this.places, this.catalogue).map((place) => this.row(place))
@@ -103,17 +116,24 @@ export class Destinations {
   }
 
   private row(place: Destination): HTMLElement {
-    const mark = originMark(place), distance = distanceText(metresTo(place, this.at));
-    const button = make('button', '');
-    button.append(make('span', 'name', place.name), make('span', 'distance', distance));
+    const mark = originMark(place), distance = () => distanceText(metresTo(place, this.at));
+    const button = make('button', ''), far = make('span', 'distance');
+    button.append(make('span', 'name', place.name), far);
     // Nearly every place is real, so only the others say so, which keeps the list short. Screen readers hear both.
     if (place.origin === 'imagined') button.append(make('span', 'mark', mark));
-    button.ariaLabel = `${place.name}, ${mark}, ${distance}`;
-    if (place === boötesVoid) {
+    const note = place === boötesVoid ? VOID_NOTE : '';
+    if (note) {
       button.classList.add('special');
-      button.append(make('span', 'note', VOID_NOTE));
-      button.ariaLabel += `. ${VOID_NOTE}`;
+      button.append(make('span', 'note', note));
     }
+    const write = () => {
+      const text = distance();
+      if (far.textContent === text) return;
+      far.textContent = text;
+      button.ariaLabel = `${place.name}, ${mark}, ${text}${note && `. ${note}`}`;
+    };
+    write();
+    this.rewrites.push(write);
     button.addEventListener('click', () => { this.close(); this.onChoose(place); });
     const jump = make('button', 'jump', 'Jump');
     jump.ariaLabel = `Jump to ${nameInside(place)}`;

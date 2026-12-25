@@ -91,6 +91,7 @@ const until = (page, condition, seconds) => Promise.race([
 ]);
 const landed = (page, seconds) => until(page, () => !window.voyage.flyingThere(), seconds);
 /** Turns the camera slowly, as a player would: a real mouse reports a move at least once per frame, unlike one driven from here. */
+/** A move with no button held would end the drag (ui/pointer.ts), so those made up here say the left one is down. */
 const drag = async (page, dx, dy, steps) => {
   await page.mouse.move(960, 540); await page.mouse.down();
   await page.evaluate(([x, y, count]) => new Promise((done) => {
@@ -98,7 +99,7 @@ const drag = async (page, dx, dy, steps) => {
     let i = 0;
     const step = () => {
       const ease = Math.sin((Math.PI * (i + 0.5)) / count) ** 2 * 2; // starts and stops gently
-      canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, movementX: (x / count) * ease, movementY: (y / count) * ease }));
+      canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, buttons: 1, movementX: (x / count) * ease, movementY: (y / count) * ease }));
       ++i < count ? requestAnimationFrame(step) : done();
     };
     requestAnimationFrame(step);
@@ -249,7 +250,7 @@ const flights = {
       const step = (now) => {
         const ms = now - last;
         last = now;
-        canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, movementX: -0.18 * ms, movementY: 0 }));
+        canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, buttons: 1, movementX: -0.18 * ms, movementY: 0 }));
         now - from < 4650 ? requestAnimationFrame(step) : done();
       };
       requestAnimationFrame(step);

@@ -6,7 +6,7 @@
     <link rel="icon" href="data:," />
     <title>Space Voyage</title>
     <style>
-      html, body { margin: 0; height: 100%; background: #000; color: #cfc8bf; overflow: hidden; }
+      html, body { margin: 0; height: 100%; background: #000; color: #cfc8bf; overflow: hidden; overscroll-behavior: none; }
       canvas { display: block; cursor: crosshair; touch-action: none; }
       #notice { position: fixed; top: 12px; left: 0; right: 0; margin: 0; text-align: center; font: 13px/1.5 system-ui, sans-serif; text-shadow: 0 0 6px #000; opacity: 0.75; pointer-events: none; }
       #veil { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
@@ -92,9 +92,10 @@
       #bar [role=toolbar] { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; padding: 4px; max-width: calc(100vw - 8px); box-sizing: border-box; background: rgb(8 8 10 / 0.8); border: 1px solid rgb(207 200 191 / 0.15); pointer-events: auto; transition: background-color 0.3s, border-color 0.3s; }
       /* Faded, the Help button alone stays, dim on its own dark ground. */
       #bar [role=toolbar] > *, #bar button > * { transition: opacity 0.3s; }
-      #bar [role=toolbar].faded { background: none; border-color: transparent; }
+      /* Unseen buttons take no taps: the tap that wakes the bar goes to the view. */
+      #bar [role=toolbar].faded { background: none; border-color: transparent; pointer-events: none; }
       #bar [role=toolbar].faded > :not(.help), #bar [role=toolbar].faded > .help > * { opacity: 0; }
-      #bar [role=toolbar].faded > .help { background: rgb(8 8 10 / 0.8); }
+      #bar [role=toolbar].faded > .help { background: rgb(8 8 10 / 0.8); pointer-events: auto; }
       #bar [role=toolbar].faded > .help > * { opacity: 0.6; }
       #bar button, #sights button { min-width: 44px; min-height: 44px; background: none; border: 1px solid rgb(207 200 191 / 0.2); color: inherit; font: inherit; cursor: pointer; touch-action: none; user-select: none; }
       #bar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 10px; }
@@ -194,7 +195,7 @@
     <button id="heart" type="button" hidden></button>
     <div id="bar" hidden></div>
     <p id="notice" role="status" hidden>New stars and galaxies could not be made. Refreshing the page may help.</p>
-    <div id="message">Preparing the voyage…</div>
+    <div id="message" role="alert">Preparing the voyage…</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

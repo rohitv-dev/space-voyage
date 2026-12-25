@@ -1,5 +1,8 @@
 import { wgsl } from 'three/tsl';
 
+// The gas's streaks repeat after this much of its time.
+export const GAS_CYCLE = 90;
+
 /**
  * The disc's gas.
  * disc: inner radius, outer radius, thickness/radius, temperature.
@@ -50,7 +53,7 @@ fn gasDetail(
   let rate = sqrt(0.5 / (r * r * r));
   let turn = atan2(p.z, p.x) / 6.2831853;
   let ring = log(r);
-  let cycle = 90.0;
+  let cycle = ${GAS_CYCLE}.0;
   var sum = 0.0;
   var power = 0.0;
   for (var i = 0; i < 2; i++) {

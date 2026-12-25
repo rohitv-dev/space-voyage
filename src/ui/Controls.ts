@@ -150,6 +150,7 @@ export class Controls {
     const { voyage, visit, destinations } = this.game;
     const jumping = this.game.jumping(), stopped = this.game.stopped();
     const off = visit.clean || stopped || jumping;
+    destinations.refresh(now, voyage.flight.position);
     this.offered = off ? undefined : this.heart.offer(voyage);
     this.heartButton.show(this.offered?.galaxy);
     if (jumping) this.mouse.cancel();

@@ -120,7 +120,9 @@ fn compositeBlackHole(
   let ends = vec2f(sin(max(view - reach, 0.0)), sin(view + reach)) * rc / lapse - CRITICAL;
   let low = min(ends.x, ends.y);
   let high = max(max(ends.x, ends.y), low + 1e-6 * (1.0 + abs(low)));
-  let across = normalize(cross(side, outward));
+  // Not normalize(): straight at the hole, side can be exactly zero.
+  let turning = cross(side, outward);
+  let across = turning / max(length(turning), 1e-12);
   let v = RingView(outward, across, rc, lapse, sign(facing), low, high, (high - low) / 2.4);
 
   // Angles of the second and third crossings of the disc plane.

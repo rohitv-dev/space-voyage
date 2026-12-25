@@ -10,6 +10,7 @@ import { haltonOffset, rayJitter } from '../jitter';
 import { storageTexture } from '../textures';
 import { accumulateLayer } from './accumulate.wgsl';
 import { compositeBlackHole } from './composite.wgsl';
+import { GAS_CYCLE } from './gas.wgsl';
 import type { Lens } from './lightTable';
 import { softenNoise } from './noise';
 import { readMotion, traceBlackHole } from './trace.wgsl';
@@ -142,7 +143,8 @@ export class BlackHolePass {
     this.own.value.set(galaxyLook ? 1 : 0, galaxyLook?.glare ?? 1);
     this.disc.value.set(hole.discInner, hole.discOuter, hole.discThickness, hole.temperature);
     const time = (seconds * hole.timeScale) / lightCrossingSeconds(hole.solarMasses);
-    this.look.value.set(hole.brightness, hole.dopplerStrength, time, this.fresh ? 0 : time - this.time);
+    // The shader has only 32 bits, so it gets the time within the gas's cycle, or after days the gas would move in steps.
+    this.look.value.set(hole.brightness, hole.dopplerStrength, time % GAS_CYCLE, this.fresh ? 0 : time - this.time);
     this.time = time;
     this.offset.value.set(...haltonOffset(this.count));
     this.frame.value = this.count;

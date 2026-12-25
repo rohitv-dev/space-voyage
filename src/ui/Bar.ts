@@ -62,7 +62,18 @@ export class Bar {
     element.replaceChildren(this.says, this.buttons);
     this.holdForward(forward);
     addEventListener('pointermove', () => this.wake());
-    addEventListener('pointerdown', () => this.wake());
+    // A press on the faded bar only wakes it. The click of a finger's tap is aimed once the buttons are back.
+    let unseen = false;
+    addEventListener('pointerdown', (event) => {
+      unseen = this.buttons.classList.contains('faded') && !this.helpButton.contains(event.target as Node);
+      this.wake();
+    });
+    element.addEventListener('click', (event) => {
+      if (!unseen || event.detail === 0) return;
+      event.stopPropagation();
+      // As after any press: a button touched while unseen does not keep the keyboard.
+      (event.target as Element).closest('button')?.blur();
+    }, { capture: true });
     this.buttons.addEventListener('focusin', () => this.wake());
     this.wake();
   }

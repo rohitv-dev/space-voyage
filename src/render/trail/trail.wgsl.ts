@@ -92,7 +92,10 @@ fn knotGas(noise: texture_3d<f32>, s: sampler, p: vec3f, seed: vec3f) -> vec3f {
   let r = length(q);
   // A thin bright rim and a faint skin inside it, with dark gaps where it is torn.
   let thick = 0.06 + 0.3 * bend.x * bend.x;
-  let bubble = (2.2 * exp(-pow((r - 1.4) / thick, 2.0)) + 0.25 * exp(-pow((r - 1.1) / 0.5, 2.0))) * smoothstep(0.42, 0.68, broad.x);
+  // Squared by hand: pow() of a negative number is undefined.
+  let rimAt = (r - 1.4) / thick;
+  let skinAt = (r - 1.1) / 0.5;
+  let bubble = (2.2 * exp(-rimAt * rimAt) + 0.25 * exp(-skinAt * skinAt)) * smoothstep(0.42, 0.68, broad.x);
   let strands = textureSampleLevel(noise, s, q * vec3f(0.09, 0.45, 0.45) + seed, 0.0);
   let wisp = pow(smoothstep(0.5, 0.85, strands.y), 2.0) * smoothstep(0.3, 0.65, bend.x) * exp(-r * r / 14.0);
   let grain = max(0.15 + 2.8 * (fine.z - 0.2), 0.0);
