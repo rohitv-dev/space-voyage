@@ -18,7 +18,8 @@ export function nucleusUniforms() {
   const set = (site: Site | undefined, at: Position, axes: readonly [Vec3, Vec3, Vec3]) => {
     core.value.set(0, 0, 0, 0);
     disc.value.set(0, 0, 0, 0);
-    if (!site || site.trail || site.ball) return;
+    // Only a hole at a galaxy's centre has it: not a neutron star, nor a small hole.
+    if (!site || site.trail || site.ball || site.companion || site.lone) return;
     const way = from(site.hole, at), unit = site.hole.radius / LIGHT_YEAR;
     const strength = nucleusStrength(length(way) * unit);
     if (!strength.haze) return;

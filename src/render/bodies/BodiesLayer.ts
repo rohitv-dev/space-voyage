@@ -18,12 +18,12 @@ import { character, hidingDisc, visibleBodies, type Box, type Disc, type Shown }
 /** Seconds for the detail of rocky ground to go from all to none, so that nothing appears or vanishes at once. */
 const EASING = 1.5;
 /** Seconds for a star's grains to drift through one repeat of the noise. */
-const DRIFT = 600;
+export const DRIFT = 600;
 
 /** What stays the same about a body: its own axes, and numbers from its seed. */
 interface Nature { readonly axes: readonly [Vec3, Vec3, Vec3]; readonly seed: Vec3 }
 
-function natureOf({ axis: y = UP, body }: Place): Nature {
+export function natureOf({ axis: y = UP, body }: Place): Nature {
   const random = seededRandom(body!.seed);
   return { axes: axesOf(y), seed: [random(), random(), random()] };
 }
@@ -65,6 +65,8 @@ export class BodiesLayer implements Layer {
   private shown: Shown[] = [];
   /** The way to the Sun for a planet whose rings are lit their own way, in space. */
   relight: (place: Place) => Vec3 | undefined = () => undefined;
+  /** The star that the bent sky beside a small black hole draws now, which is not drawn here too. */
+  lensed: () => Place | undefined = () => undefined;
 
   constructor(private readonly renderer: WebGPURenderer, private readonly camera: Camera, clouds: Data3DTexture) {
     const noise = texture3D(clouds), { aim, toward, sun, colour, seed, ball, rings } = this, { scale, size, pixelAngle } = camera;
@@ -122,7 +124,9 @@ export class BodiesLayer implements Layer {
     const { scale, size } = this.camera;
     this.drift = (seconds / DRIFT) % 1;
     const lens = { scale: [scale.value.x, scale.value.y], size: [size.value.x, size.value.y], density: this.density } as const;
-    this.shown = visibleBodies(places, pose, lens, new Map(visited.map((one) => [one.place, one.share])));
+    const shares = new Map(visited.map((one) => [one.place, one.share])), lensed = this.lensed();
+    if (lensed) shares.set(lensed, 0);
+    this.shown = visibleBodies(places, pose, lens, shares);
     if (!this.shown.length) return 'rest';
     // Bodies are drawn furthest first, so one that covers hides none in front of it.
     return this.shown.some((one) => one.covers) ? 'cover' : 'show';
@@ -163,6 +167,7 @@ export class BodiesLayer implements Layer {
     if (body.storm) this.brew(body.storm); else this.storm.value.set(0, 0, 0, 0);
     const [inner, outer] = body.rings ?? [0, 0];
     this.rings.value.set(body.ownRings ? -inner : inner, outer); // below 0: drawn by RingsLayer
+    if (body.kind === 'star') this.rings.value.set(body.face ?? 0, 0);
     this.render(this.discs[body.kind], box);
   }
 

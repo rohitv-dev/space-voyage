@@ -55,7 +55,8 @@ export class Label {
     const detail = subject ? [around ? nearestText(around) : distanceText(metres), pace, around ? '' : originText(subject)] : [pace];
     this.write(0, flyingTo ? `Flying to ${nameInside(flyingTo)}` : place?.name ?? '');
     this.write(1, detail.filter(Boolean).join(' · '));
-    this.write(2, flyingTo ? 'Press Stop or F to stop here' : [place?.about, faster && timeText(faster)].filter(Boolean).join(' '));
+    const about = place && metres < (place.aboutWithin ?? Infinity) ? place.about : undefined;
+    this.write(2, flyingTo ? 'Press Stop or F to stop here' : [about, faster && timeText(faster)].filter(Boolean).join(' '));
   }
 
   private write(index: number, text: string): void {

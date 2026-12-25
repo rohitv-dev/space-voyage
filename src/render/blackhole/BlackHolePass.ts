@@ -25,6 +25,8 @@ export class BlackHolePass {
   readonly maxSteps = uniform(48);
   /** How strongly it shows over the layers behind it, 0..1. */
   readonly presence = uniform(1);
+  /** 1 to draw the disc alone, over a sky that another layer has bent. */
+  readonly over = uniform(0);
   /** Average every frame of a still view, to produce a reference picture. */
   truth = false;
 
@@ -92,6 +94,7 @@ export class BlackHolePass {
       material.outputNode = (compositeBlackHole({
         direct: textureLoad(history[target], at.toIVec2()),
         stars: textureLoad(sky, at.toIVec2()), ...shared, direction, pixelAngle, speck: this.speck, wash: this.wash, own: this.own,
+        over: this.over,
       }) as unknown as Node<'vec4'>).mul(this.presence);
       return new QuadMesh(material);
     });

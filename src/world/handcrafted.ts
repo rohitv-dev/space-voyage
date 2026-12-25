@@ -7,6 +7,7 @@ import { starDensity, type GalaxyShape } from './galaxyShape';
 import { neutronStars } from './neutronStars';
 import { quasar, quasarPlaces } from './quasar';
 import { runawayPlaces } from './runaway';
+import { smallHoles } from './smallHoles';
 import { solarSystem } from './solarSystem';
 import type { GalaxyAxes } from './starCells';
 import type { Survey } from './surveys';
@@ -47,8 +48,12 @@ export const sunPosition: Position = { frame: milkyWayFrame, offset: sunOffset }
 export const solar = solarSystem(sunPosition);
 export const { sun, earth, moon, saturn, daphnis } = solar;
 export const trappist1 = trappist(sunPosition);
-/** The neutron stars that are listed. The Crab and Vela wait for their clouds. */
-export const neutronPlaces = neutronStars(sunPosition).filter(({ name }) => name === 'RX J1856.5-3754' || name === 'PSR J0437-4715');
+export const { cygnusX1, hde226868, gaiaBH1, gaiaStar, places: smallHolePlaces } = smallHoles(sunPosition);
+const realNeutronStars = neutronStars(sunPosition);
+const listed = (name: string) => realNeutronStars.find((place) => place.name === name)!;
+/** The neutron stars that are listed. Vela waits for its cloud. */
+export const neutronPlaces = [listed('RX J1856.5-3754'), listed('PSR J0437-4715'), listed('Crab pulsar')];
+export const crab = neutronPlaces[2] as Place & { readonly wind: NonNullable<Place['wind']> };
 
 const GALAXY_RADIUS = 52000; // light-years
 const shape: GalaxyShape = { seed: 3, arms: 4, pitch: 0.22, turn: 0.55, disc: 0.2, thickness: 0.012, bulge: 0.045, bar: 0.16 };
@@ -86,5 +91,5 @@ export const surveys: readonly Survey[] = [
   { name: quasar.name, of: 'galaxies', centre: quasar.position, radius: 0.4 * MEGAPARSEC, source: 'Its galaxy is placed by hand' },
 ];
 
-const places: readonly Place[] = [earth, ...solar.places.filter((p) => p !== earth), sagittariusA, milkyWay, boötesVoid, ...runawayPlaces, ...quasarPlaces, ...trappist1.places, ...neutronPlaces];
+const places: readonly Place[] = [earth, ...solar.places.filter((p) => p !== earth), sagittariusA, milkyWay, boötesVoid, ...runawayPlaces, ...quasarPlaces, ...trappist1.places, ...neutronPlaces, ...smallHolePlaces];
 export const handcrafted: Provider = { places: () => places };

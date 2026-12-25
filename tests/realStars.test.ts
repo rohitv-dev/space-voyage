@@ -29,11 +29,13 @@ import { whereabouts } from '../src/world/whereabouts';
 import { cachedCells } from './cachedCells';
 
 const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
-const catalogue = readStars(new Uint8Array(file('stars.bin')).buffer, JSON.parse(String(file('star-names.json'))) as unknown);
+const source = readStars(new Uint8Array(file('stars.bin')).buffer, JSON.parse(String(file('star-names.json'))) as unknown);
 const cells = cachedCells();
-const newSpace = () => new Space(cells, { stars: catalogue });
+const newSpace = () => new Space(cells, { stars: source });
 const space = newSpace(), real = space.realStars!, blocks = real.blocks;
 const sunAt = sunPosition.offset;
+/** As the game has it: without the star that is placed by hand (catalogue/stars.ts). */
+const catalogue = real.catalogue;
 
 const step = 1 / 60;
 const still: FlightInput = { move: [0, 0, 0], turn: [0, 0, 0], boost: false };

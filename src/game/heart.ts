@@ -1,4 +1,4 @@
-/** The black hole at the heart of the galaxy the camera is in or has just reached, offered to fly to. */
+/** The black hole at the heart of the galaxy the camera is in or has just reached, or beside its star, offered to fly to. */
 import { COMPANION_REACH } from '../world/galaxyShape';
 import { displacement, type Position } from '../space/frames';
 import { length } from '../space/vec3';
@@ -52,6 +52,10 @@ export class HeartOffer {
     };
     for (const one of HEARTS) consider(one.galaxy, one.hole);
     for (const one of visited) if (one.place.galaxy) consider(one.place, one.hole);
+    // By a star with a hole beside it, that one is meant.
+    for (const { place, hole: its } of visited) {
+      if (!place.galaxy && its && length(displacement(place.position, position)) < its.listedWithin!) { galaxy = place; hole = its; }
+    }
     this.galaxy = galaxy;
     if (!galaxy || !hole) {
       this.near = false;

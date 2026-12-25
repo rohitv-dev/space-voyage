@@ -4,6 +4,7 @@ import type { GalaxyShape } from './galaxyShape';
 import type { NeutronStar } from './neutronStars';
 import type { Jet } from './quasar';
 import type { Orbiting } from './orbiting';
+import type { Wind } from './wind';
 import type { TrailShape } from './runaway';
 
 /** Where an object comes from. "imagined" objects are always labelled as such to the player. */
@@ -25,7 +26,7 @@ export interface BlackHole {
   readonly timeScale: number;
   /** No disc: nothing is falling into it. */
   readonly bare?: true;
-  /** A visited galaxy's disc, chosen in holes.ts. The holes placed by hand have none, and looks of their own. */
+  /** A visited galaxy's disc, chosen in holes.ts, or a small disc's faint point. The other holes placed by hand have none. */
   readonly galaxyLook?: GalaxyLook;
 }
 
@@ -85,6 +86,11 @@ export interface Body {
   readonly surface?: Surface;
   /** Main colour, 0..1. For a star, the colour of its light. */
   readonly colour: Vec3;
+  /**
+   * A star shown so much dimmer than the usual white disc, in its own colour made deeper, with soft large granules: so that
+   * one seen large keeps its colour.
+   */
+  readonly face?: number;
   readonly seed: number;
   /** Rings, from inner to outer edge, in radii. */
   readonly rings?: readonly [number, number];
@@ -121,9 +127,13 @@ export interface Place {
   readonly about?: string;
   // What it is. At most one of these.
   readonly blackHole?: BlackHole;
+  /** The star that circles a small black hole (smallHoles.ts). */
+  readonly companion?: Place;
   /** A black hole's jet, if it has one and is not a place of its own making (3C 273's is quasarJet). */
   readonly jet?: Jet;
   readonly neutronStar?: NeutronStar;
+  /** The cloud that a young pulsar's wind blows round it. */
+  readonly wind?: Wind;
   readonly body?: Body;
   /** How it moves, if it does while the game runs. */
   readonly orbit?: Orbiting;
@@ -141,8 +151,23 @@ export interface Place {
   readonly moonlet?: { readonly sun: Position; readonly within: number };
   /** A galaxy's black hole: as moonlet.within, and further off its galaxy sets the pace and is the one near. */
   readonly speaksWithin?: number;
+  /** Metres within which `about` is told, so that a secret is kept from afar. */
+  readonly aboutWithin?: number;
+  /** Metres within which the list of places has it. 0 for never. */
+  readonly listedWithin?: number;
+  /** A lone black hole (imaginedHoles.ts), which only speaks from close by. */
+  readonly unseen?: Unseen;
   /** What it is in a catalogue, if it comes from one. */
   readonly catalogue?: CatalogueKey;
+}
+
+export interface Unseen {
+  /** Metres within which it can be hinted at and picked. */
+  readonly within: number;
+  /** The home whose stars are around it (Home.key and its place), and the cell there that it is of. */
+  readonly key: string;
+  readonly home: Place;
+  readonly cell: readonly [number, number, number];
 }
 
 /** An object of a catalogue, by the name that lasts: a star's HYG number, or a galaxy's key. */

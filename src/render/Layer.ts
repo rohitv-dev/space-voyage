@@ -25,6 +25,8 @@ export interface Visited extends StandIn {
   readonly hole?: Place;
   /** A galaxy's: what its own stars are made from. */
   readonly stars?: Home;
+  /** An imagined star's: whose star it is. */
+  readonly livesIn?: Home;
 }
 
 /** One moment to draw. */

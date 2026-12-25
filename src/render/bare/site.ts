@@ -3,7 +3,7 @@ import { horizonRadiusMetres } from '../../physics/orbits';
 import { displacement, type Position } from '../../space/frames';
 import { length, scale, type Vec3 } from '../../space/vec3';
 import type { GalaxyShape } from '../../world/galaxyShape';
-import { milkyWay, neutronPlaces } from '../../world/handcrafted';
+import { cygnusX1, gaiaBH1, milkyWay, neutronPlaces } from '../../world/handcrafted';
 import { milkyWayHome } from '../../world/home';
 import { inHorizons } from '../../world/neutronStars';
 import { leftGalaxy, rbh1, runawayHome } from '../../world/runaway';
@@ -24,30 +24,63 @@ export interface Site {
   readonly galaxy: Place & { readonly galaxy: GalaxyShape };
   /** Whether RBH-1's trail is in its sky too. */
   readonly trail: boolean;
+  /** The cloud of a young pulsar, also in its sky. */
+  readonly wind?: Place['wind'];
+  /** The star that circles a small hole, bent in its sky. */
+  readonly companion?: Place;
+  /** Whether the stars round it are shown brighter, to stand out. */
+  readonly rich?: true;
+  /** A lone small hole, which is at no galaxy's centre. */
+  readonly lone?: true;
 }
+
+/**
+ * Distances from the hole, in horizon radii. Its bent sky covers everything within the first, and fades in from the
+ * second. A small hole's disc, drawn over it (BlackHoleLayer), fades with it.
+ */
+export const COVERS = 20000, FADES = 60000;
 
 export const rbh1Site: Site = { hole: rbh1, horizon: rbh1.radius, ball: 0, key: runawayHome.key, home: runawayHome.place, galaxy: leftGalaxy, trail: true };
 
 const stars: readonly Site[] = neutronPlaces.map((hole): Site => ({
   hole, horizon: horizonRadiusMetres(hole.neutronStar.solarMasses), ball: inHorizons(hole.neutronStar),
-  key: milkyWayHome.key, home: milkyWay, galaxy: milkyWay, trail: false,
+  key: milkyWayHome.key, home: milkyWay, galaxy: milkyWay, trail: false, wind: hole.wind, rich: true,
 }));
 
-/** RBH-1, the bare holes of the visited galaxies and the neutron stars. */
-export function sitesOf(visited: readonly Visited[]): Site[] {
-  const sites = [rbh1Site];
-  for (const { place, hole, stars: home } of visited) {
-    if (!hole?.blackHole!.bare || !home) continue;
-    let galaxy = place as Site['galaxy'];
-    // A companion is drawn by its larger neighbour's volume, which is visited whenever it is.
-    const { host } = galaxy.galaxy;
-    if (host !== undefined) {
-      const larger = visited.find(({ found: { id } }) => id.from === 'catalogue' && id.key === host);
-      galaxy = (larger?.place ?? place) as Site['galaxy'];
+/** Cygnus X-1 and Gaia BH1. The former has a disc too, which BlackHoleLayer draws over its sky. */
+const small: readonly Site[] = [cygnusX1, gaiaBH1].map((hole): Site => ({
+  hole, horizon: hole.radius, ball: 0, key: milkyWayHome.key, home: milkyWay, galaxy: milkyWay, trail: false, companion: hole.companion, rich: hole === gaiaBH1 || undefined,
+}));
+
+/** The galaxy whose volume shows a galaxy: a companion's is its larger neighbour's, which is visited whenever it is. */
+function drawnBy(place: Place, visited: readonly Visited[]): Site['galaxy'] {
+  const { host } = (place as Site['galaxy']).galaxy;
+  const larger = host === undefined ? undefined : visited.find(({ found: { id } }) => id.from === 'catalogue' && id.key === host);
+  return (larger?.place ?? place) as Site['galaxy'];
+}
+
+/**
+ * RBH-1, the bare holes of the visited galaxies, the neutron stars, the small holes, and those beside visited stars and
+ * the lone one among the places.
+ */
+export function sitesOf(visited: readonly Visited[], places: readonly Place[] = []): Site[] {
+  const sites = [rbh1Site], imagined: Site[] = [];
+  for (const { place, hole, stars: home, livesIn, found: { id } } of visited) {
+    if (hole?.companion && livesIn) {
+      const key = (id.from === 'cells' && id.of) || milkyWayHome.key;
+      imagined.push({
+        hole, horizon: hole.radius, ball: 0, key, home: livesIn.place, galaxy: drawnBy(livesIn.place, visited), trail: false, companion: place,
+      });
     }
-    sites.push({ hole, horizon: hole.radius, ball: 0, key: home.key, home: home.place, galaxy, trail: false });
+    if (!hole?.blackHole!.bare || !home) continue;
+    sites.push({ hole, horizon: hole.radius, ball: 0, key: home.key, home: home.place, galaxy: drawnBy(place, visited), trail: false });
   }
-  return [...sites, ...stars];
+  for (const hole of places) {
+    if (!hole.unseen) continue;
+    const { key, home } = hole.unseen;
+    imagined.push({ hole, horizon: hole.radius, ball: 0, key, home, galaxy: drawnBy(home, visited), trail: false, lone: true });
+  }
+  return [...sites, ...stars, ...small, ...imagined];
 }
 
 /** The site fewest of its own horizon radii away, if any is within that many. eye: from its middle, in those radii. */

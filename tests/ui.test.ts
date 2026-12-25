@@ -4,7 +4,7 @@ import { LIGHT_YEAR } from '../src/space/units';
 import { groupPlaces, metresTo } from '../src/ui/groups';
 import { searchPlaces } from '../src/ui/search';
 import { distanceText, nameInside, originMark, originText, speedText } from '../src/ui/words';
-import { boötesVoid, earth, handcrafted, milkyWay, neutronPlaces, sagittariusA, sun, trappist1 } from '../src/world/handcrafted';
+import { boötesVoid, earth, handcrafted, milkyWay, neutronPlaces, smallHolePlaces, sagittariusA, sun, trappist1 } from '../src/world/handcrafted';
 import { runawayPlaces } from '../src/world/runaway';
 import { quasarPlaces } from '../src/world/quasar';
 import type { Place } from '../src/world/types';
@@ -45,7 +45,7 @@ describe('the list of destinations', () => {
     expect(groups.map((group) => group.title)).toEqual(['Near Earth and the Sun', 'In our galaxy', 'Far away']);
     expect(groups[0].places[0]).toBe(earth);
     expect(groups[0].places).toContain(sun);
-    expect(groups[1].places).toEqual([sagittariusA, ...trappist1.places, ...neutronPlaces, star]);
+    expect(groups[1].places).toEqual([sagittariusA, ...trappist1.places, ...neutronPlaces, ...smallHolePlaces, star]);
     expect(groups[2].places).toEqual([milkyWay, boötesVoid, ...runawayPlaces, ...quasarPlaces, galaxy]);
     expect(groups.flatMap((group) => group.places)).toHaveLength(all.length);
   });

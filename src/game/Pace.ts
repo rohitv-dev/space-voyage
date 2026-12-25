@@ -85,6 +85,7 @@ export class Pace {
     private readonly space: Space,
     private readonly real: readonly Place[],
     private readonly visits: Visits,
+    private readonly lone: { readonly place?: Place },
   ) {}
 
   /**
@@ -165,11 +166,13 @@ export class Pace {
    */
   private slowed(pace: number, wide?: boolean, stopping = false): number {
     const { position } = this.ship.flight;
+    // A lone hole counts only close by, where its room is small.
+    const lone = this.lone.place, open = lone ? Math.min(pace, room(lone, position)) : pace;
     return this.visits.list.reduce((least, { place, within, paced, kind }) => [place, ...within].reduce((low, one) => {
       let own = room(one, position);
       if (kind === 'galaxy') own = this.counted(own, length(displacement(place.position, position)), place, place.radius, wide, stopping);
       return own < pace ? Math.min(low, pace * (own / pace) ** paced) : low;
-    }, least), pace);
+    }, least), open);
   }
 
   /** The room, following with a short delay, so that passing galaxies cause no jerks. Real places count at once. */

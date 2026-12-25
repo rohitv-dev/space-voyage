@@ -3,7 +3,7 @@ import { displacement } from '../space/frames';
 import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { ECLIPTIC_POLE } from '../world/solarSystem';
 import { celestial } from '../world/directions';
-import { boötesVoid, daphnis, saturn, earth, milkyWay, moon, neutronPlaces, sagittariusA, solar, sun, sunInUniverse, trappist1, universe } from '../world/handcrafted';
+import { boötesVoid, crab, cygnusX1, gaiaBH1, daphnis, saturn, earth, milkyWay, moon, neutronPlaces, sagittariusA, solar, sun, sunInUniverse, trappist1, universe } from '../world/handcrafted';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { leftGalaxy, rbh1, runawayTrail, trailLine, trailShape } from '../world/runaway';
 import type { Place } from '../world/types';
@@ -172,6 +172,14 @@ function aimed(place: Place, eye: Vec3, target: Vec3, fov: number): Shot {
     yaw: degrees(Math.atan2(dot(aim, right), dot(aim, inward))), pitch: degrees(Math.asin(dot(aim, upward))), fov,
   };
 }
+/** A small hole from the side where a flight ends, so many of its radii off, looking at it. */
+function besideSmall(place: Place, distance: number): Shot {
+  const [pole, out, side] = basis(place), way = place.arrival.way!, degrees = 180 / Math.PI;
+  return {
+    place, distance, elevation: Math.asin(dot(way, pole)) * degrees,
+    round: Math.atan2(dot(way, side), dot(way, out)) * degrees || 1e-9, yaw: 0, pitch: 0, fov: 50,
+  };
+}
 /** Above the rings on the sunlit side, so far from Saturn's middle in its radii, and round from the Sun. */
 function overSaturn(radii: number, height: number, turn: number): Vec3 {
   const pole = daphnis.axis!, sunward = normalize(displacement(saturn.position, sun.position));
@@ -179,6 +187,15 @@ function overSaturn(radii: number, height: number, turn: number): Vec3 {
   const a = (turn * Math.PI) / 180, h = (height * Math.PI) / 180;
   const flat = add(scale(level, Math.cos(a)), scale(cross(pole, level), Math.sin(a)));
   return scale(add(scale(flat, Math.cos(h)), scale(pole, Math.sin(h))), radii * saturn.radius);
+}
+
+/** On the side of the Sun from the Crab, at so much of the distance where a flight to it ends. */
+function fromHome(share: number) {
+  const [pole, out, side] = basis(crab), way = crab.arrival.way!, degrees = 180 / Math.PI;
+  return {
+    place: crab, distance: share * crab.arrival.distance, elevation: Math.asin(dot(way, pole)) * degrees,
+    round: Math.atan2(dot(way, side), dot(way, out)) * degrees,
+  };
 }
 
 export const shots = {
@@ -197,6 +214,10 @@ export const shots = {
   /** As a flight to them ends. */
   'neutron-star': { place: neutronPlaces[0], distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
   pulsar: { place: neutronPlaces[1], distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
+  /** The Crab's rings as a flight ends, then from inside its cloud (the dearest), and its star. */
+  crab: { ...fromHome(1), yaw: 0, pitch: 0, fov: 50 },
+  'crab-inside': { ...fromHome(0.3), yaw: 0, pitch: 0, fov: 50 },
+  'crab-star': { place: crab, distance: 8, elevation: 11, yaw: 0, pitch: 0, fov: 50 },
   earth: { place: earth, distance: 4.14, elevation: 12, round: 62, yaw: -9, pitch: 3, fov: 50 },
   moon: { place: moon, distance: 4, elevation: 8, round: 60, yaw: 0, pitch: 0, fov: 50 },
   mercury: { place: planet('Mercury'), distance: 1.5, elevation: 8, round: 80, yaw: 0, pitch: 0, fov: 50 },
@@ -253,6 +274,12 @@ export const shots = {
   daphnis: aimed(daphnis, inRings(125, -10, 105), inRings(-2, 8, 0), 44),
   /** In the gap, where a flight to Daphnis ends. */
   'daphnis-gap': aimed(daphnis, inRings(70, -8, 26), inRings(12.9, 10.5, 21.8), 50),
+  /** Cygnus X-1 as a flight ends, with its blue star in sight; from where its sky takes over; and from further off. */
+  'cygnus-x1': besideSmall(cygnusX1, 30),
+  'cygnus-x1-takes-over': besideSmall(cygnusX1, 18000),
+  'cygnus-x1-afar': besideSmall(cygnusX1, 80000),
+  /** Gaia BH1, with its star bent round it. */
+  'gaia-bh1': besideSmall(gaiaBH1, 16),
 } satisfies Record<string, Shot>;
 
 export type ShotName = keyof typeof shots;

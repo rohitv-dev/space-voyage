@@ -99,12 +99,14 @@ fn unsquash(c: vec3f) -> vec3f { return c / max(1.0 - max(c.r, max(c.g, c.b)), 0
  * speck: how much the hole is drawn as a point instead of a disc (0..1), and the disc's radius in pixels.
  * wash: a colour the disc's light turns towards, and by how much. own: whether it is a visited galaxy's hole (0 or 1),
  * and the strength of its point. The holes placed by hand have no wash, 0 and 1.
+ * over: 1 to lay the disc alone over what is there, by its own cover. Light and cover are then returned.
  */
 export const compositeBlackHole = wgslFn(/* wgsl */ `
 fn compositeBlackHole(
   direct: vec4f, stars: vec4f,
   lut: texture_2d<f32>, lutSampler: sampler, noise: texture_3d<f32>, soft: texture_3d<f32>, noiseSampler: sampler,
   eye: vec3f, direction: vec3f, disc: vec4f, look: vec4f, pixelAngle: f32, speck: vec2f, wash: vec4f, own: vec2f,
+  over: f32,
 ) -> vec4f {
   let rc = length(eye);
   let outward = eye / rc;
@@ -132,7 +134,7 @@ fn compositeBlackHole(
   // The glow behind everything, along the bent ray. It fades where the whole sky repeats inside a pixel.
   var sky = stars.rgb;
   let source = skyAngle(lut, lutSampler, 3.14159265 - view, rc);
-  if (source > -1e8) {
+  if (source > -1e8 && over < 0.5) {
     let edge = select(1.0, smoothstep(0.0, 3.0 * v.pixel, low), facing < 0.0);
     let way = sin(source) * across - cos(source) * outward;
     // Around a quasar there is no Milky Way, only the faint violet haze of its own galaxy.
@@ -155,6 +157,8 @@ fn compositeBlackHole(
   var tint = mix(vec3f(1.0, 0.55, 0.26), vec3f(1.0, 0.24, 0.05), smoothstep(1.0, 6.0, speck.y));
   if (disc.w > 0.5) { tint = vec3f(0.6, 0.72, 1.0); }
   tint = mix(tint, wash.rgb, wash.w) * own.y;
+  // A small hole's sky and the star beside it are there already, bent (bare.wgsl.ts): only the disc goes over them.
+  if (over > 0.5) { return vec4f(mix(shape, tint * point, speck.x), mix(1.0 - gap, 0.0, speck.x)); }
   let shadow = select(0.0, smoothstep(0.0, 0.22, -high), facing < 0.0) * gap * (1.0 - speck.x);
   return vec4f(mix(shape + hidden, tint * point + sky, speck.x), 1.0 - 0.95 * shadow);
 }`, [ringImage, galaxy, skyAngle]);

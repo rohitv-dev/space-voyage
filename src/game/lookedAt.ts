@@ -29,6 +29,9 @@ const FAINTEST_STAR = 0.25, FAINTEST_GALAXY = 6, SHAPED = 0.008;
 /** More than any galaxy's radius, in megaparsecs. */
 const WIDEST_GALAXY = 0.3;
 
+/** What a lone black hole is called until one is there. */
+export const UNSEEN = 'Something unseen';
+
 /** Something seen, which may not be a place yet. */
 export interface Sight {
   readonly name: string;
@@ -55,7 +58,7 @@ function sightOf(place: Place, visits: Visits): Sight {
   const visit = visits.ofPlace(place), { name, origin, position } = place;
   const whose = visit && keyOf(visit.kind, visit.found.id);
   const key = !whose ? name : place === visit.place ? whose : `${whose} ${name}`;
-  return { name, origin, position, radius: seenRadius(place), key, place: () => place };
+  return { name: place.unseen ? UNSEEN : name, origin, position, radius: seenRadius(place), key, place: () => place };
 }
 
 /** A star or galaxy among the sprites. Makes nothing until place() is asked for. */
@@ -102,7 +105,8 @@ export function lookedAt(
     const world = place.orbit || place.moonlet || (place.body && place.body.kind !== 'star');
     if (distance < place.radius * Math.max(1, place.closest) || (world && distance > PLANET_SEEN)) continue;
     // A galaxy's black hole is picked only from near its centre: further off, the galaxy or a star of it is meant.
-    if (place.speaksWithin && distance > place.speaksWithin) continue;
+    const picked = place.unseen?.within ?? place.speaksWithin;
+    if (picked && distance > picked) continue;
     // What the camera is inside of is all around: nothing to point at.
     if (pointing && distance < place.radius) continue;
     // Anything large counts from its edge.

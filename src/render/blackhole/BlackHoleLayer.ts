@@ -16,6 +16,7 @@ import type { Layer, Moment, Presence, RunPass, Visited } from '../Layer';
 import type { Detail } from '../quality';
 import { StarField } from '../sky/StarField';
 import { from } from '../view';
+import { COVERS, FADES } from '../bare/site';
 import { BlackHolePass } from './BlackHolePass';
 import type { Lens } from './lightTable';
 
@@ -32,6 +33,8 @@ export interface Disc {
   readonly place: Hole;
   readonly axes?: readonly [Vec3, Vec3, Vec3];
   readonly galaxy?: Place;
+  /** A small hole's: BareHoleLayer draws the bent sky and stars round it, and this the disc alone, over them. */
+  readonly over?: true;
 }
 
 /** Point and halo of the glare of a visited galaxy's hole that feeds the most. 3C 273's are 25 and 0.35 there. */
@@ -43,7 +46,10 @@ const INWARD = 0.3;
 export function discsOf(fixed: readonly Disc[], visited: readonly Visited[]): readonly Disc[] {
   const discs = [...fixed];
   for (const { place, hole, stars } of visited) {
-    if (!hole?.blackHole || hole.blackHole.bare || !stars) continue;
+    if (!hole?.blackHole || hole.blackHole.bare) continue;
+    // Beside a star: a disc alone, over its sky, as Cygnus X-1's.
+    if (hole.companion) discs.push({ key: hole.name, place: hole as Hole, axes: axesAlong(hole.axis!), over: true });
+    if (!stars) continue;
     discs.push({ key: stars.key, place: hole as Hole, axes: axesAlong(hole.axis!), galaxy: place });
   }
   return discs;
@@ -54,7 +60,7 @@ const directions = () => ({ right: uniform(new Vector3()), up: uniform(new Vecto
 /**
  * A black hole and the crowd of stars around it, whose light it bends. Near it, nothing else needs drawing. One layer
  * serves every hole with a disc, since only one can be near at a time, and one imagined crowd serves them all. From
- * further off, inside its galaxy, a visited one's hole glares as a point.
+ * further off, inside its galaxy, a visited one's hole glares as a point. A small hole's disc is drawn alone (Disc.over).
  */
 export class BlackHoleLayer implements Layer {
   readonly pass: BlackHolePass;
@@ -123,6 +129,8 @@ export class BlackHoleLayer implements Layer {
     let near = discs[0], position: Vec3 = [0, 0, 0], lightYears = Infinity;
     for (const hole of discs) {
       const way = from(hole.place, pose.position), far = length(way) * (hole.place.radius / LIGHT_YEAR);
+      // A small one out of range must not take the place of a galaxy's, which glares from further off.
+      if (hole.over && length(way) > FADES) continue;
       if (far < lightYears) { near = hole; position = way; lightYears = far; }
     }
     // By the key: a galaxy forgotten and visited again has new places, but the same hole.
@@ -131,10 +139,13 @@ export class BlackHoleLayer implements Layer {
       this.stars.unit.value = horizonRadiusMetres(near.place.blackHole.solarMasses) / LIGHT_YEAR;
     }
     this.hole = near;
-    const t = Math.max(0, Math.log(lightYears / FADE[0]) / Math.log(FADE[1] / FADE[0]));
-    const presence = lightYears > FADE[1] ? 0 : 1 - t * t * (3 - 2 * t);
+    // A small hole goes by its horizon radii, as its sky does.
+    const far = near.over ? length(position) : lightYears, [inner, outer] = near.over ? [COVERS, FADES] : FADE;
+    const t = Math.max(0, Math.log(far / inner) / Math.log(outer / inner));
+    const presence = far > outer ? 0 : 1 - t * t * (3 - 2 * t);
     this.lookForGlare(near, position, pose.position, 1 - presence);
-    this.near = lightYears <= FADE[1];
+    this.near = far <= outer;
+    this.pass.over.value = near.over ? 1 : 0;
     if (!this.near) { this.pass.reset(); return this.glares ? 'show' : 'rest'; }
     const { axes } = near, turn = (v: Vec3): Vec3 => (axes ? [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])] : v);
     for (const when of ['now', 'before'] as const) {
@@ -147,7 +158,7 @@ export class BlackHoleLayer implements Layer {
     for (const key of ['right', 'up', 'forward'] as const) this.starView[key].value.set(...elsewhere(this.view.now[key].value.toArray()));
     this.pass.update(near.place.blackHole, length(position), seconds);
     this.pass.presence.value = presence;
-    return t > 0 ? 'show' : 'cover';
+    return t > 0 || near.over ? 'show' : 'cover';
   }
 
   /** eye: from the hole, in its radii. share: what the disc's own picture leaves to the glare, 0..1. */
@@ -167,7 +178,7 @@ export class BlackHoleLayer implements Layer {
   draw(target: RenderTarget, pass: RunPass): void {
     const glare = () => { if (this.glares) pass('hole glare', () => { this.renderer.setRenderTarget(target); this.glare.render(this.renderer); }); };
     if (!this.near) return glare();
-    pass('stars', () => { this.stars.place(); this.stars.draw(); });
+    if (!this.hole.over) pass('stars', () => { this.stars.place(); this.stars.draw(); });
     pass('disc', () => this.pass.trace());
     pass('past frames', () => this.pass.accumulate());
     pass('ring and sky', () => { this.renderer.setRenderTarget(target); this.pass.draw(); });

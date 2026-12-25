@@ -20,6 +20,8 @@ import { mayWelcome, newcomer, Start, type Visit } from './Start';
 
 /** Everything on screen that takes input, hidden together for tools and when nothing more can be drawn. */
 export const CONTROLS = ['#panels', '#label', '#destinations', '#heart', '#bar', '#sights'];
+/** The line by a lone black hole, where the hints are. */
+export const BENDING = 'Something unseen is bending the starlight here';
 /** What the words beside a marked object must not cover. */
 const COVERED = ['#bar [role=toolbar]', '#bar [role=status]:not(:empty)', '#start', '#help', '#label', '#heart', '#destinations'];
 
@@ -66,7 +68,7 @@ export class Controls {
     const seen = new Seen();
     this.hints = new Hints(seen);
     const ready = () => !game.stopped() && !game.jumping();
-    const list = () => [voyage.places, voyage.flight.position] as const;
+    const list = () => [voyage.listedPlaces, voyage.flight.position] as const;
     const flyToSelected = () => { if (this.markers.selected) voyage.flyTo(this.markers.selected); };
     const actions = guarded(ready, {
       flyOrStop: () => {
@@ -154,11 +156,14 @@ export class Controls {
     if (voyage.trip || jumping) this.start.close();
     this.bar.show(!!voyage.trip, jumping);
     // Before the markers, which drop a selection as a flight starts.
-    this.bar.hint(this.hints.frame(now, {
+    const unseen = off ? undefined : voyage.unseen;
+    const hint = this.hints.frame(now, {
       blocked: !newcomer(visit) || this.start.isUp || jumping || stopped || destinations.isOpen || this.help.isOpen,
-      trip: !!voyage.trip, turned: this.turned, selected: !!this.markers.selected, flying: this.flying && !jumping, covered: this.bar.covered,
-    }));
+      trip: !!voyage.trip, turned: this.turned, selected: !!this.markers.selected, flying: this.flying && !jumping,
+      covered: this.bar.covered || !!unseen,
+    });
+    this.bar.hint(unseen ? BENDING : hint);
     this.turned = 0;
-    this.markers.frame(now, off, this.mouse.pressed);
+    this.markers.frame(now, off, this.mouse.pressed, unseen);
   }
 }

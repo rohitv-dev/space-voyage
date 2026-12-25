@@ -27,6 +27,8 @@ export interface Spot {
   readonly real?: CatalogueKey;
   /** If that place is an imagined star of another galaxy than the Milky Way: what that was made from. */
   readonly galaxy?: Pick<Spot, 'imagined' | 'real'>;
+  /** If that place is a lone black hole: its cell (imaginedHoles.ts), with galaxy or home for whose space that is of. */
+  readonly lone?: readonly [number, number, number];
   /** If that place is an imagined star of a home that is always there, other than the Milky Way: its key. */
   readonly home?: string;
 }
@@ -79,13 +81,23 @@ export function readSpot(text: string): Spot | undefined {
   let saved: Record<string, unknown>;
   try { saved = JSON.parse(text) as Record<string, unknown>; } catch { return undefined; }
   if (typeof saved !== 'object' || !saved) return undefined;
-  const { version, seed, rules, near, offset, forward, up, fov, time, held, imagined, real, galaxy, home } = saved;
+  const { version, seed, rules, near, offset, forward, up, fov, time, held, imagined, real, galaxy, home, lone } = saved;
   if (version !== VERSION || seed !== WORLD_SEED || rules !== RULES || typeof near !== 'string') return undefined;
   if (!numbers(offset, 3) || !(length(offset as unknown as Vec3) < FURTHEST)) return undefined;
   if (!unit(forward) || !unit(up) || Math.abs(dot(forward, up)) > 1e-6) return undefined;
   if (typeof fov !== 'number' || !(fov >= 1 && fov <= 170)) return undefined;
   if (typeof time !== 'number' || !(time >= 0 && time < 1e9)) return undefined;
   const spot = { near, offset: offset as unknown as Vec3, forward, up, fov, time, ...(typeof held === 'string' && { held }) };
+  if (lone !== undefined) {
+    if (!numbers(lone, 3) || !lone.every(whole) || imagined !== undefined || real !== undefined) return undefined;
+    const cell = lone as [number, number, number];
+    if (galaxy === undefined) {
+      if (home === undefined) return { ...spot, lone: cell };
+      return typeof home === 'string' && home ? { ...spot, lone: cell, home } : undefined;
+    }
+    const from = home === undefined && ofGalaxy(galaxy);
+    return from ? { ...spot, lone: cell, galaxy: from } : undefined;
+  }
   if (galaxy !== undefined || home !== undefined) {
     const star = real === undefined && madeFrom(imagined);
     if (!star || star.kind !== 'star') return undefined;

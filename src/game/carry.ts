@@ -50,7 +50,7 @@ export class Carry {
     let best: Place | undefined, least = Infinity;
     for (const place of goal ? [goal] : places) {
       const { orbit, radius, position } = place;
-      if (!orbit) continue;
+      if (!orbit || (!goal && orbit.clear && length(displacement(orbit.clear.of, at)) < orbit.clear.within)) continue;
       const distance = length(displacement(position, at));
       const within = this.stretched?.place === place ? this.stretched.within : orbit.within;
       const reach = (goal ? orbit.goalWithin : within) * (place === held ? HOLD : 1);

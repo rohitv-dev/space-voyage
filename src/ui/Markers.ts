@@ -1,4 +1,4 @@
-import { seenRadius, type Sight } from '../game/lookedAt';
+import { seenRadius, UNSEEN, type Sight } from '../game/lookedAt';
 import { onScreen, rayThrough, type Pose } from '../render/view';
 import { displacement, type Position } from '../space/frames';
 import { dot, length, type Vec3 } from '../space/vec3';
@@ -114,6 +114,8 @@ class Mark {
 export class Markers {
   private readonly under: Mark;
   private readonly chosen: Mark;
+  /** Round a lone black hole that is hinted at. */
+  private readonly hinted: Mark;
   private chosenNow?: { readonly place: Place; readonly key: string; readonly pointer: Spot };
   private hover?: Sight;
   /** The pointer over the canvas, and when it last moved. */
@@ -132,6 +134,7 @@ export class Markers {
     button.type = 'button';
     onPress(button, onFly);
     this.under = new Mark(element, 'under');
+    this.hinted = new Mark(element, 'under');
     this.chosen = new Mark(element, 'chosen', button);
     canvas.addEventListener('pointermove', (event) => { this.pointer = { x: event.clientX, y: event.clientY, time: performance.now() }; });
     canvas.addEventListener('pointerleave', () => { this.pointer = undefined; });
@@ -148,8 +151,8 @@ export class Markers {
 
   clear(): void { this.chosenNow = undefined; }
 
-  /** Call it every frame. off: nothing is marked, as during a jump. */
-  frame(now: number, off: boolean, pressed: boolean): void {
+  /** Call it every frame. off: nothing is marked, as during a jump. unseen: a lone black hole to mark. */
+  frame(now: number, off: boolean, pressed: boolean, unseen?: Place): void {
     this.off = off;
     const { trip, flight } = this.seeing;
     if (off || (trip && trip !== this.trip)) this.clear();
@@ -174,10 +177,12 @@ export class Markers {
     if (chosen) {
       const { place } = chosen;
       const detail = [distanceText(metresTo(place, flight.position)), place.origin === 'imagined' ? originMark(place) : ''];
-      this.chosen.show({ name: place.name, position: place.position, radius: seenRadius(place) }, detail.filter(Boolean).join(' · '), chosen.pointer, flight, avoid, now);
+      this.chosen.show({ name: place.unseen ? UNSEEN : place.name, position: place.position, radius: seenRadius(place) }, detail.filter(Boolean).join(' · '), chosen.pointer, flight, avoid, now);
     } else this.chosen.hide();
     if (this.hover && pointer && this.hover.key !== chosen?.key) this.under.show(this.hover, '', pointer, flight, avoid, now);
     else this.under.hide();
+    if (unseen && !off && unseen !== chosen?.place) this.hinted.show({ name: '', position: unseen.position, radius: 0 }, '', { x: 0, y: 0 }, flight, avoid, now);
+    else this.hinted.hide();
   }
 
   private pick(x: number, y: number): Sight | undefined {

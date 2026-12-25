@@ -15,6 +15,8 @@ import { UP, type Place } from './types';
 export const FASTER = 1000;
 /** Real speed from the first down, full pace from the second up: radii above a ball, and km from the rings. */
 const ABOVE = [0.1, 2] as const, FROM_RINGS = [10000, 150000] as const;
+/** And beside a small black hole, so that its star stands to be looked at: shares of the way from the hole to the star. */
+const BESIDE = [0.02, 0.5] as const;
 
 /** 0..1 between the two, evenly in ratios. */
 const eased = (value: number, [from, to]: readonly [number, number]) =>
@@ -23,7 +25,11 @@ const eased = (value: number, [from, to]: readonly [number, number]) =>
 /** The share of full pace that the clock runs at with the camera here. It depends on the place alone, so it is the same going in and out. */
 export function shareAt(places: readonly Place[], at: Position): number {
   let least = 1, faster = FASTER;
-  for (const { body, position, radius, axis, faster: own = FASTER } of places) {
+  for (const { body, position, radius, axis, faster: own = FASTER, companion } of places) {
+    if (companion) {
+      const s = eased(length(displacement(position, at)) / length(displacement(position, companion.position)), BESIDE);
+      if (s < least) { least = s; faster = own; }
+    }
     if (!body || body.kind === 'star') continue;
     const way = displacement(position, at);
     let s = eased(length(way) / radius - 1, ABOVE);

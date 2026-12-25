@@ -47,7 +47,7 @@ fn spread(small: texture_2d<f32>, here: texture_2d<f32>, s: sampler, pixel: vec2
  * Returns exposure, then the two measurements for tuning.
  */
 export const meter = wgslFn(/* wgsl */ `
-fn meter(source: texture_2d<f32>, before: vec4f, seconds: f32) -> vec4f {
+fn meter(source: texture_2d<f32>, before: vec4f, seconds: f32, least: f32) -> vec4f {
   let size = vec2i(textureDimensions(source));
   var sum = 0.0;
   var squares = 0.0;
@@ -58,7 +58,7 @@ fn meter(source: texture_2d<f32>, before: vec4f, seconds: f32) -> vec4f {
   let mean = sum / f32(size.x * size.y);
   let bright = squares / max(sum, 1e-5);
   // 0.15 is a little brighter than the whole disc seen from a distance, which is shown unchanged.
-  let goal = clamp(pow(0.15 / max(bright, 1e-4), 0.46), 0.3, 1.0);
+  let goal = clamp(pow(0.15 / max(bright, 1e-4), 0.46), least, 1.0);
   // Also after a value that is not a number, which one invalid pixel can leave, or it would last for good.
   let settled = seconds < 0.0 || !(before.x > 0.0);
   // Eyes close quickly and open slowly.

@@ -1,6 +1,8 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { FADE_OUT, GLOW, POINT, TINT } from '../../world/brightness';
 import { lensing } from '../blackhole/lensing.wgsl';
+import { common, starLooks } from '../bodies/bodies.wgsl';
+import { BALL_DARKENING } from '../bodies/visible';
 import { nucleusLight } from '../galaxy/nucleus.wgsl';
 import { lensMap, LENS_SIZE, skyAngle } from '../sky/sky.wgsl';
 import { COLUMNS, FACE_SCALE, FACES, NEAR_FACE, ROWS } from './atlas';
@@ -104,6 +106,28 @@ fn skyPatches(d: vec3f) -> f32 {
 }`);
 
 /**
+ * The star beside a small hole, seen along d, the way that a pixel's light came from: its light, to lay over the sky
+ * there, and how much of the sky it hides. foot: where that light's straight path passes the hole, so that the star is
+ * seen where it is though not far off. star: place from the hole and radius, in horizon radii. width: how much of the
+ * sky the pixel spans. Its surface and glow are those of BodiesLayer, which draws it from further off.
+ */
+const companionLight = wgsl(/* wgsl */ `
+fn companionLight(
+  noise: texture_3d<f32>, s: sampler, d: vec3f, foot: vec3f, star: vec4f, colour: vec3f, seed: vec4f,
+  x: vec3f, y: vec3f, z: vec3f, width: f32, face: f32,
+) -> vec4f {
+  let to = star.xyz - foot;
+  let far = length(to);
+  let distance = far / star.w;
+  let m = meetBall(d, d, to / far, vec4f(distance, asin(min(1.0 / distance, 1.0)), 1.0, 0.0), width);
+  let air = starAir(m.angle, distance, colour) * starGas(colour, face);
+  if (m.cover <= 0.0) { return vec4f(air, 0.0); }
+  let p = vec3f(dot(m.normal, x), dot(m.normal, y), dot(m.normal, z));
+  let light = starFace(noise, s, p, m.facing, m.grain, colour, seed.xyz, seed.w, face);
+  return vec4f(mix(air, light, m.cover), m.cover);
+}`, [common, starLooks]);
+
+/**
  * The sky around a bare hole, bent, with the lensed stars over it. eye: from the hole, in horizon radii. Returns light
  * and how much of the glow may show: none inside the shadow. Under full presence it instead blends over what is there.
  * ball: a neutron star's radius in horizon radii, 0 for a hole. glow: its surface's light. resolved: how much of it is
@@ -114,6 +138,8 @@ fn lensPicture(
   lut: texture_2d<f32>, lutSampler: sampler, atlas: texture_2d<f32>, atlasSampler: sampler, mean: vec4f, stars: vec4f,
   eye: vec3f, direction: vec3f, pixelAngle: f32, presence: f32, nucleus: texture_2d<f32>, nucleusSampler: sampler, core: vec4f,
   x: vec3f, y: vec3f, z: vec3f, ball: f32, glow: vec3f, resolved: f32,
+  noise: texture_3d<f32>, noiseSampler: sampler, companion: vec4f, companionColour: vec3f, companionSeed: vec4f,
+  companionX: vec3f, companionY: vec3f, companionZ: vec3f, companionFace: f32, rimLight: vec3f, spin: vec4f, spot: vec4f,
 ) -> vec4f {
   let rc = length(eye);
   let outward = eye / rc;
@@ -128,6 +154,9 @@ fn lensPicture(
   let high = skyAngle(lut, lutSampler, min(seen + half, 3.14159265), rc);
   var light = vec3f(0.0);
   var cover = 0.0;
+  var hidden = 0.0; // of that, by the companion
+  // How far from the hole the light's path passes: that of the ray as it left the camera.
+  let impact = sin(seen) * rc / sqrt(1.0 - 1.0 / rc);
   if (low > -1e8 && abs(high - low) < 0.003) {
     let source = 0.5 * (low + high);
     let d = sin(source) * across - cos(source) * outward;
@@ -145,6 +174,19 @@ fn lensPicture(
         + 0.18 * starGrain(d, radial, turning, 0.016, 0.0042, wide);
       light *= mix(vec3f(1.0), grains * skyPatches(d), grain);
     }
+    if (companion.w > 0.0) {
+      let radial = cos(source) * across + sin(source) * outward;
+      let turning = cross(outward, across);
+      // A pixel spans more of the sky the more the lens shrinks it there, each way by itself.
+      let way = normalize(companion.xyz);
+      let part = vec2f(dot(way - d, radial), dot(way - d, turning));
+      let spans = vec2f(abs(high - low) / (2.0 * half), min(1.0 / stretched, 100.0));
+      let width = pixelAngle * clamp(length(part * spans) / max(length(part), 1e-6), 0.05, 100.0);
+      let foot = impact * (sin(source) * outward + cos(source) * across);
+      let c = companionLight(noise, noiseSampler, d, foot, companion, companionColour, companionSeed, companionX, companionY, companionZ, width, companionFace);
+      light = light * (1.0 - c.a) + c.rgb;
+      hidden = c.a;
+    }
   } else if (high > -1e8) {
     // Near the critical ray one pixel holds much sky: average exact rays across it, and past that take the sky's mean.
     var before = low;
@@ -154,14 +196,22 @@ fn lensPicture(
         // From a swallowed neighbour the gap is endless, which is right: it is at the very edge.
         let blur = smoothstep(0.005, 0.04, abs(source - before));
         let d = sin(source) * across - cos(source) * outward;
-        light += mix(atlasLight(atlas, atlasSampler, d), mean.rgb, blur) / 32.0;
+        var one = mix(atlasLight(atlas, atlasSampler, d), mean.rgb, blur);
+        if (companion.w > 0.0) {
+          let foot = impact * (sin(source) * outward + cos(source) * across);
+          let width = clamp(abs(source - before), pixelAngle * 0.05, 0.05);
+          let c = companionLight(noise, noiseSampler, d, foot, companion, companionColour, companionSeed, companionX, companionY, companionZ, width, companionFace);
+          one = one * (1.0 - c.a) + c.rgb;
+          hidden += c.a / 32.0;
+        }
+        light += one / 32.0;
         if (core.w > 0.0) { light += atlasLight(nucleus, nucleusSampler, d) / 32.0; }
         cover += 1.0 / 32.0;
       }
       before = source;
     }
   }
-  light += stars.rgb * cover;
+  light += stars.rgb * (cover - hidden);
   // While fading in, the shadow is far smaller than a pixel.
   var picture = vec4f(light * presence, select(presence, cover, presence >= 1.0));
   if (ball > 0.0) {
@@ -170,13 +220,38 @@ fn lensPicture(
     let rim = asin(min(edge * sqrt(1.0 - 1.0 / rc) / rc, 1.0));
     // All behind is hidden. The edge is soft over one pixel.
     let share = clamp(0.5 + (rim - seen) / pixelAngle, 0.0, 1.0) * resolved;
-    // The sine of the angle at which the light left the surface, from the ray's impact. Darker towards the edge.
-    let slant = min(rc * sin(min(seen, rim)) / (sqrt(1.0 - 1.0 / rc) * edge), 1.0);
-    let surface = glow * (0.65 + 0.35 * sqrt(1.0 - slant * slant));
-    picture = mix(picture, vec4f(surface * presence, presence), share);
+    if (share > 0.0) {
+      // The sine of the angle at which the light left the surface, from the ray's impact.
+      let slant = min(rc * sin(min(seen, rim)) / (sqrt(1.0 - 1.0 / rc) * edge), 1.0);
+      let facing = sqrt(1.0 - slant * slant);
+      var surface = mix(rimLight, glow, pow(facing, ${float(BALL_DARKENING)}));
+      // The point of the surface that the light left, bent round (surfaceAngleByImpact in physics/ball.ts). Straight
+      // on, where the path's own numbers run out, the angle grows as the impact.
+      let b = min(slant * edge, 0.99999 * edge);
+      let path = lightPath(lut, lutSampler, max(b, 0.3));
+      let round = angleAt(lut, lutSampler, path, 1.0 / ball) - angleAt(lut, lutSampler, path, 1.0 / rc);
+      let angle = mix(b * (1.0 / ball - 1.0 / rc), round, smoothstep(0.3, 0.6, b));
+      // In the star's own axes, which turn.
+      let p = turnAbout(cos(angle) * outward + sin(angle) * across, spin.xyz, -spin.w);
+      // The crust: fine and faint. A pixel spans more of the surface the more it slants.
+      let g = pixelAngle * rc / (edge * max(facing, 0.15));
+      // detail has 64 cells to each unit of its point.
+      let coarse = detail(noise, noiseSampler, p * 0.17 + 0.3, 0.17 * g);
+      let fine = detail(noise, noiseSampler, TURN * p * 0.45 + coarse.xyz * 0.03, 0.45 * g);
+      let finest = detail(noise, noiseSampler, TURN * TURN * p * 1.1 + 0.7, 1.1 * g);
+      surface *= 1.0 + 0.3 * coarse.w + 0.35 * fine.x + 0.25 * finest.y;
+      // Two broad warm spots near the magnetic poles, not quite opposite. spot.w: 0 for none.
+      if (spot.w > 0.0) {
+        let other = normalize(-spot.xyz + 0.35 * cross(spin.xyz, spot.xyz));
+        let warm = smoothstep(0.62, 1.0, dot(p, spot.xyz) + 0.25 * coarse.x) + 0.75 * smoothstep(0.72, 1.0, dot(p, other) + 0.25 * coarse.y);
+        surface = mix(surface, vec3f(1.5, 0.95, 0.5) * (0.15 + 0.85 * facing), spot.w * min(warm, 1.0));
+      }
+      // Its glow is held down.
+      picture = mix(picture, vec4f(surface * presence, 0.4 * presence), share);
+    }
   }
   return picture;
-}`, [skyAngle, atlasLight, lensing, skyGrain, nucleusLight]);
+}`, [skyAngle, atlasLight, lensing, skyGrain, nucleusLight, companionLight, common]);
 
 const starLight = wgsl('var<private> homeStarLight: vec4f;');
 
@@ -188,7 +263,7 @@ const starLight = wgsl('var<private> homeStarLight: vec4f;');
 export const placeHomeStar = wgslFn(/* wgsl */ `
 fn placeHomeStar(
   lens: texture_2d<f32>, lensSampler: sampler, star: vec4f, look: vec4f, second: f32, eye: vec3f, unit: f32,
-  right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, density: f32,
+  right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, density: f32, gain: f32,
 ) -> vec4f {
   let nothing = vec4f(0.0);
   let away = star.xyz - eye * unit;
@@ -225,7 +300,7 @@ fn placeHomeStar(
   // The lens gathers more of its light. Capped, so a perfect alignment cannot flash. Behind the camera, see placeStar.
   let behind = 1.0 - second * smoothstep(2.4, 2.9, angle);
   let gathered = min(tangential * radial, 12.0) * behind;
-  let light = min(${float(GLOW.scale)} * pow(star.w * gathered / (d * d), ${float(GLOW.power)}), ${float(GLOW.most)}) * edge;
+  let light = min(${float(GLOW.scale)} * pow(star.w * gain * gathered / (d * d), ${float(GLOW.power)}), ${float(GLOW.most)}) * edge;
   let sharp = ${float(POINT.width)} + ${float(POINT.grow)} * smoothstep(${range(POINT.from)}, light)
     + ${float(POINT.bloom)} * log2(max(light / ${float(POINT.knee)}, 1.0));
   let spread = light * density * 0.5 / (sharp * sharp);

@@ -9,6 +9,8 @@ import { develop, meter, shrink, spread } from './post.wgsl';
 const LEVELS = 6;
 const SPREAD = 0.86; // how far the glow reaches
 const GLOW = 0.8; // how strong it is
+/** The furthest the eye closes before anything very bright, unless a view asks for less. */
+export const LEAST_EXPOSURE = 0.3;
 
 /** Turns the scene's light into the final picture: bloom, eye adaptation, filmic curve and dither. */
 export class Finish {
@@ -22,6 +24,7 @@ export class Finish {
   private readonly meterNode;
   private readonly seconds = uniform(-1);
   private readonly frame = uniform(0);
+  private readonly least = uniform(LEAST_EXPOSURE);
   private readonly screen: QuadMesh;
 
   constructor(private readonly renderer: WebGPURenderer) {
@@ -45,7 +48,7 @@ export class Finish {
     const state = storage(this.state, 'vec4');
     this.meterNode = Fn(() => {
       const at = state.element(uint(0));
-      at.assign(meter({ source: texture(this.down[LEVELS - 1]), before: at, seconds: this.seconds }) as unknown as Node<'vec4'>);
+      at.assign(meter({ source: texture(this.down[LEVELS - 1]), before: at, seconds: this.seconds, least: this.least }) as unknown as Node<'vec4'>);
     })().compute(1, [1]);
 
     const material = new MeshBasicNodeMaterial();
@@ -71,8 +74,9 @@ export class Finish {
   async prepare(): Promise<void> { await this.renderer.compileAsync(this.screen, this.screen.camera); }
 
   /** seconds since the last frame, or negative to adapt at once after a cut. */
-  measure(seconds: number): void {
+  measure(seconds: number, least = LEAST_EXPOSURE): void {
     this.seconds.value = seconds;
+    this.least.value = least;
     this.frame.value++;
     this.nodes.forEach((node, i) => this.renderer.compute(node, this.sizes[i]));
     this.renderer.compute(this.meterNode);

@@ -2,7 +2,7 @@
  * Places that move while the game runs, by the clock (clock.ts). A place's offset is written anew as time passes, or,
  * for a planet of the Sun, the origin of its own frame. game/carry.ts takes the camera along.
  */
-import type { Frame } from '../space/frames';
+import type { Frame, Position } from '../space/frames';
 import { LIGHT_YEAR } from '../space/units';
 import { add, scale, type Vec3 } from '../space/vec3';
 
@@ -31,6 +31,8 @@ export interface Orbiting {
   readonly leaveWithin: number;
   /** The frame whose origin `at` is, if the planet has one of its own. */
   readonly frame?: Frame;
+  /** Metres: a camera this near that place is not taken along, unless this is the goal of its flight. */
+  readonly clear?: { readonly of: Position; readonly within: number };
   /** Of a circle: radians each second of the game at full pace. */
   readonly rate?: number;
 }

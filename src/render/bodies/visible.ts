@@ -4,7 +4,7 @@ import { LIGHT_YEAR } from '../../space/units';
 import { POINT, widthOf } from '../../world/brightness';
 import { starGlow } from '../../world/imagined';
 import { inHorizons, type NeutronStar } from '../../world/neutronStars';
-import { add, dot, length, normalize, scale, type Vec3 } from '../../space/vec3';
+import { add, dot, length, normalize, scale, type Vec3, sub } from '../../space/vec3';
 import { UP, type Body, type Place } from '../../world/types';
 import { from, type Pose } from '../view';
 
@@ -14,10 +14,15 @@ export const MOST = 16;
 export const CORONA = 6, AIR = 1.03;
 /** Light of a star's surface, and of a white surface in full sunlight. */
 export const STARLIGHT = 5.5, SUNLIGHT = 0.65;
-/** Light of the middle of a neutron star's surface: blue-white, bright, yet no glare. */
-export const BALL_LIGHT: Vec3 = [0.8, 1.3, 2.4];
-/** The mean over its disc, which is darker towards the edge (bare.wgsl.ts). */
-const BALL_MEAN = 0.65 + (0.35 * 2) / 3;
+/**
+ * Light of a neutron star's surface in the middle and at the edge: white-hot, going deep blue (bare.wgsl.ts). No brighter,
+ * or it would darken the stars round it.
+ */
+export const BALL_LIGHT: Vec3 = [0.52, 0.76, 1.25], BALL_EDGE: Vec3 = [0.012, 0.045, 0.3];
+/** The darkening goes by the cosine of the slant to this power, whose mean over the disc is 2 / (2 + it). */
+export const BALL_DARKENING = 1.2;
+/** The mean over its disc. */
+const BALL_MEAN = add(BALL_EDGE, scale(sub(BALL_LIGHT, BALL_EDGE), 2 / (2 + BALL_DARKENING)));
 
 /** Apparent radius, in window pixels, between which a soft point becomes a disc. */
 const DISC_FROM = 1, DISC_FULL = 2;
@@ -87,7 +92,8 @@ export function phase(cosine: number): number {
 
 /** Average light of the disc. */
 function surface(body: Body, lit: number): Vec3 {
-  if (body.kind === 'star') return scale(body.colour, STARLIGHT);
+  const { colour: own, face } = body;
+  if (body.kind === 'star') return scale(face ? [own[0] * own[0], own[1] * own[1], own[2] * own[2]] : own, STARLIGHT * (face ?? 1));
   const colour: Vec3 = body.kind === 'earth' ? [0.33, 0.39, 0.5] : body.colour;
   return scale(colour, SUNLIGHT * (2 / 3) * lit);
 }
@@ -186,7 +192,7 @@ function showBall(place: Place, star: NeutronStar, pose: Pose, lens: Lens): Show
   const eye = from(place, pose.position), distance = length(eye), toward = scale(eye, -1 / distance);
   const ball = inHorizons(star), angle = (2 * lens.scale[1]) / lens.size[1];
   const pixels = ballRim(ball, distance * ball) / angle, window = pixels / Math.sqrt(lens.density);
-  const whole = scale(BALL_LIGHT, BALL_MEAN * window * window), most = brightest(whole);
+  const whole = scale(BALL_MEAN, window * window), most = brightest(whole);
   if (most <= FAINTEST) return undefined;
   // Fades to exactly nothing, as other points do.
   const light = scale(whole, ((1 - resolvedShare(window)) * (most - FAINTEST)) / most);

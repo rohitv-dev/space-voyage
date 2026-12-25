@@ -12,6 +12,7 @@ import { ORBITS_MOVE, orbitTo } from '../world/orbiting';
 import type { Space } from '../world/space';
 import type { Destination, Place } from '../world/types';
 import { Carry } from './carry';
+import { LoneHoles } from './LoneHoles';
 import { lookedAt, type Sight } from './lookedAt';
 import { Pace } from './Pace';
 import type { Spot } from './spot';
@@ -48,6 +49,7 @@ export class Voyage {
   private looked?: { idle: number; turning: number };
   private readonly visits: Visits;
   private readonly pace: Pace;
+  private readonly lone: LoneHoles;
   /** Seconds since the last look for something to visit. */
   private unlooked = 0;
   private readonly real = handcrafted.places();
@@ -61,7 +63,8 @@ export class Voyage {
   /** time: of the clock, to start at. */
   constructor(readonly space: Space, opening: View, beside: Place, time = 0) {
     this.visits = new Visits(this, space, this.real);
-    this.pace = new Pace(this, space, this.real, this.visits);
+    this.lone = new LoneHoles(space);
+    this.pace = new Pace(this, space, this.real, this.visits, this.lone);
     space.visited.length = 0;
     // Another game may have left them elsewhere.
     this.setTime(time);
@@ -72,9 +75,17 @@ export class Voyage {
 
   get visited(): readonly Visited[] { return this.visits.list; }
   get places(): readonly Place[] {
-    const visits = this.visits.list;
-    return visits.length ? [...this.real, ...visits.flatMap((visit) => [visit.place, ...visit.within])] : this.real;
+    const visits = this.visits.list, lone = this.lone.place;
+    const places = visits.length ? [...this.real, ...visits.flatMap((visit) => [visit.place, ...visit.within])] : this.real;
+    return lone ? [...places, lone] : places;
   }
+  /** Those for the list of places, which keeps some secrets. */
+  get listedPlaces(): readonly Place[] {
+    return this.places.filter(({ position, listedWithin }) => listedWithin === undefined
+      || length(displacement(position, this.flight.position)) < listedWithin);
+  }
+  /** A lone black hole to hint at. */
+  get unseen(): Place | undefined { return this.lone.hinted; }
   get near(): Place { return nearest(this.places, this.flight.position); }
   get clock(): { time: number; share: number } { return { time: this.time, share: this.share }; }
 
@@ -112,6 +123,7 @@ export class Voyage {
       this.flight = stepFlight(this.flight, this.gently(input, seconds), seconds, this.near, this.pace.room);
     }
     this.space.update(this.flight.position, seconds);
+    this.lone.look(this.flight.position, this.speed, this.trip?.goal);
     this.unlooked += seconds;
     if (!this.trip && this.unlooked >= LOOK_EVERY) {
       this.unlooked = 0;
@@ -231,7 +243,8 @@ export class Voyage {
     const near = this.near;
     const { position, forward, up, fov } = this.flight;
     const offset = displacement(near.position, position), held = this.carry.holding?.name;
-    return { near: near.name, offset, forward, up, fov, time: this.time, held, ...this.visits.saved(near) };
+    const made = near.unseen ? { lone: near.unseen.cell, ...this.visits.savedHome(near.unseen.key) } : this.visits.saved(near);
+    return { near: near.name, offset, forward, up, fov, time: this.time, held, ...made };
   }
 
   /** Comes back to a saved spot, at rest. False if it makes no sense here, and then nothing has changed. */
@@ -239,7 +252,9 @@ export class Voyage {
     const { near, offset, forward, up, fov, time, held } = spot;
     const before = this.time;
     let place = this.real.find((one) => one.name === near);
-    const again = this.visits.lookUp(spot);
+    const lone = spot.lone;
+    const home = lone && this.visits.lookUpHome(spot);
+    const again = lone ? home && (() => this.lone.recall(home(), lone)) : this.visits.lookUp(spot);
     if (!again) return false;
     // The world first: the position is measured from where the place was then.
     this.setTime(time);
@@ -249,6 +264,7 @@ export class Voyage {
     const outside = (one: Place) => length(displacement(one.position, position!)) >= one.radius * one.closest * 0.999999;
     if (!position || place!.name !== near || !this.places.every(outside)) {
       this.visits.clear();
+      this.lone.clear();
       this.setTime(before);
       return false;
     }

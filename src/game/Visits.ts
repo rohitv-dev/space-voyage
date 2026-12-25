@@ -9,11 +9,11 @@ import { smooth, VOLUME_FROM, type GalaxyShape } from '../world/galaxyShape';
 import { DRAWN, holeOf, holePlace } from '../world/holes';
 import { galaxyPlace, starPlace } from '../world/imagined';
 import { milkyWayFrame, universe } from '../world/handcrafted';
-import { homeKey, homeOf, milkyWayHome, WORLD_SEED, type Home } from '../world/home';
+import { homeKey, homeOf, milkyWayHome, type Home } from '../world/home';
+import { companionOf, starSeed } from '../world/imaginedHoles';
 import { nearest, room } from '../world/nearest';
 import { orbitTo } from '../world/orbiting';
 import { imaginedPlanets } from '../world/planets';
-import { mixSeed } from '../world/random';
 import type { Space } from '../world/space';
 import { isPlace, type Destination, type Place } from '../world/types';
 import { LIMIT } from './Pace';
@@ -47,7 +47,7 @@ export class Visit implements Visited {
   progress = 0;
   /** The places inside it: a star's planets and moons, a galaxy's black hole. */
   within: readonly Place[] = [];
-  /** A galaxy's black hole, if it is one that is drawn. */
+  /** A galaxy's black hole, if it is one that is drawn, or the small one beside an imagined star. */
   hole?: Place;
   /** 0..1, how far it has taken over the pace of flight: share, or behind it where that would be too sudden. */
   paced = 0;
@@ -121,7 +121,8 @@ export class Visits {
 
   /** After a jump, only the goal is still visited, and shows exactly at once. */
   arriveAt(goal: Place): void {
-    const needed = chain(this.ofPlace(goal));
+    // A lone hole needs the galaxy it is in.
+    const needed = chain(this.ofPlace(goal) ?? this.ofPlace(goal.unseen?.home));
     for (let i = this.list.length - 1; i >= 0; i--) {
       if (!needed.includes(this.list[i])) this.remove(i);
       else this.list[i].progress = this.list[i].paced = 1;
@@ -141,6 +142,20 @@ export class Visits {
     const { host, livesIn } = visit;
     const whose = visit.kind !== 'star' ? {} : host ? { galaxy: madeOf(host) } : livesIn?.key ? { home: livesIn.key } : {};
     return { ...madeOf(visit), ...whose };
+  }
+
+  /** As saved(), for a lone hole: whose stars are around it. */
+  savedHome(key: string): Pick<Spot, 'galaxy' | 'home'> {
+    const galaxy = this.list.find((one) => one.stars?.key === key);
+    return galaxy ? { galaxy: madeOf(galaxy) } : key ? { home: key } : {};
+  }
+
+  /** As lookUp(), for that: undefined if it is not here, or else what gets the home, visiting its galaxy if need be. */
+  lookUpHome({ galaxy, home }: Spot): (() => Home) | undefined {
+    const from = galaxy && this.foundAgain(galaxy);
+    const fixed = this.space.fixed.find((one) => one.key === (home ?? ''));
+    if (galaxy) return from && (() => this.visitOf(this.visit(from.found, from.kind)).stars!);
+    return fixed && (() => fixed);
   }
 
   /**
@@ -229,7 +244,10 @@ export class Visits {
     const centre = kind === 'star' && imagined ? own.place.position : undefined;
     const parent = kind === 'galaxy' ? universe : (centre?.frame ?? milkyWayFrame);
     const at: Position = { frame: parent, offset: centre ? add(centre.offset, found.at) : found.at };
-    const place = real ?? (kind === 'star' ? starPlace(at, found) : galaxyPlace(at, found));
+    let place = real ?? (kind === 'star' ? starPlace(at, found) : galaxyPlace(at, found));
+    // Some imagined stars of a galaxy have a black hole beside them.
+    const pair = found.id.from === 'cells' && kind === 'star' && own.place.galaxy ? companionOf(starSeed(found.id), place) : undefined;
+    place = pair?.star ?? place;
     let frame = place.position.frame;
     while (frame.parent !== parent) frame = frame.parent!;
     const forgetBeyond = kind === 'galaxy' ? 60 * place.radius : Math.max(5, STAR_FAR * found.reach) * LIGHT_YEAR;
@@ -244,7 +262,9 @@ export class Visits {
     else if (imagined) {
       visit.livesIn = own;
       visit.host = host?.host;
-      visit.within = this.planetsOf(place, found);
+      // A hole takes the place of its planets, so that none is in its way.
+      visit.within = pair ? [visit.hole = pair.hole] : this.planetsOf(place, found);
+      if (pair) orbitTo(pair.hole.orbit!, this.ship.clock.time);
     }
     this.list.push(visit);
     return place;
@@ -253,8 +273,7 @@ export class Visits {
   /** An imagined star's planets, from its own lasting numbers, so always the same. Where they are by now. */
   private planetsOf(star: Place, { id, values }: Found): Place[] {
     if (id.from !== 'cells') return [];
-    const seed = mixSeed(WORLD_SEED, id.level, id.x, id.y, id.z, id.index, ...[...(id.of ?? '')].map((letter) => letter.charCodeAt(0)));
-    const planets = imaginedPlanets(seed, star.name, star.position, star.radius, values[4]);
+    const planets = imaginedPlanets(starSeed(id), star.name, star.position, star.radius, values[4]);
     for (const { orbit } of planets) orbitTo(orbit!, this.ship.clock.time);
     return planets;
   }

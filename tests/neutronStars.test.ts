@@ -130,15 +130,15 @@ describe('neutron stars', () => {
     expect(of('PSR J0437-4715').about).toContain('mass and size are measured');
   });
 
-  it('are found by name, the two that are listed, at their real places', () => {
+  it('are found by name, the three that are listed, at their real places', () => {
     for (const place of neutronPlaces) {
       expect(searchAll(place.aliases![0], handcrafted.places())[0]).toBe(place);
       expect(place.origin).toBe('handcrafted');
       const same = real.find((one) => one.name === place.name)!;
       expect(length(displacement(place.position, same.position))).toBe(0);
     }
-    expect(neutronPlaces.map((place) => place.name)).toEqual(['RX J1856.5-3754', 'PSR J0437-4715']);
-    expect(searchAll('Crab pulsar', handcrafted.places())).toEqual([]);
+    expect(neutronPlaces.map((place) => place.name)).toEqual(['RX J1856.5-3754', 'PSR J0437-4715', 'Crab pulsar']);
+    expect(searchAll('Vela pulsar', handcrafted.places())).toEqual([]);
   });
 
   it('are sites with a ball, measured in the horizon radii of their mass', () => {
@@ -211,11 +211,11 @@ describe('neutron stars', () => {
       const way = displacement(sunPosition, place.position), sight = normalize(way);
       expect(length(way) / (parsecs * 3.26156 * LIGHT_YEAR)).toBeCloseTo(1, 4);
       expect(dot(sight, celestial(ascension, declination))).toBeCloseTo(1, 6);
-      expect(dot(place.axis!, sight)).toBeCloseTo(-Math.cos((tilt * Math.PI) / 180), 6);
+      expect(dot(place.neutronStar.axis, sight)).toBeCloseTo(-Math.cos((tilt * Math.PI) / 180), 6);
       // North and east on the sky, from neighbouring points of the chart.
       const north = normalize(sub(celestial(ascension, declination + 0.01), celestial(ascension, declination)));
       const east = normalize(sub(celestial(ascension + 0.01, declination), celestial(ascension, declination)));
-      const turned = (Math.atan2(dot(place.axis!, east), dot(place.axis!, north)) * 180) / Math.PI;
+      const turned = (Math.atan2(dot(place.neutronStar.axis, east), dot(place.neutronStar.axis, north)) * 180) / Math.PI;
       expect((turned + 360) % 360).toBeCloseTo(angle, 1);
     });
   });

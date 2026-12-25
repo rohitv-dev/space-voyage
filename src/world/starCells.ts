@@ -45,6 +45,18 @@ const RADIUS = 52000, THICKNESS = 0.012, BULGE = 0.045;
 /** Thicker discs with arms than this are those of dwarfs. */
 const DWARF = 0.03;
 
+/** The shape's density at a point, as parts, and the stars' own share of it in the disc and the middle. */
+export const partsOf = (shape: GalaxyShape, axes: GalaxyAxes) => (p: Vec3) => {
+  const [disc, bulge, arm, fresh] = densityParts(shape, dot(p, axes.x) / axes.radius, dot(p, axes.y) / axes.radius, dot(p, axes.z) / axes.radius);
+  // The glow is as bright for its area whatever the galaxy's size, so a smaller one has its stars closer together.
+  // It also spreads the disc over its thickness and the bulge over its size. All of this is 1 for the Milky Way.
+  return { flat: disc / (shape.thickness / THICKNESS), middle: bulge / (shape.bulge / BULGE), arm, fresh };
+};
+
+/** How close together the stars are there: 1 as near the Sun. */
+export const crowdOf = ({ flat, middle }: { readonly flat: number; readonly middle: number }, { radius }: GalaxyAxes, crowding: number): number =>
+  (flat + middle) * (RADIUS / radius) / crowding;
+
 /**
  * Imagined stars of a galaxy, in light-years from its centre. Numbers per star: place, brightness at one light-year,
  * heat (0 orange .. 1 blue), seed.
@@ -54,14 +66,7 @@ const DWARF = 0.03;
  */
 export function starCells(seed: number, shape: GalaxyShape, axes: GalaxyAxes, rules: StarRules): CellSource {
   const { crowding, gaps = [], sun = [0, 0, 0], known, colours, cusp, disc } = rules;
-  const sizes = STAR_SIZES;
-  /** The shape's density at a point, as parts, and the stars' own share of it in the disc and the middle. */
-  const partsAt = (p: Vec3) => {
-    const [disc, bulge, arm, fresh] = densityParts(shape, dot(p, axes.x) / axes.radius, dot(p, axes.y) / axes.radius, dot(p, axes.z) / axes.radius);
-    // The glow is as bright for its area whatever the galaxy's size, so a smaller one has its stars closer together.
-    // It also spreads the disc over its thickness and the bulge over its size. All of this is 1 for the Milky Way.
-    return { flat: disc / (shape.thickness / THICKNESS), middle: bulge / (shape.bulge / BULGE), arm, fresh };
-  };
+  const sizes = STAR_SIZES, partsAt = partsOf(shape, axes);
   // The same random number either way, so that a star's place does not depend on its colour.
   const colourOf = (heat: number, { flat, middle, arm, fresh }: ReturnType<typeof partsAt>) =>
     (colours ? heat ** ageOf(shape, flat, middle, arm, fresh) : heat);
@@ -78,7 +83,7 @@ export function starCells(seed: number, shape: GalaxyShape, axes: GalaxyAxes, ru
         const a = random(), b = random(), c = random(), chance = random(), bright = random(), heat = random(), own = random();
         const p: Vec3 = [(x + a) * size, (y + b) * size, (z + c) * size];
         const parts = partsAt(p);
-        const crowd = (parts.flat + parts.middle) * (RADIUS / axes.radius) / crowding;
+        const crowd = crowdOf(parts, axes, crowding);
         if (chance > CROWD * crowd || inGap(gaps, ...p)) continue;
         const luminosity = size * size * spread(bright);
         placed++;

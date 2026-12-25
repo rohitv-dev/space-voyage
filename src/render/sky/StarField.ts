@@ -36,6 +36,8 @@ export class StarField {
   readonly unit = uniform(1);
   private readonly target = new RenderTarget(1, 1, { type: HalfFloatType, format: RGBAFormat, depthBuffer: false });
   private readonly density = uniform(1);
+  /** Times the light of a home's stars, all alike. */
+  readonly gain = uniform(1);
   private readonly lensNode;
   private readonly clearNode;
   private readonly placeNode;
@@ -80,7 +82,7 @@ export class StarField {
       If(number.lessThan(this.count), () => {
         const spot = (placeHomeStar({
           lens: lensMap, lensSampler: sampler(lensMap), star: source.element(number.mul(uint(2))), look: source.element(number.mul(uint(2)).add(uint(1))),
-          second, eye, unit: this.unit, right, up, forward, scale, density: this.density,
+          second, eye, unit: this.unit, right, up, forward, scale, density: this.density, gain: this.gain,
         }) as unknown as Node<'vec4'>).toVar();
         keep(spot, () => readHomeStarLight() as unknown as Node<'vec4'>);
       });

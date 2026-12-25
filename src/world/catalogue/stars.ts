@@ -14,6 +14,26 @@ import { RealObjects } from './real';
 const SOLAR_RADIUS = 6.957e8; // metres
 /** Always in the list of destinations. */
 const FEATURED = ['Sirius', 'Betelgeuse', 'Rigel', 'Polaris', 'Alcyone'];
+/**
+ * Hipparcos numbers of the stars placed by hand instead: HDE 226868 beside Cygnus X-1 (smallHoles.ts), which the
+ * catalogue has far too near.
+ */
+const BY_HAND = new Set([98298]);
+
+function withoutByHand(all: StarCatalogue): StarCatalogue {
+  const keep: number[] = [];
+  for (let i = 0; i < all.count; i++) if (!BY_HAND.has(all.hip[i])) keep.push(i);
+  const pick = <T extends Float32Array | Uint32Array | Uint8Array>(from: T, each = 1): T => {
+    const into = new (from.constructor as new (length: number) => T)(keep.length * each);
+    keep.forEach((i, n) => into.set(from.subarray(each * i, each * (i + 1)), each * n));
+    return into;
+  };
+  return {
+    count: keep.length, at: pick(all.at, 3), magnitude: pick(all.magnitude), colour: pick(all.colour), id: pick(all.id),
+    hip: pick(all.hip), hd: pick(all.hd), uncertain: pick(all.uncertain), names: all.names,
+  };
+}
+
 /** A catalogue number, as typed: HD, HIP or the source's own. */
 const NUMBER = /^(hd|hip|hyg) ?(\d+)$/;
 
@@ -28,8 +48,10 @@ const numbered = (stars: StarCatalogue): Reading => (query) => {
 /** The real stars. */
 export class RealStars extends RealObjects {
   private readonly luminosity: Float32Array;
+  readonly catalogue: StarCatalogue;
 
-  constructor(readonly catalogue: StarCatalogue) {
+  constructor(all: StarCatalogue) {
+    const catalogue = withoutByHand(all);
     const { count, at, magnitude, colour, id, names } = catalogue;
     const luminosity = new Float32Array(count);
     for (let i = 0; i < count; i++) luminosity[i] = luminosityOf(magnitude[i]);
@@ -39,7 +61,20 @@ export class RealStars extends RealObjects {
     }, STAR_SIZES);
     const seen = (i: number) => luminosity[i] / (at[3 * i] ** 2 + at[3 * i + 1] ** 2 + at[3 * i + 2] ** 2);
     super(blocks, new NameIndex(count, (i) => names.get(id[i]), seen, numbered(catalogue)), FEATURED);
+    this.catalogue = catalogue;
     this.luminosity = luminosity;
+  }
+
+  /**
+   * Whether any is within so many light-years of a spot, measured from the Milky Way's centre. From the whole catalogue,
+   * not only what shows. It looks at every star, so not for every frame.
+   */
+  anyWithin([x, y, z]: Vec3, distance: number): boolean {
+    const { at, count } = this.catalogue, [sx, sy, sz] = sunPosition.offset;
+    for (let i = 0; i < count; i++) {
+      if ((sx + at[3 * i] - x) ** 2 + (sy + at[3 * i + 1] - y) ** 2 + (sz + at[3 * i + 2] - z) ** 2 < distance ** 2) return true;
+    }
+    return false;
   }
 
   /** The best name of a star, then the rest. */

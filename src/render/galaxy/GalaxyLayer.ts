@@ -60,7 +60,8 @@ export class GalaxyLayer implements Layer {
     this.volume.look(pose, [x, y, z], seen.eye, presence);
     this.brightness.value = seen.brightness;
     this.givesWay.value = seen.givesWay;
-    const holes = sitesOf(visited).filter((site) => !site.trail && site.galaxy === best);
+    // A small hole nearby must not put out the light round the one at the centre.
+    const holes = sitesOf(visited).filter((site) => !site.trail && !site.companion && site.galaxy === best);
     this.nucleus.set(nearestSite(holes, pose.position, Infinity)?.site, pose.position, [x, y, z]);
     return 'show';
   }
