@@ -2,6 +2,9 @@
 import { createNoise } from '../src/render/blackhole/noise';
 import { cross, dot, length, normalize, type Vec3 } from '../src/space/vec3';
 import type { SmallPicture } from '../src/world/catalogue/portraits';
+import { CHANCE, RING_GALAXY } from '../src/world/blueprints';
+import { WORLD_SEED } from '../src/world/seed';
+import { RING_CODE, RING_STEPS } from '../src/world/imaginedRings';
 import { spiralAt } from '../src/world/spiral';
 import { smooth } from '../src/space/smooth';
 import { BULGE_END, FLARE_FROM, looksOf, ringAt, ringLift, shapeVectors, slabTop, tornYoung, type GalaxyShape } from '../src/world/galaxyShape';
@@ -516,4 +519,61 @@ export function spriteView(axis: Vec3, turn: number, sight: Vec3, right: Vec3, u
     start: Math.atan2(dot(side, cross(axis, zero)), dot(side, zero)), toward: dot(axis, sight) > 0 ? -1 : 1,
     spot: (x: number, y: number) => [x * way[1] - y * way[0], x * way[0] + y * way[1]],
   };
+}
+
+/** ringOwn in web.wgsl.ts, copied: in 32-bit whole numbers. Returns the code, or nothing for no ring galaxy. */
+export function ringSlot(own: number): number | undefined {
+  const mul = (a: number, b: number) => Math.imul(a, b) >>> 0, add = (a: number, b: number) => (a + b) >>> 0;
+  const mixed = (h: number, part: number) => {
+    let m = mul((h ^ part) >>> 0, 0x85ebca6b);
+    m = mul((m ^ (m >>> 13)) >>> 0, 0xc2b2ae35);
+    return (m ^ (m >>> 16)) >>> 0;
+  };
+  const draw = (state: number) => {
+    let t = mul((state ^ (state >>> 15)) >>> 0, (state | 1) >>> 0);
+    t = (add(t, mul((t ^ (t >>> 7)) >>> 0, (t | 61) >>> 0)) ^ t) >>> 0;
+    return (t ^ (t >>> 14)) >>> 0;
+  };
+  const seed = mixed(mixed(mixed(0x9e3779b9, WORLD_SEED >>> 0), RING_GALAXY.salt), new Uint32Array(new Float32Array([own]).buffer)[0]);
+  const step = 0x6d2b79f5;
+  let state = add(seed, step);
+  const tier = draw(state);
+  if (tier >= Math.ceil((CHANCE.striking + CHANCE.unusual) * 2 ** 32)) return undefined;
+  state = add(state, step);
+  const which = draw(state);
+  state = add(state, step);
+  const variant = (tier < Math.ceil(CHANCE.striking * 2 ** 32) ? 2 : 0) + (which >>> 31);
+  return RING_CODE + variant * RING_STEPS + (draw(state) >>> (32 - Math.log2(RING_STEPS)));
+}
+
+/** The arithmetic of galaxyRing in web.wgsl.ts, copied. radius: in pixels. */
+export function ringSprite(g: GalaxyShape, face: number, radius: number, along: number, high: number, start = 0, toward = 1): Vec3 {
+  const v = shapeVectors(g), pixel = 0.6 / radius, lean = Math.sqrt(face * face + 0.0016 + pixel * pixel);
+  const up = (high * toward) / lean, c = Math.cos(start), s = Math.sin(start);
+  const x = along * c - up * s, z = -(along * s + up * c), r = Math.hypot(x, z);
+  const light = [0, 0, 0];
+  for (const [band, tint, place] of [[v.hoopA, v.tintA, v.placeA], [v.hoopB, v.tintB, v.placeB]]) {
+    if (band[3] + tint[3] <= 0) continue;
+    const u = x - place[0], w = z - place[1], d = Math.hypot(u, w), inner = Math.max(band[1], pixel), outer = Math.max(band[2], pixel);
+    const within = (smooth(band[0] - inner, band[0], d) * (1 - smooth(band[0], band[0] + outer, d)) * (band[1] + band[2])) / (inner + outer);
+    [0.62, 0.8, 1].forEach((k, i) => { light[i] += (tint[i] * band[3] + k * tint[3] * 0.8) * within * (1 + (u * place[2] + w * place[3]) / Math.max(d, 1e-4)); });
+  }
+  const [count, bright, from, curve] = v.spokes;
+  if (bright > 0) {
+    const angle = (r > 1e-4 ? Math.atan2(z, x) : 0) + curve * Math.log(Math.max(r, 0.05));
+    const main = mix(0.2256, (0.5 + 0.5 * Math.cos(count * angle)) ** 6, smooth(3.5, 10, (6.28 * r * radius * lean) / count));
+    const span = smooth(from * 0.8, from * 1.3, r) * (1 - smooth(v.hoopA[0] - v.hoopA[1], v.hoopA[0], Math.hypot(x - v.placeA[0], z - v.placeA[1])));
+    const shone = bright * (main + 0.12) * span * (1 + (x * v.spokeWay[0] + z * v.spokeWay[1]) / Math.max(r, 1e-4));
+    [0.55, 0.58, 0.68].forEach((k, i) => { light[i] += k * shone; });
+  }
+  const aged = mix3(WARM, [0.8, 0.74, 0.78], smooth(0.15, 0.6, r));
+  const flat = 0.7 * Math.exp(-r / v.build[0]) * (1 - smooth(v.more[2], v.more[3], r));
+  const [size, haloLight, flatness] = v.glow, bulge = v.build[2], q = 1 / flatness;
+  const ratio = Math.sqrt(q * q + (1 - q * q) * face * face), out = Math.hypot(along, high / ratio);
+  const ball = (scale: number) => {
+    const wide = Math.max(scale, 1 / radius), k = out / wide;
+    return ((2 * scale ** 3) / wide ** 2) * Math.sqrt(1 + 1.5708 * k) * Math.exp(-k);
+  };
+  const round = ((ball(bulge) + haloLight * ball(size)) * 1.5 * q) / (bulge * ratio);
+  return [1, 0.692, 0.464].map((k, i) => 0.36 * ((light[i] + aged[i] * flat) / lean + k * (v.warmth[3] > 0 ? v.warmth[i] : 1) * round)) as unknown as Vec3;
 }

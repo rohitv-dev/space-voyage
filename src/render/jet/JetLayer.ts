@@ -101,6 +101,7 @@ export class JetLayer implements Layer {
   private readonly fade = uniform(0);
   private readonly hush = uniform(0);
   private readonly back = uniform(1);
+  private readonly soft = uniform(0);
 
   constructor(
     private readonly renderer: WebGPURenderer, private readonly camera: Camera,
@@ -113,7 +114,7 @@ export class JetLayer implements Layer {
     const noise = texture3D(noiseData);
     this.volume = new Volume(renderer, camera, 'jet', ({ eye, ray, jitter, steps, hidden }) => traceJet({
       knots: texture(this.knots), noise, noiseSampler: sampler(noise), eye, ray, pixel: camera.pixelAngle, jitter, maxSteps: steps.mul(STEPS), hidden,
-      shape: this.shape, speed: this.speed, disc: this.disc, unit: this.unit, tint: this.jetTint, fade: this.fade, hush: this.hush, back: this.back, shade: this.shade,
+      shape: this.shape, speed: this.speed, disc: this.disc, unit: this.unit, tint: this.jetTint, fade: this.fade, hush: this.hush, back: this.back, shade: this.shade, soft: this.soft,
     }) as unknown as Node<'vec4'>, pictures, true);
     if (placed.some((source) => source.jet.precession)) {
       this.helix = new Volume(renderer, camera, 'jet', ({ eye, ray, hidden }) => traceHelix({
@@ -148,6 +149,7 @@ export class JetLayer implements Layer {
     this.fade.value = jet.fade ?? 0;
     this.hush.value = jet.hush ?? 0;
     this.back.value = jet.back ?? 1;
+    this.soft.value = jet.soft ? 1 : 0;
   }
 
   private get volumes(): Volume[] { return this.helix ? [this.volume, this.helix] : [this.volume]; }

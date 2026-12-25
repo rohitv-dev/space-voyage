@@ -31,6 +31,8 @@ const WIDEST_GALAXY = 0.3;
 
 /** What a lone black hole is called until one is there. */
 export const UNSEEN = 'Something unseen';
+/** Whether that is so of a place: a lone hole with no gas to show it. A lit one goes by its name. */
+export const isDark = (place: Place): boolean => !!place.unseen && (place.blackHole?.bare ?? true);
 
 /** Something seen, which may not be a place yet. */
 export interface Sight {
@@ -58,7 +60,7 @@ function sightOf(place: Place, visits: Visits): Sight {
   const visit = visits.ofPlace(place), { name, origin, position } = place;
   const whose = visit && keyOf(visit.kind, visit.found.id);
   const key = !whose ? name : place === visit.place ? whose : `${whose} ${name}`;
-  return { name: place.unseen ? UNSEEN : name, origin, position, radius: seenRadius(place), key, place: () => place };
+  return { name: isDark(place) ? UNSEEN : name, origin, position, radius: seenRadius(place), key, place: () => place };
 }
 
 /** A star or galaxy among the sprites. Makes nothing until place() is asked for. */

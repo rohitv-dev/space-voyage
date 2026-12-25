@@ -80,9 +80,14 @@ const GLARE = { point: 8, halo: 0.15 };
 /** The glare fades in from the galaxy's radius to this share of it less, so that from outside nothing changes. */
 const INWARD = 0.3;
 
-/** The holes placed by hand and those of the visited galaxies that have a disc. */
-export function discsOf(fixed: readonly Disc[], visited: readonly Visited[]): readonly Disc[] {
+/** The holes placed by hand, those of the visited galaxies that have a disc, and a lit lone one among the places. */
+export function discsOf(fixed: readonly Disc[], visited: readonly Visited[], places: readonly Place[] = []): readonly Disc[] {
   const discs = [...fixed];
+  // As beside a star, its disc alone goes over the sky that BareHoleLayer bends.
+  for (const place of places) {
+    if (!place.unseen || !place.blackHole || place.blackHole.bare) continue;
+    discs.push({ key: place.name, place: place as Hole, axes: axesAlong(place.axis!), over: true });
+  }
   for (const { place, hole, stars } of visited) {
     if (!hole?.blackHole || hole.blackHole.bare) continue;
     // Beside a star: a disc alone, over its sky, as Cygnus X-1's.
@@ -169,8 +174,8 @@ export class BlackHoleLayer implements Layer {
 
   setDetail({ share, steps }: Detail): void { this.pass.setDetail(share, steps); }
 
-  update({ pose, seconds, visited, clock }: Moment): Presence {
-    const discs = discsOf(this.fixed, visited);
+  update({ pose, seconds, visited, places, clock }: Moment): Presence {
+    const discs = discsOf(this.fixed, visited, places);
     let near = discs[0], position: Vec3 = [0, 0, 0], lightYears = Infinity;
     for (const hole of discs) {
       const way = from(hole.place, pose.position), far = length(way) * (hole.place.radius / LIGHT_YEAR);

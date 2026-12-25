@@ -9,6 +9,7 @@ import { createFrame, move } from '../space/frames';
 import { AU, KM, LIGHT_YEAR, SOLAR_RADIUS } from '../space/units';
 import { add, cross, normalize, scale, type Vec3 } from '../space/vec3';
 import { bareHole, PACE } from './blackHoles';
+import { LONE_HOLE, roll } from './blueprints';
 import type { Identity } from './cells';
 import { FASTER } from './clock';
 import { sidesOf } from './directions';
@@ -131,16 +132,32 @@ export function loneIn(home: Home, [x, y, z]: readonly [number, number, number])
   return { at, solarMasses: between(SMALL_HOLES.mass, random()) };
 }
 
+/** What a lone hole rolls (world/blueprints.ts): nothing for a usual, dark one. */
+export const loneRoll = (home: Home, cell: readonly [number, number, number], solarMasses: number) =>
+  roll(LONE_HOLE, `l:${home.key} ${cell.join()}`, solarMasses);
+
+/** A lone hole's little disc of gas, as fed()'s but of its own width and colour. */
+function litOf(solarMasses: number, rare: NonNullable<ReturnType<typeof loneRoll>>) {
+  const { discOuter, brightness, temperature, tilt, turn } = rare.values;
+  return {
+    blackHole: { ...fed(solarMasses), discOuter, brightness, temperature }, axis: anyWay(tilt, turn),
+    arrival: { distance: 2.7 * discOuter, elevation: 0.22 },
+    about: `Imagined: a lone black hole of ${Math.round(solarMasses)} Suns ${rare.about}.`,
+  };
+}
+
 /** A lone hole as a place, with frames of its own. Make it only for one that is near. */
 export function lonePlace(home: Home, cell: readonly [number, number, number], { at, solarMasses }: Lone): Place {
   const system = createFrame('system', AU, 1e4, move(home.place.position, scale(at, LIGHT_YEAR)));
   const near = createFrame('local', KM, 1e9, { frame: system, offset: [0, 0, 0] });
   const radius = horizonRadiusMetres(solarMasses);
   const code = shortCode(mixSeed(...cell, ...letters(home.key)));
-  return {
+  const rare = loneRoll(home, cell, solarMasses);
+  const usual: Place = {
     name: `Black hole ${code}`, origin: 'imagined', position: { frame: near, offset: [0, 0, 0] }, radius, closest: 1.6,
     blackHole: bareHole(solarMasses), arrival: { distance: 16, elevation: 0.1 }, speaksWithin: SMALL_HOLES.lone.named * radius,
     listedWithin: 0, unseen: { within: SMALL_HOLES.lone.hint * 1.2 * LIGHT_YEAR, key: home.key, home: home.place, cell },
     about: `Imagined: a lone black hole of ${Math.round(solarMasses)} Suns. Only the starlight that it bends shows it.`,
   };
+  return rare ? { ...usual, ...litOf(solarMasses, rare) } : usual;
 }

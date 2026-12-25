@@ -2,6 +2,7 @@ import type { FixedQuality } from '../render/QualitySettings';
 import type { View } from '../render/view';
 import { dot } from '../space/vec3';
 import { moves, type MoveName } from './autopilot';
+import { RARE_IDS } from './rare';
 import type { Place } from '../world/types';
 import { basis, placeOf, shots, viewFromShot, type Shot, type ShotName } from './shots';
 
@@ -13,6 +14,8 @@ export interface Options {
   readonly beside: Place;
   /** A catalogue star or galaxy to start beside instead, by name, and the view of it once it is a place. hole: its black hole. */
   readonly named?: { readonly name: string; readonly hole: boolean; view(place: Place): View };
+  /** The first imagined object near the start with this roll to start beside (rare.ts), and the view of it. */
+  readonly rare?: { readonly id: string; view(place: Place): View };
   readonly stars: number;
   /** Hides the text on screen. */
   readonly clean: boolean;
@@ -41,7 +44,7 @@ export interface Options {
 /** Every name that the game reads from the address. Nothing else can be asked for below. */
 const NAMES = [
   'shot', 'distance', 'elevation', 'round', 'yaw', 'pitch', 'fov', 'stars', 'clean', 'repeat', 'frames', 'move', 'truth', 'time',
-  'width', 'height', 'scale', 'steps', 'ground', 'beside', 'hole', 'clock', 'turning', 'field', 'jet2', 'extras',
+  'width', 'height', 'scale', 'steps', 'ground', 'beside', 'hole', 'rare', 'clock', 'turning', 'field', 'jet2', 'extras',
 ] as const;
 type Name = (typeof NAMES)[number];
 
@@ -75,20 +78,20 @@ export function readOptions(address: string): Options {
   };
   const adjusted = Object.fromEntries((['distance', 'elevation', 'round', 'yaw', 'pitch', 'fov'] as const).filter((k) => query.has(k)).map((k) => [k, number(k)]));
   const shot = pick<Record<ShotName, Shot>>(shots, 'shot', 'earth');
-  const beside = query.get('beside');
+  const beside = query.get('beside'), rare = query.get('rare');
+  if (rare !== null && !RARE_IDS.includes(rare)) throw new Error(`Unknown rare "${rare}". Known: ${RARE_IDS.join(', ')}`);
+  const view = (place: Place) => {
+    // A galaxy or its black hole is seen as a flight to it ends, above its disc and in the middle.
+    const usual = place.galaxy || place.blackHole
+      ? { ...shot, distance: place.arrival.distance, elevation: (place.arrival.elevation * 180) / Math.PI, round: 0, yaw: 0, pitch: 0, ...sideOf(place) }
+      : shot;
+    return viewFromShot({ ...usual, ...adjusted, place, look: undefined, toward: undefined });
+  };
   return {
     opening: viewFromShot({ ...shot, ...adjusted }), beside: placeOf(shot),
     // Nothing of the shot that looks elsewhere applies to it.
-    named: beside === null ? undefined : {
-      name: beside, hole: query.has('hole'),
-      view: (place) => {
-        // A galaxy or its black hole is seen as a flight to it ends, above its disc and in the middle.
-        const usual = place.galaxy || place.blackHole
-          ? { ...shot, distance: place.arrival.distance, elevation: (place.arrival.elevation * 180) / Math.PI, round: 0, yaw: 0, pitch: 0, ...sideOf(place) }
-          : shot;
-        return viewFromShot({ ...usual, ...adjusted, place, look: undefined, toward: undefined });
-      },
-    },
+    named: beside === null ? undefined : { name: beside, hole: query.has('hole'), view },
+    rare: rare === null ? undefined : { id: rare, view },
     stars: number('stars') ?? 400000,
     clean: query.has('clean'),
     repeat: number('repeat') ?? 1,

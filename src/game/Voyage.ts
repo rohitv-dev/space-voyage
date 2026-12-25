@@ -10,6 +10,8 @@ import { shareAt } from '../world/clock';
 import { smooth } from '../space/smooth';
 import { ORBITS_MOVE, orbitTo } from '../world/orbiting';
 import type { Space } from '../world/space';
+import type { Found } from '../world/cells';
+import type { Home } from '../world/home';
 import type { Destination, Place } from '../world/types';
 import { Carry } from './carry';
 import { LoneHoles } from './LoneHoles';
@@ -34,6 +36,10 @@ const CRAWL = 1e-3;
  * many seconds held. The pace goes by the room there, and a short press would else carry the ship most of the way in.
  */
 const NEARBY = 3, GENTLE_START = 0.1, GENTLE = 3.5;
+
+/** An imagined object with no name yet: a galaxy as the cells hold it, or the cell of a lone hole. */
+/** itself: the galaxy is meant, not its black hole. */
+export type Imagined = { readonly galaxy: Found; readonly itself?: boolean } | { readonly home: Home; readonly cell: readonly [number, number, number] };
 
 /** The game apart from its drawing: where the camera is, where it is going, and what is there. */
 export class Voyage {
@@ -219,6 +225,13 @@ export class Voyage {
     this.visits.arriveAt(goal);
     this.takeUp(goal);
     return goal;
+  }
+
+  /** As standBeside, for an imagined object that has no name yet: a galaxy's black hole, or a lone hole. */
+  standBesideImagined(one: Imagined, view: (place: Place) => View): Place {
+    return 'galaxy' in one
+      ? this.standBeside(this.visits.visit(one.galaxy, 'galaxy'), view, !one.itself)
+      : this.standBeside(this.lone.recall(one.home, one.cell)!, view);
   }
 
   /**

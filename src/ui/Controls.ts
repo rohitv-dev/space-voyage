@@ -12,6 +12,7 @@ import { HeartButton } from './HeartButton';
 import { Help } from './help';
 import { Hints } from './hints';
 import { listenForKeys } from './keys';
+import { isDark } from '../game/lookedAt';
 import { Markers } from './Markers';
 import { Gestures, listenToPointer } from './pointer';
 import { onPress } from './press';
@@ -23,6 +24,8 @@ import { mayWelcome, newcomer, Start, type Visit } from './Start';
 export const CONTROLS = ['#panels', '#label', '#destinations', '#heart', '#bar', '#sights'];
 /** The line by a lone black hole, where the hints are. */
 export const BENDING = 'Something unseen is bending the starlight here';
+/** The same by one that a little gas lights. */
+export const BENDING_LIT = 'A black hole with a little hot gas is bending the starlight here';
 /** What the words beside a marked object must not cover. */
 const COVERED = ['#bar [role=toolbar]', '#bar [role=status]:not(:empty)', '#start', '#help', '#label', '#heart', '#destinations', '#journal-button', '#journal'];
 
@@ -176,7 +179,7 @@ export class Controls {
       trip: !!voyage.trip, turned: this.turned, selected: !!this.markers.selected, flying: this.flying && !jumping,
       covered: this.bar.covered || !!unseen,
     });
-    this.bar.hint(unseen ? BENDING : hint);
+    this.bar.hint(unseen ? (isDark(unseen) ? BENDING : BENDING_LIT) : hint);
     this.turned = 0;
     this.markers.frame(now, off, this.mouse.pressed, unseen);
   }

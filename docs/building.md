@@ -50,6 +50,10 @@ Imagined ones are rules, not places: `SMALL_HOLES` in `world/imaginedHoles.ts`.
 
 `world/cluster.ts`: a `ClusterShape` (seed, how many stars are drawn, core, edge and half-light radius, the mix of kinds, the glow) and its places; copy `omegaCentauri`. `render/cluster` draws one layer for one cluster (`Scene.ts`), and `bare/SiteSky.ts` its glow from a hole in the middle. A second needs a layer of its own in `Scene`. Check `tests/cluster.test.ts`.
 
+### A rare imagined one
+
+`world/blueprints.ts`: a variant with a rarity, the values it sets (within the blueprint's safe ranges) and its label; the maker reads the values (`holeOf`, `lonePlace`). A new kind of thing needs a blueprint with a salt of its own, a `roll` in its maker, and a line in `FINDERS` (`debug/rare.ts`), so that `?rare=<variant>` starts beside one. Ring galaxies (`world/imaginedRings.ts`) are rolled by the galaxy's own number, which the far picture's shader rolls again (`ringOwn` in `web.wgsl.ts`, copied in `tests/volumeModel.ts`): change them together. Never roll for a real or handcrafted thing. Check `tests/blueprints.test.ts`, then `node tools/shots.mjs look name="rare=broad-disc"`.
+
 ### A galaxy's centre with measured numbers
 
 `world/holes.ts`: a line in `REAL` by catalogue key (`NGC4594` is the Sombrero): `solarMasses`, `kind` (`quiet`, `feeding`, `jet`), `rate` (how strongly it feeds, 0..1), for a jet `jet` (copy `CEN_A_JET`) and if known `sky`. Put the source in a comment. For "none was found" use `NO_HOLE_FOUND`. Follows: the hole when the galaxy is visited, the button and B, the label, `?beside=Name&hole`. Check `tests/holes.test.ts`, then `beside=Name&hole`.

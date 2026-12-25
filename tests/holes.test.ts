@@ -71,8 +71,9 @@ describe('the black hole maker', () => {
     expect(galaxies.length).toBeGreaterThan(3000);
     const count = { quiet: 0, feeding: 0, jet: 0 };
     let tiny = 0, without = 0;
+    // The usual rules; the rare rolls are in blueprints.test.ts.
     for (const [key, place] of galaxies) {
-      const hole = holeOf(key, place);
+      const hole = holeOf(key, place, false);
       if (coreMass(place) < 5e8) {
         tiny++;
         if (!hole) without++;

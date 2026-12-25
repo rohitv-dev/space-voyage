@@ -7,6 +7,7 @@ import { displacement } from '../space/frames';
 import { MEGAPARSEC } from '../space/units';
 import { add, cross, normalize, scale, type Vec3 } from '../space/vec3';
 import { bareHole, PACE } from './blackHoles';
+import { GALAXY_HOLE, roll } from './blueprints';
 import { sidesOf, skyNorth } from './directions';
 import { smooth } from '../space/smooth';
 import { type GalaxyShape } from './galaxyShape';
@@ -30,6 +31,8 @@ const MASS = { at: 0.49e9, core: 1e11, power: 1.16, scatter: 0.29, clip: 2 };
 /** log10 of the core's mass from none with a hole to all. Chosen, within Miller 2015 and Greene 2020. */
 const HAS = [8, 10] as const;
 const FEEDING = 0.1; // Ho 2008: Seyferts 11%
+/** The least mass, in Suns, of a hole that a rare roll gives. Chosen. */
+const LEAST_RARE = 1e6;
 /** Best and others 2005: rising as mass^2.5 to 30% at 5e11 Suns. Only round galaxies here. */
 const JET = { most: 0.3, core: 5e11, power: 2.5 };
 /**
@@ -65,6 +68,13 @@ const M87_JET = {
     0.44, 1.3, 2.8, 1.7, 0.49, 1.0, 2.0, 4.6, 0.57, 0.9, 1.0, 0.9, 0.66, 1.1, 0.8, 3.7, 0.76, 1.2, 0.6, 5.8, 0.87, 1.3, 0.4, 2.6,
   ]),
 };
+/**
+ * A rare strong jet (GALAXY_HOLE), over an imagined one's: M87's width and knots, far less held back at its root, so
+ * that it is bright from beside the disc, and slow enough not to lose its light seen from the side.
+ */
+const STRONG_JET = {
+  opening: M87_JET.opening, knots: M87_JET.knots, tint: [1.6, 1.9, 1.8] as Vec3, hush: 0.2, speed: 0.5, shine: 14, soft: true,
+};
 /** Where a flight to a thick ring with a jet ends, above its disc: low enough to see the jet rise from the hole. */
 const RISING = 0.7;
 /**
@@ -98,6 +108,9 @@ export interface Hole {
   readonly measured: boolean;
   readonly blackHole: BlackHole;
   readonly jet?: Jet;
+  /** The variant that an imagined one rolled, if not the usual (world/blueprints.ts), and its label. */
+  readonly rare?: string;
+  readonly about?: string;
 }
 
 /** y along the axis, as quasarAxes are, so that a disc lies in the xz plane and a jet runs along y. */
@@ -182,38 +195,65 @@ function discOf(solarMasses: number, rate: number, size: number, thick: number) 
   };
 }
 
-/** The giant hole at the centre of a galaxy, if it has one. key: the galaxy's Home.key. */
-export function holeOf(key: string, place: Place & { readonly galaxy: GalaxyShape }): Hole | undefined {
+/** A rare hole's disc: its own width, and a colour that goes by its mass. */
+function rareDisc(disc: BlackHole, { discOuter, temperature }: { discOuter: number; temperature: number }): BlackHole {
+  const look = disc.galaxyLook!;
+  return { ...disc, discOuter, temperature, galaxyLook: { ...look, glareTint: temperature > 0.5 ? GLARE.blue : GLARE.amber } };
+}
+
+/** A direction in the plane of a galaxy, at a turn 0..1 round it. */
+function inPlane(pole: Vec3, turn: number): Vec3 {
+  const x = sidesOf(pole)[0], z = cross(x, pole), angle = 2 * Math.PI * turn;
+  return add(scale(x, Math.cos(angle)), scale(z, Math.sin(angle)));
+}
+
+/**
+ * The giant hole at the centre of a galaxy, if it has one. key: the galaxy's Home.key. rolls: whether an imagined one
+ * may be rare.
+ */
+export function holeOf(key: string, place: Place & { readonly galaxy: GalaxyShape }, rolls = true): Hole | undefined {
   const name = key.replace(/^g:/, '');
   if (OWN.has(key) || NO_HOLE_FOUND[name]) return undefined;
   const random = seededRandom(mixSeed(WORLD_SEED, SALT, ...[...key].map((letter) => letter.charCodeAt(0))));
   // All dice at once, so that changing one share changes nothing else.
   const [has, feeds, jets, size, angle, height, around, rate, outer, thickness, long, bright, knots] = Array.from({ length: 13 }, random);
   const real = REAL[name], core = coreMass(place);
-  if (!real && has >= smooth(...HAS, Math.log10(core))) return undefined;
   const gauss = Math.sqrt(-2 * Math.log(1 - size)) * Math.cos(2 * Math.PI * angle);
   const scatter = MASS.scatter * Math.max(-MASS.clip, Math.min(MASS.clip, gauss));
-  const solarMasses = real?.solarMasses ?? MASS.at * (core / MASS.core) ** MASS.power * 10 ** scatter;
-  const jetShare = place.galaxy.arms === 0 ? Math.min(JET.most, JET.most * (core / JET.core) ** JET.power) : 0;
-  const kind = real?.kind ?? (jets < jetShare ? 'jet' : feeds < FEEDING ? 'feeding' : 'quiet');
+  const usualMasses = real?.solarMasses ?? MASS.at * (core / MASS.core) ** MASS.power * 10 ** scatter;
+  // Only an imagined galaxy rolls. A round one has no plane for a disc to stand across.
+  const rolled = rolls && key.startsWith('c:') ? roll(GALAXY_HOLE, key, Math.max(LEAST_RARE, usualMasses)) : undefined;
+  // Round: without arms or rings, and so without a plane.
+  const round = !place.galaxy.arms && !place.galaxy.wheel;
+  const rare = rolled?.id === 'upright-disc' && round ? undefined : rolled;
+  // A rare one is there whether or not the usual rules give a hole.
+  if (!real && !rare && has >= smooth(...HAS, Math.log10(core))) return undefined;
+  const solarMasses = rare ? Math.max(LEAST_RARE, usualMasses, GALAXY_HOLE.variants[rare.id].least ?? 0) : usualMasses;
+  const jetShare = round ? Math.min(JET.most, JET.most * (core / JET.core) ** JET.power) : 0;
+  const usualKind = real?.kind ?? (jets < jetShare ? 'jet' : feeds < FEEDING ? 'feeding' : 'quiet');
+  const kind = !rare ? usualKind : rare.values.jetStrength !== undefined || usualKind === 'jet' ? 'jet' : 'feeding';
   // Most that feed do so weakly.
-  const fed = real?.rate ?? rate * rate;
-  const blackHole: BlackHole = kind === 'quiet'
+  const fed = rare?.values.rate ?? real?.rate ?? rate * rate;
+  const usualDisc: BlackHole = kind === 'quiet'
     ? bareHole(solarMasses)
     : { solarMasses, ...discOf(solarMasses, fed, outer, thickness), timeScale: (PACE.times * solarMasses) / PACE.mass };
+  const blackHole = rare ? rareDisc(usualDisc, rare.values) : usualDisc;
   // Andromeda's axis is that of the disc of stars round its hole, so that a flight ends with that disc level.
   const starDisc = key === DISC_GALAXY;
   const axis = starDisc ? discPlane(place, sunPosition).normal
-    : real?.sky ? skyAxis(place, real.sky) : galaxyAxis(2 * height - 1, around);
+    : real?.sky ? skyAxis(place, real.sky)
+    : rare?.id === 'upright-disc' ? inPlane(place.axis ?? [0, 1, 0], rare.values.turn) : galaxyAxis(2 * height - 1, around);
   const way = starDisc ? discView(place, sunPosition) : undefined;
-  const jet = kind === 'jet' ? jetOf(real?.jet, axis, solarMasses, long, bright, knots) : undefined;
-  return { kind, axis, way, measured: !!real, blackHole, jet };
+  let jet = kind === 'jet' ? jetOf(real?.jet, axis, solarMasses, long, bright, knots) : undefined;
+  const { jetLength, jetStrength } = rare?.values ?? {};
+  if (jet && jetStrength !== undefined) jet = { ...jet, ...STRONG_JET, length: jetLength!, strength: jetStrength };
+  return { kind, axis, way, measured: !!real, blackHole, jet, ...(rare && { rare: rare.id, about: rare.about }) };
 }
 
 const inWords = (suns: number) => (suns >= 1e9 ? `${suns / 1e9} billion` : `${suns / 1e6} million`);
 
 /** A galaxy's hole as a place at its centre, with frames of its own inside the galaxy's. Make it once for each visit. */
-export function holePlace(galaxy: Place, { axis, way, measured, blackHole, jet }: Hole): Place {
+export function holePlace(galaxy: Place, { axis, way, measured, blackHole, jet, about }: Hole): Place {
   const { near } = systemFrames(galaxy.position);
   return {
     name: `${galaxy.name}'s black hole`, origin: measured ? 'catalogue' : 'imagined', position: { frame: near, offset: [0, 0, 0] },
@@ -221,10 +261,11 @@ export function holePlace(galaxy: Place, { axis, way, measured, blackHole, jet }
     // A disc is seen whole from a little above it, and a thick ring from near its pole, as M87's was.
     arrival: blackHole.bare
       ? { distance: 16, elevation: way ? NUCLEUS.disc.seen : 0.3, way }
-      : { distance: 2.7 * blackHole.discOuter, elevation: blackHole.discThickness > 0.1 ? (jet ? RISING : 1.25) : 0.22 },
+      // A rare disc wider than any usual one is seen from no further off, and so fills more of the view.
+      : { distance: 2.7 * Math.min(blackHole.discOuter, DISC.outer[1]), elevation: blackHole.discThickness > 0.1 ? (jet ? RISING : 1.25) : 0.22 },
     speaksWithin: FLOOR * galaxy.radius,
     about: measured
       ? `Measured: about ${inWords(blackHole.solarMasses)} Suns. The close view is imagined.`
-      : 'Imagined: a giant black hole at the centre of the galaxy.',
+      : about ?? 'Imagined: a giant black hole at the centre of the galaxy.',
   };
 }

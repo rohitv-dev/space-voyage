@@ -1,4 +1,4 @@
-import { seenRadius, UNSEEN, type Sight } from '../game/lookedAt';
+import { isDark, seenRadius, UNSEEN, type Sight } from '../game/lookedAt';
 import { halfTangent, onScreen, rayThrough, type Pose } from '../render/view';
 import { displacement, type Position } from '../space/frames';
 import { dot, length, type Vec3 } from '../space/vec3';
@@ -177,7 +177,7 @@ export class Markers {
     if (chosen) {
       const { place } = chosen;
       const detail = [distanceText(metresTo(place, flight.position)), place.origin === 'imagined' ? originMark(place) : ''];
-      this.chosen.show({ name: place.unseen ? UNSEEN : place.name, position: place.position, radius: seenRadius(place) }, detail.filter(Boolean).join(' · '), chosen.pointer, flight, avoid, now);
+      this.chosen.show({ name: isDark(place) ? UNSEEN : place.name, position: place.position, radius: seenRadius(place) }, detail.filter(Boolean).join(' · '), chosen.pointer, flight, avoid, now);
     } else this.chosen.hide();
     if (this.hover && pointer && this.hover.key !== chosen?.key) this.under.show(this.hover, '', pointer, flight, avoid, now);
     else this.under.hide();

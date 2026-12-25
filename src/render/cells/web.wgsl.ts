@@ -1,6 +1,9 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { PORTRAITS } from '../../world/catalogue/portraits';
-import { looksOf } from '../../world/galaxyShape';
+import { CHANCE, RING_GALAXY } from '../../world/blueprints';
+import { looksOf, shapeVectors } from '../../world/galaxyShape';
+import { WORLD_SEED } from '../../world/seed';
+import { RING_CODE, RING_IDS, RING_STEPS, ringShape } from '../../world/imaginedRings';
 import { spiralArms } from '../galaxy/spiral.wgsl';
 import { sprite } from './streak.wgsl';
 import { VOID_SKY } from './voidSky';
@@ -18,11 +21,46 @@ fn galaxyReach(radius: f32) -> f32 { return 2.4 + 1.25 * radius; }
 fn galaxyShows(radius: f32) -> f32 { return smoothstep(1.5, 5.0, radius); }
 `);
 
+/** A share of all 32-bit numbers, as the first of them that is past it. */
+const past = (share: number) => `${Math.ceil(share * 2 ** 32)}u`;
+
+// Which imagined galaxies are ring galaxies: ringCodeOf in world/imaginedRings.ts, with mixSeed and seededRandom of
+// world/random.ts, in whole numbers, so that both agree on every one. Copied as ringSlot in tests/volumeModel.ts.
+const rolls = wgsl(/* wgsl */ `
+fn ringMix(h: u32, part: u32) -> u32 {
+  var m = (h ^ part) * 0x85ebca6bu;
+  m = (m ^ (m >> 13u)) * 0xc2b2ae35u;
+  return m ^ (m >> 16u);
+}
+
+fn ringDraw(state: u32) -> u32 {
+  var t = (state ^ (state >> 15u)) * (state | 1u);
+  t = (t + (t ^ (t >> 7u)) * (t | 61u)) ^ t;
+  return t ^ (t >> 14u);
+}
+
+// The own number of an imagined galaxy as the pictures take it: a ring galaxy's is its code over 256.
+fn ringOwn(own: f32) -> f32 {
+  let seed = ringMix(ringMix(ringMix(0x9e3779b9u, ${WORLD_SEED >>> 0}u), ${RING_GALAXY.salt}u), bitcast<u32>(own));
+  let step = 0x6d2b79f5u;
+  var state = seed + step;
+  let tier = ringDraw(state);
+  if (tier >= ${past(CHANCE.striking + CHANCE.unusual)}) { return own; }
+  state += step;
+  let which = ringDraw(state);
+  state += step;
+  let variant = select(0u, 2u, tier < ${past(CHANCE.striking)}) + (which >> 31u);
+  let look = ringDraw(state) >> ${32 - Math.log2(RING_STEPS)}u;
+  return (f32(${RING_CODE}u + variant * ${RING_STEPS}u + look) + 0.5) / 256.0;
+}
+`);
+
 /**
  * Places one galaxy, imagined or real. one.w: brightness. two: radius, height and turn of its axis, its own number.
  * clearness: how much of their light gets through to the camera. perSecond: frames per second, as moved is per frame.
  * voidDepth: how far the sky has gone dark, 0..1. voidRadius: of the void, in megaparsecs. voidWay: from the camera to
  * its middle. veil: the share of its light that a picture with a shape keeps (GALAXY_SKY in world/brightness.ts).
+ * rings: 1 for imagined galaxies, of which a few are ring galaxies, 0 for real ones, which never are.
  * Leaves for the shade function, in spriteExtra: x, the share of the length that is streak, in thousandths, plus the own
  * number as a fraction; y, the radius in pixels, negative if the axis points away; zw, the axis as seen on screen.
  * And in spriteLight: x, brightness of the small picture; y, the angle from the disc's own zero to its long side on
@@ -33,7 +71,7 @@ export const placeGalaxy = wgslFn(/* wgsl */ `
 fn placeCellGalaxy(
   way: vec3f, moved: vec3f, one: vec4f, two: vec4f, size: f32, shows: f32, fadeFrom: f32, density: f32,
   right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, screen: vec2f, clearness: f32, perSecond: f32,
-  voidDepth: f32, voidRadius: f32, voidWay: vec3f, veil: f32,
+  voidDepth: f32, voidRadius: f32, voidWay: vec3f, veil: f32, rings: f32,
 ) -> vec4f {
   let nothing = vec4f(0.0);
   let d = length(way);
@@ -88,23 +126,25 @@ fn placeCellGalaxy(
   let tilt = length(lean);
   let way2 = select(vec2f(0.0, 1.0), lean / max(tilt, 1e-6), tilt > 1e-3);
   lean = way2 * clamp(tilt, 1e-3, 1.0);
+  var own = two.w;
+  if (rings > 0.5) { own = ringOwn(two.w); }
   // Arms are fixed to the disc. Find which way its long side on screen points within the disc.
   let side = across * way2.y - above * way2.x;
   var zero = vec3f(-sin(turn), 0.0, cos(turn));
-  // A portrait's arms are placed against its volume's own axes, as sidesOf in world/directions.ts.
-  if (two.w >= 1.0) { zero = normalize(cross(axis, select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(axis.y) < 0.9))); }
+  // A portrait's arms and a ring galaxy's rings are placed against its volume's own axes, as sidesOf in world/directions.ts.
+  if (own >= 1.0) { zero = normalize(cross(axis, select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(axis.y) < 0.9))); }
   let start = atan2(dot(side, cross(axis, zero)), dot(side, zero));
 
   // From the screen's directions to the sprite's own, which follow the streak.
   let c = cos(s.angle); let n = sin(s.angle);
   spriteLight = vec4f(light, start, volume, s.angle);
   spriteExtra = vec4f(
-    floor(999.0 * long / (long + reach)) + (floor(clamp(two.w, 0.0, 1.999) * 256.0) + 0.5) / 512.0, // portraits are above 1
+    floor(999.0 * long / (long + reach)) + (floor(clamp(own, 0.0, 1.999) * 256.0) + 0.5) / 512.0, // portraits are above 1, ring galaxies above 1.5
     select(radius, -radius, dot(axis, sight) > 0.0),
     lean.x * c + lean.y * n, lean.y * c - lean.x * n,
   );
   return vec4f(s.middle, long + reach, reach);
-}`, [sprite, shared]);
+}`, [sprite, shared, rolls]);
 
 const vector = (values: readonly number[]) => `vec${values.length}f(${values.map(float).join(', ')})`;
 
@@ -188,11 +228,78 @@ fn galaxyPortrait(x: f32, y: f32, face: f32, toward: f32, start: f32, own: f32, 
 }
 `);
 
+const RING_LOOKS = RING_IDS.length * RING_STEPS;
+/** What a ring galaxy's picture takes from the shape of its volume. */
+const ringRow = (look: number) => {
+  const v = shapeVectors(ringShape(RING_CODE + look));
+  return `Ring(${[
+    v.hoopA, v.tintA, v.placeA, v.hoopB, v.tintB, v.placeB, v.spokes, v.spokeWay, v.warmth,
+    [v.build[2], v.glow[0], v.glow[1], v.glow[2]], [v.build[0], v.more[2], v.more[3], 0],
+  ].map(vector).join(', ')})`;
+};
+
+// galaxyRing is copied as ringSprite in tests/volumeModel.ts: change both together.
+const rings = wgsl(/* wgsl */ `
+struct Ring { bandA: vec4f, tintA: vec4f, placeA: vec4f, bandB: vec4f, tintB: vec4f, placeB: vec4f, spokes: vec4f, way: vec4f, warmth: vec4f, ball: vec4f, flatDisc: vec4f }
+
+// One hoop seen face on: its haze and its knots, as hoopLight in galaxy.wgsl.ts gives them on average. Its sides are
+// never sharper than a pixel.
+fn ringHoop(p: vec2f, band: vec4f, tint: vec4f, place: vec4f, pixel: f32) -> vec3f {
+  if (band.w + tint.w <= 0.0) { return vec3f(0.0); }
+  let at = p - place.xy;
+  let r = length(at);
+  let inner = max(band.y, pixel);
+  let outer = max(band.z, pixel);
+  let within = smoothstep(band.x - inner, band.x, r) * (1.0 - smoothstep(band.x, band.x + outer, r)) * (band.y + band.z) / (inner + outer);
+  return (tint.rgb * band.w + vec3f(0.62, 0.8, 1.0) * (tint.w * 0.8)) * within * (1.0 + dot(at, place.zw) / max(r, 1e-4));
+}
+
+// The light along a line past an exponential ball of this scale, as far from it as r: nearly 2 r K1(r / scale).
+fn ringBall(r: f32, scale: f32, pixel: f32) -> f32 {
+  let wide = max(scale, pixel);
+  let x = r / wide;
+  return 2.0 * scale * (scale * scale) / (wide * wide) * sqrt(1.0 + 1.5708 * x) * exp(-x);
+}
+
+// The picture of a ring galaxy's volume. start: as for galaxyArms, but from the volume's x. radius: in pixels.
+fn galaxyRing(along: f32, high: f32, face: f32, toward: f32, start: f32, own: f32, radius: f32) -> vec3f {
+  var all = array<Ring, ${RING_LOOKS}>(
+    ${Array.from({ length: RING_LOOKS }, (_, look) => ringRow(look)).join(',\n    ')},
+  );
+  let one = all[u32(own * 256.0) - ${RING_CODE}u];
+  let pixel = 0.6 / radius;
+  let lean = sqrt(face * face + 0.0016 + pixel * pixel);
+  let up = high * toward / lean;
+  let c = cos(start); let s = sin(start);
+  let p = vec2f(along * c - up * s, -(along * s + up * c)); // along the volume's x and z
+  let r = length(p);
+  var flatLight = ringHoop(p, one.bandA, one.tintA, one.placeA, pixel) + ringHoop(p, one.bandB, one.tintB, one.placeB, pixel);
+  if (one.spokes.y > 0.0) {
+    let angle = select(0.0, atan2(p.y, p.x), r > 1e-4) + one.spokes.w * log(max(r, 0.05));
+    // Spokes closer than a few pixels melt into an even glow.
+    let clear = smoothstep(3.5, 10.0, 6.28 * r * radius * lean / one.spokes.x);
+    let main = mix(0.2256, pow(0.5 + 0.5 * cos(one.spokes.x * angle), 6.0), clear);
+    let span = smoothstep(one.spokes.z * 0.8, one.spokes.z * 1.3, r) * (1.0 - smoothstep(one.bandA.x - one.bandA.y, one.bandA.x, length(p - one.placeA.xy)));
+    flatLight += vec3f(0.55, 0.58, 0.68) * (one.spokes.y * (main + 0.12) * span * (1.0 + dot(p, one.way.xy) / max(r, 1e-4)));
+  }
+  let aged = mix(vec3f(1.0, 0.56, 0.32), vec3f(0.8, 0.74, 0.78), smoothstep(0.15, 0.6, r));
+  flatLight += aged * (0.7 * exp(-r / one.flatDisc.x) * (1.0 - smoothstep(one.flatDisc.y, one.flatDisc.z, r)));
+  // The bulge and halo are round, a little flattened.
+  let q = 1.0 / one.ball.w;
+  let ratio = sqrt(q * q + (1.0 - q * q) * face * face);
+  let out = length(vec2f(along, high / ratio));
+  let round = (ringBall(out, one.ball.x, 1.0 / radius) + one.ball.z * ringBall(out, one.ball.y, 1.0 / radius)) * 1.5 * q / (one.ball.x * ratio);
+  let warm = select(vec3f(1.0), one.warmth.rgb, one.warmth.w > 0.0);
+  return 0.36 * (flatLight / lean + vec3f(1.0, 0.692, 0.464) * warm * round);
+}
+`);
+
 // galaxyTint below is followed by tintSuits in world/catalogue/galaxies.ts: change both together.
 const parts = wgsl(/* wgsl */ `
 // The colour of a whole galaxy: mostly cream and white, some orange, a few pale blue. Real ones have their own number
 // chosen to suit their type: tintSuits in world/catalogue/galaxies.ts follows this.
 fn galaxyTint(own: f32) -> vec3f {
+  if (own >= 1.5) { return vec3f(0.72, 0.82, 1.0); } // ring galaxies: mostly young stars
   if (own >= 1.0) { return portraitOf(own).inner; }
   let pick = galaxyHash(vec2f(3.0, 7.0), own);
   let pale = mix(vec3f(1.0, 0.72, 0.46), vec3f(1.0, 0.90, 0.76), fract(pick * 7.0));
@@ -291,7 +398,9 @@ fn shadeCellGalaxy(corner: vec2f, light: vec3f, extra: vec4f) -> vec3f {
   // A streak keeps no pattern: arms drawn out along it would turn into stripes.
   let fine = radius * (1.0 - smoothstep(0.0, 0.35, share));
   var shape: vec3f;
-  if (own >= 1.0) {
+  if (own >= 1.5) {
+    shape = galaxyRing(along, high, face, select(1.0, -1.0, extra.y < 0.0), light.y, own, radius);
+  } else if (own >= 1.0) {
     shape = galaxyPortrait(along, high, face, select(1.0, -1.0, extra.y < 0.0), light.y, own, radius);
   } else if (own < 0.6) {
     let ratio = sqrt(0.0064 + 0.9936 * face * face + soft * soft);
@@ -332,4 +441,4 @@ fn shadeCellGalaxy(corner: vec2f, light: vec3f, extra: vec4f) -> vec3f {
   var volume: vec3f;
   if (own >= 1.0) { volume = shape; } else { volume = galaxyVolume(along, high, face, toward, light.y, own, radius, fine); }
   return small + volume * light.z * (1.0 - smoothstep(0.8, 1.0, out2));
-}`, [shared, table, parts]);
+}`, [shared, table, rings, parts]);

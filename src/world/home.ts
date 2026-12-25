@@ -14,11 +14,11 @@ import { mixSeed } from './random';
 import { cartwheel, hoag } from './ringGalaxies';
 import { leftGalaxy, runawayHome } from './runaway';
 import { STAR_SIZES, type GalaxyAxes } from './starCells';
+import { WORLD_SEED } from './seed';
 import { gapsFor } from './surveys';
 import { UP, type Place } from './types';
 
-/** Change this, and every imagined thing changes. */
-export const WORLD_SEED = 20261223;
+export { WORLD_SEED };
 
 type Galaxy = Place & { readonly galaxy: GalaxyShape };
 

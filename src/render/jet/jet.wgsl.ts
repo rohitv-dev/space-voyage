@@ -11,6 +11,7 @@ const BEAM = { near: 0.04, far: 0.3 };
  * shape: length, opening, half-width at the hole, strength. disc: radius of the disc, which hides what lies behind it.
  * unit: the length over 3C 273's, for which the distances in light-years here were made. tint: over its colours.
  * shade: the shadow of a hole in front of it (shadowOf in frontLens.ts), or a cosine over 1 for none.
+ * soft: 1 for the disc to hide less and less towards its rim (Jet.soft), 0 for a sharp one.
  * fade: how much of its light is gone by its end. hush: how much is held back at its root (Jet). back: over the -y side.
  * The samples crowd where the ray passes nearest the axis, so that a thread of light stays smooth from any distance.
  * All its unevenness comes from the noise, read along the logarithm of the distance: it then grows with the jet's
@@ -22,7 +23,7 @@ export const traceJet = wgslFn(/* wgsl */ `
 fn traceJet(
   knots: texture_2d<f32>, noise: texture_3d<f32>, noiseSampler: sampler,
   eye: vec3f, ray: vec3f, pixel: f32, jitter: f32, maxSteps: f32, hidden: vec4f,
-  shape: vec4f, speed: f32, disc: f32, unit: f32, tint: vec3f, fade: f32, hush: f32, back: f32, shade: vec4f,
+  shape: vec4f, speed: f32, disc: f32, unit: f32, tint: vec3f, fade: f32, hush: f32, back: f32, shade: vec4f, soft: f32,
 ) -> vec4f {
   volumeDepth = -1.0;
   let none = vec4f(0.0, 0.0, 0.0, 1.0);
@@ -45,8 +46,14 @@ fn traceJet(
   if (end <= start) { return none; }
   // Where the ray goes through the disc, beyond which little is seen.
   var behind = 1e30;
+  var through = 0.12; // the share that shows from there
   let cross = -eye.y * inverse;
-  if (cross > 0.0 && length(eye.xz + ray.xz * cross) < disc) { behind = cross; }
+  let rim = disc * (1.0 + soft / 3.0); // a soft one reaches to where the gas ends
+  let crossed = length(eye.xz + ray.xz * cross);
+  if (cross > 0.0 && crossed < rim) {
+    behind = cross;
+    if (soft > 0.0) { through = mix(0.12, 1.0, smoothstep(0.5 * disc, rim, crossed)); }
+  }
 
   let there = abs(eye.y + ray.y * middle);
   let width = length(vec2f(shape.z, shape.y * there));
@@ -188,7 +195,7 @@ fn traceJet(
     // Gas right round the camera thins out, and breaks into strands that pass by.
     gain *= mix(0.04, 1.0, smoothstep(0.0, 9.0 * w, t));
     gain *= mix(1.0, 0.08 + 3.0 * strand * smoothstep(0.4, 0.62, grain.w), 1.0 - smoothstep(5.0 * w, 28.0 * w, t));
-    if (t > behind) { gain *= 0.12; }
+    if (t > behind) { gain *= through; }
     light += gain;
     depth += vec2f(t, 1.0) * (gain.r + gain.b);
   }
@@ -223,7 +230,7 @@ fn traceJet(
       * (1.0 - fade * smoothstep(0.4, 1.0, high / size)) * (1.0 - smoothstep(0.82, 1.1, high / size));
     var beam = strong * along * exp(-q * q) * front / max(sqrt(flat), 0.3);
     if (side < 0.0) { beam *= back; }
-    if (at > behind) { beam *= 0.12; }
+    if (at > behind) { beam *= through; }
     light += beam * vec3f(0.5, 0.68, 1.0);
     depth += vec2f(at, 1.0) * (1.5 * beam / max(shape.w, 1e-3));
   }

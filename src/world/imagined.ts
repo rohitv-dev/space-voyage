@@ -2,10 +2,12 @@ import { createFrame, type Position } from '../space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { add, scale, type Vec3 } from '../space/vec3';
 import { FADE_OUT, GLOW, TINT } from './brightness';
+import { RING_GALAXY } from './blueprints';
 import { portraitAt } from './catalogue/portraits';
 import type { Found } from './cells';
 import { smooth } from '../space/smooth';
 import { type GalaxyShape } from './galaxyShape';
+import { ringCodeOf, ringIdOf, ringShape } from './imaginedRings';
 import { mixSeed, seededRandom, shortCode } from './random';
 import { spiralShape } from './spiral';
 import { starFrame } from './solarSystem';
@@ -53,11 +55,13 @@ export function galaxyAxis(height: number, turn: number): Vec3 {
   return [flat * Math.cos(a), height, flat * Math.sin(a)];
 }
 
-/** axis: the galaxy's, to which a spiral's arms are fixed. */
+/** axis: the galaxy's, to which a spiral's arms are fixed. A few roll to be ring galaxies, whatever their kind. */
 export function galaxyShape(own: number, axis: Vec3 = [0, 1, 0]): GalaxyShape {
   const random = seededRandom(mixSeed(Math.floor(own * 1e9)));
   const kind = galaxyKind(own);
   const seed = Math.floor(random() * 1000);
+  const ring = own < 1 ? ringCodeOf(own) : undefined;
+  if (ring !== undefined) return ringShape(ring, seed);
   if (kind === 'round') return { seed, arms: 0, pitch: 0.3, turn: 0, disc: 0.1, thickness: 0.1, bulge: 0.16 + 0.08 * random(), bar: 0 };
   const shape = {
     seed, arms: 2 + Math.floor(random() * 3), pitch: 0.2 + 0.25 * random(), turn: random() * 6.28, disc: 0.2 + 0.08 * random(),
@@ -78,7 +82,9 @@ export const GALAXY_ARRIVAL = { distance: 2.6, elevation: 0.6 } as const;
 export function galaxyPlace(at: Position, found: Found): Place {
   const [, , , , radius, height, turn, own] = found.values;
   const axis = galaxyAxis(height, turn);
+  const ring = ringCodeOf(own);
   return {
+    ...(ring !== undefined && { about: RING_GALAXY.variants[ringIdOf(ring)].about }),
     name: imaginedName('galaxy', found), origin: 'imagined', position: galaxyFrame(at, radius), radius: radius * MEGAPARSEC, closest: 0,
     axis, arrival: GALAXY_ARRIVAL, galaxy: galaxyShape(own, axis),
   };

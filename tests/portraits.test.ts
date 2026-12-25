@@ -36,7 +36,7 @@ describe('portraits of famous galaxies', () => {
     }
     // With the numbers in the shader: placeCellGalaxy packs it with the streak's share in thousandths, in 32 bits.
     const shader = String(readFileSync(new URL('../src/render/cells/web.wgsl.ts', import.meta.url)));
-    const put = /clamp\(two\.w, 0\.0, ([\d.]+)\) \* ([\d.]+)\) \+ 0\.5\) \/ ([\d.]+),/.exec(shader)!.slice(1).map(Number);
+    const put = /clamp\(own, 0\.0, ([\d.]+)\) \* ([\d.]+)\) \+ 0\.5\) \/ ([\d.]+),/.exec(shader)!.slice(1).map(Number);
     const read = /let own = \(floor\(fract\(extra\.x\) \* ([\d.]+)\) \+ 0\.5\) \/ ([\d.]+);/.exec(shader)!.slice(1).map(Number);
     for (const own of PORTRAITS.map((portrait) => ownOf(portrait.key, 0)).concat(0.5 / 256, 255.5 / 256)) {
       for (const share of [0, 1, 500, 998]) {

@@ -1,5 +1,6 @@
 import { checkTable } from './debug/checkTable';
 import { asksForAnything, readOptions } from './debug/options';
+import { findRare } from './debug/rare';
 import { Overlay } from './debug/overlay';
 import { shots, viewFromShot, type Shot } from './debug/shots';
 import { startFlight } from './flight/flight';
@@ -72,6 +73,11 @@ async function start(): Promise<void> {
     if (!entry) throw new Error(`Unknown star or galaxy "${options.named.name}"`);
     beside = voyage.standBeside(entry, options.named.view, options.named.hole);
     opening = options.named.view(beside);
+  }
+  if (options.rare) {
+    const found = findRare(options.rare.id, (at) => !!space.realStars?.anyWithin(at, 0.5));
+    beside = voyage.standBesideImagined(found, options.rare.view);
+    opening = options.rare.view(beside);
   }
   // An address with options of the game's, as every tool has, neither comes back to where the player was nor saves it.
   const asked = asksForAnything(location.search);

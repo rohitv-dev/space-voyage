@@ -1,4 +1,4 @@
-import { uniform } from 'three/tsl';
+import { float, uniform } from 'three/tsl';
 import { Vector3, type RenderTarget, type WebGPURenderer } from 'three/webgpu';
 import { displacement } from '../../space/frames';
 import { MEGAPARSEC } from '../../space/units';
@@ -33,9 +33,11 @@ export class WebLayer implements Layer {
         voidWay: this.voidWay, veil: this.veil,
       },
     };
-    this.sprites = new CellSprites(renderer, camera, space.galaxies, { ...look, most: 40000 });
+    // Only imagined galaxies may be ring galaxies.
+    const withRings = (rings: number) => ({ ...look, extras: { ...look.extras, rings: float(rings) } });
+    this.sprites = new CellSprites(renderer, camera, space.galaxies, { ...withRings(1), most: 40000 });
     const real = space.realGalaxies?.blocks;
-    if (real) this.real = new CellSprites(renderer, camera, real, { ...look, most: real.count * real.capacity });
+    if (real) this.real = new CellSprites(renderer, camera, real, { ...withRings(0), most: real.count * real.capacity });
   }
 
   /** Dims a galaxy while a true volume stands in for it. */

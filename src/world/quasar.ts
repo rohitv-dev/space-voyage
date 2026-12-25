@@ -77,6 +77,8 @@ export interface Jet {
   readonly fade?: number;
   /** Too faint to see from outside its galaxy. */
   readonly inside?: boolean;
+  /** Bright enough that the disc must hide it softly, or the rim would cut it straight across. */
+  readonly soft?: boolean;
   /** 0..1, how much of its light is held back at its root, which is then faint and bluish about the hole. */
   readonly hush?: number;
   /** Over the light of the side that leaves along -y. */
