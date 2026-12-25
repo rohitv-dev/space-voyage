@@ -6,6 +6,8 @@ import { startFlight } from './flight/flight';
 import { Jump } from './game/Jump';
 import { spotStore, writeSpot } from './game/spot';
 import { Voyage } from './game/Voyage';
+import type { Photo } from './photo';
+import { Still } from './photo/still';
 import { PlayerError } from './PlayerError';
 import { createRenderer } from './render/device';
 import type { Moment } from './render/Layer';
@@ -52,8 +54,11 @@ async function start(): Promise<void> {
   // Fetched and made while the card is asked for.
   const loading = Promise.all([loadCatalogue(), loadStars(options.stars, 11).catch(failed)]);
   loading.catch(() => {}); // thrown where it is awaited, below
+  let photo: Photo | undefined;
+  const still = new Still();
   const { renderer, gpuName } = await createRenderer(element<HTMLCanvasElement>('canvas'), () => {
     window.voyageError = message.lost();
+    photo?.close();
     // Nothing chosen from here may move the place that is saved for the refresh.
     for (const id of CONTROLS) element(id).hidden = true;
   });
@@ -88,7 +93,7 @@ async function start(): Promise<void> {
   const redraw = async () => {
     scene.reset();
     for (let i = 0; i < REDRAWN; i++) {
-      render(voyage.moment(options.time ?? performance.now() / 1000, i ? 1 / 60 : -1, true));
+      render(voyage.moment(options.time ?? still.seconds(performance.now() / 1000), i ? 1 / 60 : -1, true));
       await nextFrame();
     }
     // A bent sky is drawn whole in the first of them, and the screen must not come back while the card is still at it.
@@ -159,11 +164,19 @@ async function start(): Promise<void> {
     if (jump.held) return;
     // Long pauses, such as a hidden tab, must not fling the camera.
     const seconds = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
-    if (last) quality.frame(now - last);
+    if (last && !photo?.open) quality.frame(now - last);
     last = now;
+    const time = options.time ?? still.seconds(now / 1000);
+    if (photo?.open) {
+      // The world stands still: only the view is drawn, and nothing reads the input or the game.
+      overlay.pause();
+      render(photo.frame(voyage.moment(time, seconds)));
+      photo.drawn();
+      return;
+    }
     const input = controls.read(seconds);
     voyage.step(jump.busy ? STILL : input, seconds);
-    render(voyage.moment(options.time ?? now / 1000, seconds));
+    render(voyage.moment(time, seconds));
     if (wanted.length) for (const copy of wanted.splice(0)) copy();
     notice.hidden = options.clean || !space.stuck;
     controls.frame(now);
@@ -202,10 +215,23 @@ async function start(): Promise<void> {
       sound = startSound({
         places: () => voyage.places,
         position: () => voyage.flight.position,
-        speed: () => voyage.speed,
+        speed: () => (photo?.open ? 0 : voyage.speed),
         flying: () => !!voyage.trip,
         stopped: () => message.stopped,
       }, choice);
+    }).catch((error: unknown) => console.warn(error));
+  }
+  // Photo mode, loaded apart too. None with the text hidden, nor in a scripted run.
+  if (!options.clean && !options.frames && !message.stopped) {
+    void import('./photo').then(({ startPhoto }) => {
+      photo = startPhoto({
+        canvas: renderer.domElement,
+        camera: () => voyage.flight,
+        place: () => (named?.unseen ? '' : named?.name ?? ''),
+        available: () => !message.stopped && !jump.busy,
+        still, finish: scene.finish, quality,
+        resume: () => void controls.read(0),
+      });
     }).catch((error: unknown) => console.warn(error));
   }
   if (store) {
@@ -222,6 +248,7 @@ async function start(): Promise<void> {
       flying: () => !!voyage.trip,
       goTo: (goal) => voyage.flyTo(goal),
       busy: () => jump.busy || message.stopped,
+      paused: () => !!photo?.open,
       found: () => sound?.chime(),
     })).catch((error: unknown) => console.warn(error));
     const save = () => store.save(voyage.spot);

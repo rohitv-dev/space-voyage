@@ -27,6 +27,10 @@ export class Finish {
   private readonly frame = uniform(0);
   private readonly least = uniform(LEAST_EXPOSURE);
   private readonly screen: QuadMesh;
+  /** The player's own change to the adapted exposure, as a factor. */
+  readonly compensation = uniform(1);
+  /** No adapting, while the picture is held still. */
+  held = false;
 
   constructor(private readonly renderer: WebGPURenderer) {
     const pixel = vec2(globalId.xy);
@@ -56,7 +60,7 @@ export class Finish {
     const at = screenCoordinate.xy;
     material.colorNode = develop({
       light: textureLoad(this.target.texture, at.toIVec2()), glow: texture(this.up[0], screenUV),
-      exposure: storage(this.state, 'vec4').toReadOnly().element(uint(0)).x, strength: GLOW, pixel: at, frame: float(this.frame),
+      exposure: storage(this.state, 'vec4').toReadOnly().element(uint(0)).x.mul(this.compensation), strength: GLOW, pixel: at, frame: float(this.frame),
     }) as unknown as Node<'vec3'>;
     this.screen = new QuadMesh(material);
   }
@@ -86,7 +90,7 @@ export class Finish {
     this.least.value = least;
     this.frame.value++;
     this.nodes.forEach((node, i) => this.renderer.compute(node, this.sizes[i]));
-    this.renderer.compute(this.meterNode);
+    if (!this.held) this.renderer.compute(this.meterNode);
   }
 
   draw(): void { this.screen.render(this.renderer); }

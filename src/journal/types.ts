@@ -18,6 +18,8 @@ export interface Game {
   flying(): boolean;
   /** While it jumps, or has stopped: nothing may be found or chosen. */
   busy(): boolean;
+  /** While the view is held still, as in photo mode: nothing fills, and no time counts. */
+  paused?(): boolean;
   /** New pages were just filled: told once, however many. */
   found?(): void;
 }

@@ -1,0 +1,14 @@
+/* While open, only the view, these controls and the words that cover the game are seen. */
+body.photo > *:not(canvas, #photo, #message) { visibility: hidden !important; transition: none !important; }
+
+/* Over the whole view, so that it takes the mouse and fingers from the game. */
+#photo { position: fixed; inset: 0; z-index: 1; touch-action: none; user-select: none; cursor: grab; outline: none; font: 14px/1.4 system-ui, sans-serif; }
+#photo[hidden] { display: none; }
+#photo .panel { position: absolute; bottom: 12px; left: 0; right: 0; margin: 0 auto; box-sizing: border-box; width: fit-content; max-width: calc(100vw - 16px); padding: 4px 8px; background: rgb(8 8 10 / 0.6); border: 1px solid rgb(207 200 191 / 0.15); text-align: center; cursor: default; }
+#photo p { margin: 2px 0; font-size: 12px; opacity: 0.75; }
+#photo .told:empty { margin: 0; }
+#photo .buttons { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; }
+#photo button { min-width: 44px; min-height: 44px; padding: 0 12px; background: none; border: 1px solid rgb(207 200 191 / 0.25); color: inherit; font: inherit; cursor: pointer; }
+#photo button:hover { background: rgb(207 200 191 / 0.1); }
+#photo output { min-width: 60px; font-variant-numeric: tabular-nums; }
+#photo .save { margin-left: 8px; }

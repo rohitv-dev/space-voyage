@@ -34,6 +34,7 @@ export class QualitySettings {
   /** Milliseconds per million pixels, from the start-up test. */
   speed = 0;
   private control = new QualityControl();
+  private full = false;
 
   constructor(private readonly renderer: WebGPURenderer, private readonly scene: Scene, private readonly override: FixedQuality) {
     this.choice = override.fixed ? 'high' : load();
@@ -67,6 +68,12 @@ export class QualitySettings {
     this.apply();
   }
 
+  /** Full detail of the tier while asked for, without forgetting the level that frames led to. */
+  setFull(full: boolean): void {
+    this.full = full;
+    this.applyDetail();
+  }
+
   /** Watches how long frames take, and adjusts detail to match. */
   frame(ms: number): void { if (!this.override.fixed && this.control.frame(ms)) this.applyDetail(); }
 
@@ -85,7 +92,7 @@ export class QualitySettings {
   }
 
   private applyDetail(): void {
-    const wanted = detail(this.tier, this.level);
+    const wanted = detail(this.tier, this.full ? 1 : this.level);
     const { scale: share = wanted.share, steps = wanted.steps, ground } = this.override;
     const { bumps, pairs } = ground === undefined ? wanted : detail(tiers.high, ground);
     this.scene.setDetail({ share, steps, bumps, pairs });

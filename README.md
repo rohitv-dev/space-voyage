@@ -66,6 +66,7 @@ With the keyboard:
 | L | Show or hide the magnetic field, beside a neutron star |
 | Esc | Stop an automatic flight, close the help, or clear the selection |
 | J | Journal: the places you have been to, and hints to find more |
+| T | Photo mode: hold the moment, look around, zoom, and save a picture |
 | V | Sound on or off |
 | H | Show or hide the help |
 | G | Change quality |

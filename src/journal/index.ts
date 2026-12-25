@@ -91,6 +91,10 @@ export function startJournal(game: Game): void {
     panel.refresh();
     const timer = setInterval(() => {
       try {
+        if (game.paused?.()) {
+          looked = performance.now();
+          return;
+        }
         // Also once the game has stopped, when nothing may be chosen any more.
         if (game.busy()) {
           jumped = true;
