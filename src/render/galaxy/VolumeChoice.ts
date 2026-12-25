@@ -61,7 +61,7 @@ export class VolumeChoice {
     };
     let best: ReturnType<typeof look> | undefined;
     for (const place of places) {
-      // A companion is drawn by its larger neighbour, which is visited whenever it is (Voyage.visit).
+      // A companion is drawn by its larger neighbour, which is visited whenever it is (Visits.visit).
       if (!place.galaxy || place.galaxy.host !== undefined) continue;
       const one = look(place as Galaxy);
       // What does not show, or is out of view, is no reason to take another volume away.

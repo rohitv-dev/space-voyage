@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { shots, viewFromShot } from '../src/debug/shots';
 import { startFlight, stepFlight, type Flight } from '../src/flight/flight';
 import { planTrip, stepFlyTo, takeOver } from '../src/flight/flyTo';
-import { displacement, rebase, type Position } from '../src/space/frames';
+import { displacement, move, rebase, type Position } from '../src/space/frames';
 import { LIGHT_YEAR } from '../src/space/units';
 import { dot, length, normalize, scale, sub } from '../src/space/vec3';
 import { boötesVoid, earth, handcrafted, milkyWay, moon, sagittariusA, sun, universe } from '../src/world/handcrafted';
@@ -30,7 +30,7 @@ function travel(start: Flight, goal: Place, watch?: (flight: Flight, before: Fli
 describe('the flight to the Boötes Void', () => {
   it('takes about 90 seconds, at the pace of the plan', () => {
     const marks: [string, number, number, number][] = [ // distance from Earth, and when to be there
-      ['past the Moon', 1e9, 4, 12], ['a light-year', LIGHT_YEAR, 13, 23], ['2,000 light-years', 2e3 * LIGHT_YEAR, 32, 45],
+      ['past the Moon', 1e9, 1.5, 5], ['a light-year', LIGHT_YEAR, 4, 9], ['2,000 light-years', 2e3 * LIGHT_YEAR, 19, 32],
       ['a million light-years', 1e6 * LIGHT_YEAR, 48, 62], ['500 million', 5e8 * LIGHT_YEAR, 70, 86],
     ];
     const seen = new Map<string, number>();
@@ -88,6 +88,48 @@ describe('flights between any two places', () => {
       expect(from(b, flight) / b.radius / b.arrival.distance).toBeCloseTo(1, 1);
     });
   }
+});
+
+describe('a flight to a star', () => {
+  // The second lies straight up the axis: there the view has furthest to swing on arriving.
+  for (const [years, radius, ...way] of [[8.6, 1.2e9, 1, 0.3, -0.5], [8.6, 1.2e9, 0, 1, 0], [550, 5e9, 1, 0.3, -0.5]]) {
+    it(`soon moves, and soon shows the star growing, ${years} light-years off towards ${way}`, () => {
+      const position = move(earth.position, scale(normalize([way[0], way[1], way[2]]), years * LIGHT_YEAR));
+      const star: Place = { name: 'Star', origin: 'imagined', position, radius, closest: 1.05, arrival: { distance: 6, elevation: 0.3 } };
+      let faced = 0, gone = 0, close = 0, seen = 0, grown = 0, fastest = 0, last = 0, lost = 0;
+      const { arrived } = travel(above, star, (flight, _, now) => {
+        const left = from(star, flight), size = Math.log(radius / left);
+        const off = Math.acos(Math.min(1, dot(flight.forward, normalize(displacement(flight.position, position)))));
+        faced ||= off < 0.1 ? now : 0;
+        if (faced) lost = Math.max(lost, off);
+        gone ||= from(earth, flight) > 0.1 * LIGHT_YEAR ? now : 0;
+        close ||= left < 0.3 * LIGHT_YEAR ? now : 0;
+        seen ||= size > Math.log(1e-3) ? now : 0;
+        grown ||= size > Math.log(0.9 / 6) ? now : 0;
+        if (seen) fastest = Math.max(fastest, (size - last) / step);
+        last = size;
+      });
+      console.log(`${years} ly: moving ${(gone - faced).toFixed(1)} s, shown ${(seen - close).toFixed(1)} s, grown ${(grown - seen).toFixed(1)} s at most ${fastest.toFixed(1)}/s, off by ${lost.toFixed(2)}`);
+      expect(arrived).toBe(true);
+      expect(lost).toBeLessThan(0.5); // the star is never thrown out of view
+      expect(gone - faced).toBeLessThan(8);
+      expect(seen - close).toBeLessThan(3);
+      expect(fastest).toBeLessThan(5);
+      expect(grown - seen).toBeGreaterThan(4);
+      expect(grown - seen).toBeLessThan(9);
+    });
+  }
+
+  it('is slow again within the system of a planet far off', () => {
+    const planet = places.find((place) => place.name === 'TRAPPIST-1 b')!;
+    let fastest = 0;
+    const { arrived } = travel(above, planet, (flight, before) => {
+      const was = from(planet, before);
+      if (was < 4e11) fastest = Math.max(fastest, Math.log(was / from(planet, flight)) / step);
+    });
+    expect(arrived).toBe(true);
+    expect(fastest).toBeLessThan(1.3);
+  });
 });
 
 describe('precision', () => {

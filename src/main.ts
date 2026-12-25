@@ -3,7 +3,6 @@ import { asksForAnything, readOptions } from './debug/options';
 import { Overlay } from './debug/overlay';
 import { shots, viewFromShot, type Shot } from './debug/shots';
 import { startFlight } from './flight/flight';
-import { flightInput } from './flight/input';
 import { Jump } from './game/Jump';
 import { spotStore } from './game/spot';
 import { Voyage } from './game/Voyage';
@@ -13,9 +12,9 @@ import type { Moment } from './render/Layer';
 import { QualitySettings } from './render/QualitySettings';
 import { Scene } from './render/Scene';
 import { timeFrames } from './render/speedTest';
+import { CONTROLS, Controls } from './ui/Controls';
 import { Destinations } from './ui/Destinations';
 import { metresTo } from './ui/groups';
-import { fadeHelp } from './ui/help';
 import { Label } from './ui/Label';
 import { Message } from './ui/Message';
 import { displacement } from './space/frames';
@@ -46,7 +45,7 @@ async function start(): Promise<void> {
   const { renderer, gpuName } = await createRenderer(element<HTMLCanvasElement>('canvas'), () => {
     window.voyageError = message.lost();
     // Nothing chosen from here may move the place that is saved for the refresh.
-    element('#destinations').hidden = element('#find').hidden = true;
+    for (const id of CONTROLS) element(id).hidden = true;
   });
   const failed = (error: unknown): never => {
     console.error(error);
@@ -64,7 +63,8 @@ async function start(): Promise<void> {
     opening = options.named.view(beside);
   }
   // An address with options of the game's, as every tool has, neither comes back to where the player was nor saves it.
-  const store = asksForAnything(location.search) ? undefined : spotStore(() => sessionStorage);
+  const asked = asksForAnything(location.search);
+  const store = asked ? undefined : spotStore(() => sessionStorage);
   const saved = store?.load(), restored = !!saved && voyage.restore(saved);
   if (saved && !restored) store!.forget();
   await voyage.settle().catch(failed);
@@ -73,8 +73,6 @@ async function start(): Promise<void> {
   const overlay = new Overlay(renderer, element('#overlay'), gpuName);
   const label = new Label(element('#label'));
   const destinations = new Destinations(element('#destinations'), (place) => voyage.flyTo(place), (place) => void jump.to(place), space.catalogue);
-  element('#find').addEventListener('click', () => { if (!jump.busy) destinations.open(voyage.places, voyage.flight.position); });
-
   const render = (moment: Moment) => scene.render(moment,
     (name, run) => overlay.pass(name, () => { for (let i = 0; i < options.repeat; i++) run(); }));
 
@@ -104,9 +102,7 @@ async function start(): Promise<void> {
   const showQuality = () => { element('#quality').textContent = quality.label; };
   showQuality();
   message.ready();
-  fadeHelp(element('#help'));
 
-  const readInput = flightInput(renderer.domElement);
   const veil = element('#veil');
   const jump = new Jump({
     cover: (dark) => {
@@ -117,29 +113,20 @@ async function start(): Promise<void> {
     load: () => voyage.settle(),
     redraw,
     resume: () => {
-      readInput(0); // what was dragged meanwhile is dropped
+      controls.read(0); // what was dragged meanwhile is dropped
       last = 0;
       named = around = undefined;
       overlay.pause();
     },
     report: (error) => console.warn(error),
   });
-  // Shown only now, since until here there is nothing to jump with.
-  for (const id of ['#help', '#label', '#destinations', '#find']) element(id).hidden = options.clean || message.stopped;
-  addEventListener('keydown', (event) => {
-    if (message.stopped || jump.busy || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.code === 'KeyF') {
-      const goal = voyage.trip ? undefined : voyage.lookedAt();
-      if (goal) voyage.flyTo(goal); else voyage.stop();
-    }
-    if (event.code === 'Escape' && voyage.trip) voyage.stop(); // the list keeps its own Escape to itself
-    if (event.code === 'KeyM') {
-      event.preventDefault(); // or an "m" is typed into the box that takes the keyboard
-      destinations.toggle(voyage.places, voyage.flight.position);
-    }
-    if (event.code === 'KeyP') element('#overlay').hidden = !element('#overlay').hidden;
-    if (event.code === 'KeyG') { quality.next(); showQuality(); }
+  const controls = new Controls({
+    voyage, canvas: renderer.domElement, destinations, quality, showQuality,
+    visit: { asked, restored, clean: options.clean },
+    stopped: () => message.stopped, jumping: () => jump.busy,
   });
+  // Shown only now, since until here there is nothing to jump with.
+  for (const id of CONTROLS) element(id).hidden = options.clean || message.stopped;
   let resizing = 0;
   addEventListener('resize', () => {
     clearTimeout(resizing);
@@ -157,17 +144,18 @@ async function start(): Promise<void> {
     const seconds = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
     if (last) quality.frame(now - last);
     last = now;
-    const input = readInput(seconds);
+    const input = controls.read(seconds);
     voyage.step(jump.busy ? STILL : input, seconds);
     render(voyage.moment(options.time ?? now / 1000, seconds));
     notice.hidden = options.clean || !space.stuck;
+    controls.frame(now);
     const flyingTo = voyage.trip?.goal, place = name();
     if (!place.empty) around = undefined;
     else if (!around || now - lookedAround >= 500) {
       lookedAround = now;
       around = nearestGalaxy(voyage.space, voyage.places, voyage.flight.position);
     }
-    label.show({ place, flyingTo, faster: voyage.faster(place), metres: metresTo(flyingTo ?? place, voyage.flight.position), speed: length(voyage.flight.velocity), nearest: around });
+    label.show({ place, flyingTo, faster: voyage.faster(place), metres: metresTo(flyingTo ?? place, voyage.flight.position), speed: voyage.speed, nearest: around });
     overlay.endFrame(now, [
       `quality       ${quality.label}, detail ${Math.round(quality.level * 100)}%`,
       `near          ${voyage.near.name}, ${voyage.distance(voyage.near).toPrecision(4)} radii, ${voyage.flight.position.frame.name} frame`,

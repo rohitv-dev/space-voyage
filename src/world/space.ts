@@ -1,7 +1,6 @@
 import { displacement, type Position } from '../space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { length, sub, type Vec3 } from '../space/vec3';
-import { together, type Catalogue } from '../ui/search';
 import { GALAXIES_KNOWN } from './brightness';
 import { RealGalaxies } from './catalogue/galaxies';
 import type { RealObjects } from './catalogue/real';
@@ -11,6 +10,7 @@ import { CellStream, eased, type Cell, type MakeCells, type ObjectStream } from 
 import { cook, type Recipe } from './cells.worker';
 import { milkyWay, sunInUniverse, surveys, universe } from './handcrafted';
 import { milkyWayHome, WORLD_SEED, type Home } from './home';
+import { together, type Catalogue } from './matching';
 import { gapsFor } from './surveys';
 import type { Place } from './types';
 import { askable, type Thread } from './worker';
@@ -52,7 +52,7 @@ export class Space {
   readonly realGalaxies?: RealGalaxies;
   /** Both catalogues, to search as one. */
   readonly catalogue?: Catalogue;
-  /** The galaxies visited, whose stars can be made as the fixed homes' can. Voyage keeps it. */
+  /** The galaxies visited, whose stars can be made as the fixed homes' can. Visits keeps it. */
   readonly visited: Home[] = [];
   /** Whose imagined stars are made now. */
   home: Home = milkyWayHome;

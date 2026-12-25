@@ -5,6 +5,7 @@ import { GALAXY_SIZES } from '../galaxyCells';
 import { smooth, type GalaxyShape } from '../galaxyShape';
 import { sidesOf } from '../directions';
 import { sunInUniverse, universe } from '../handcrafted';
+import { NO_HOLE_FOUND } from '../holes';
 import { GALAXY_ARRIVAL, galaxyFrame, type GalaxyKind } from '../imagined';
 import { mixSeed, seededRandom } from '../random';
 import { galaxyHash, spiralShape } from '../spiral';
@@ -130,7 +131,7 @@ export class RealGalaxies extends RealObjects {
     }
     return {
       ...entry, position: galaxyFrame(entry.position, radius[i]), arrival,
-      axis: pole, about: aboutOf(stage[i], uncertain[i], measured[i], !!portrait),
+      axis: pole, about: [aboutOf(stage[i], uncertain[i], measured[i], !!portrait), NO_HOLE_FOUND[keys[i]]].filter(Boolean).join(' '),
       galaxy: this.paired(i, pole, realShape(keys[i], stage[i], bar[i], pole)),
     };
   }

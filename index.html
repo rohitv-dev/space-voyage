@@ -11,18 +11,15 @@
       #notice { position: fixed; top: 12px; left: 0; right: 0; margin: 0; text-align: center; font: 13px/1.5 system-ui, sans-serif; text-shadow: 0 0 6px #000; opacity: 0.75; pointer-events: none; }
       #veil { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
       #veil.on { opacity: 1; pointer-events: auto; }
-      #message { background: #000; position: fixed; inset: 0; display: grid; place-items: center; padding: 2rem; font: 1.1rem/1.6 system-ui, sans-serif; text-align: center; }
+      #message { z-index: 2; background: #000; position: fixed; inset: 0; display: grid; place-items: center; padding: 2rem; font: 1.1rem/1.6 system-ui, sans-serif; text-align: center; }
       #message[hidden] { display: none; }
-      /* See-through from the start, or Chrome builds a shader when the help first fades, and a frame can be late. */
-      #help { will-change: opacity; opacity: 0.999; position: fixed; bottom: 20px; left: 0; right: 0; margin: 0; text-align: center; font: 14px/1.5 system-ui, sans-serif; text-shadow: 0 0 6px #000; pointer-events: none; transition: opacity 1.5s; }
-      #help.faded { opacity: 0; }
       #overlay { position: fixed; top: 12px; left: 12px; margin: 0; font: 12px/1.5 ui-monospace, Consolas, monospace; text-shadow: 0 0 3px #000; pointer-events: none; }
 
-      #label { position: fixed; bottom: 20px; left: 24px; width: 250px; contain: content; font: 13px/1.5 system-ui, sans-serif; text-shadow: 0 0 6px #000; pointer-events: none; opacity: 0.85; transition: opacity 1.5s; }
+      #label { position: fixed; bottom: 20px; left: 24px; width: 250px; contain: layout style; font: 13px/1.5 system-ui, sans-serif; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 3px #000, 0 0 5px #000, 0 0 8px #000; pointer-events: none; opacity: 0.85; transition: opacity 1.5s; }
       #label.quiet { opacity: 0; }
       #label .name { font-size: 15px; }
       #label .detail { font-variant-numeric: tabular-nums; }
-      #label .about { opacity: 0.7; }
+      #label .about { opacity: 0.85; }
 
       /* Shown by the class "open". The attribute "hidden" switches the list off altogether. */
       #destinations { position: fixed; top: 24px; right: 24px; display: flex; flex-direction: column; box-sizing: border-box; width: 344px; max-width: calc(100vw - 48px); max-height: calc(100vh - 160px); padding: 8px 8px 10px; background: rgb(8 8 10 / 0.6); border: 1px solid rgb(207 200 191 / 0.15); font: 14px/1.4 system-ui, sans-serif; outline: none; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s, visibility 0s 0.3s; }
@@ -50,25 +47,152 @@
       #destinations .distance { white-space: nowrap; }
       #destinations .mark, #destinations .note { grid-column: 1 / -1; }
 
-      /* Opens the list with the mouse, from where the list appears. */
-      #find { position: fixed; top: 24px; right: 24px; padding: 5px 10px; background: rgb(8 8 10 / 0.6); border: 1px solid rgb(207 200 191 / 0.15); color: inherit; font: 14px/1.4 system-ui, sans-serif; cursor: pointer; opacity: 0.6; transition: opacity 0.3s; }
-      #find:hover, #find:focus-visible { opacity: 1; }
-      #find kbd { margin-left: 6px; font: 12px/1 system-ui, sans-serif; opacity: 0.7; }
-      #destinations.open ~ #find { visibility: hidden; }
+      /* To a galaxy's black hole. */
+      #heart { position: fixed; top: 24px; right: 24px; white-space: nowrap; padding: 5px 10px; background: rgb(8 8 10 / 0.6); border: 1px solid rgb(207 200 191 / 0.15); color: inherit; font: 14px/1.4 system-ui, sans-serif; cursor: pointer; }
+      #heart kbd { margin-left: 6px; font: 12px/1 system-ui, sans-serif; opacity: 0.7; }
+      /* Shown by the class "on". */
+      #heart { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s, visibility 0s 0.3s; }
+      #heart.on { opacity: 0.6; visibility: visible; pointer-events: auto; transition: opacity 0.3s; }
+      #heart.on:hover, #heart.on:focus-visible { opacity: 1; }
+      #heart .galaxy { margin-right: 8px; opacity: 0.7; }
+      #heart .short { display: none; }
 
-      /* In a narrow window the label moves above the help. */
-      @media (max-width: 1200px) { #label { bottom: 136px; } }
-      @media (prefers-reduced-motion: reduce) { #help, #label, #destinations, #destinations.open, #find { transition: none; } }
+      /* The first choice, where the buttons are otherwise. Low, to leave Earth in sight. Its ground is dark enough to be read over a bright planet. */
+      #start { position: fixed; bottom: 12px; left: 0; right: 0; margin: 0 auto; box-sizing: border-box; width: fit-content; max-width: min(660px, calc(100vw - 16px)); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; padding: 5px 14px; background: rgb(8 8 10 / 0.8); border: 1px solid rgb(207 200 191 / 0.15); font: 17px/1.3 system-ui, sans-serif; text-align: center; transition: opacity 0.3s, display 0.3s allow-discrete; }
+      #start[hidden] { display: none; opacity: 0; pointer-events: none; }
+      #start p { width: 0; min-width: 100%; min-height: 1.3em; margin: 0; text-wrap: balance; }
+      #start button { flex: auto; min-height: 48px; padding: 4px 12px; background: rgb(207 200 191 / 0.06); border: 1px solid rgb(207 200 191 / 0.35); color: inherit; font: inherit; cursor: pointer; }
+      #start button:hover { background: rgb(207 200 191 / 0.15); }
+
+      /* The help, at the top right. Above the veil, as it can be asked for during a jump. */
+      #help { z-index: 1; position: fixed; top: 24px; right: 24px; box-sizing: border-box; width: 380px; max-width: calc(100vw - 16px); max-height: calc(100vh - 132px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgb(207 200 191 / 0.3) transparent; padding: 10px 16px 12px; background: rgb(8 8 10 / 0.88); border: 1px solid rgb(207 200 191 / 0.15); font: 14px/1.45 system-ui, sans-serif; outline: none; }
+      #help[hidden] { display: none; }
+      #help header { display: flex; justify-content: space-between; align-items: center; }
+      #help h2 { margin: 0; font-size: 17px; font-weight: 500; }
+      #help button { min-height: 32px; padding: 4px 12px; background: none; border: 1px solid rgb(207 200 191 / 0.25); color: inherit; font: inherit; cursor: pointer; }
+      #help button:hover { background: rgb(207 200 191 / 0.1); }
+      #help ul { margin: 8px 0; padding: 0; list-style: none; }
+      #help li { display: flex; align-items: center; gap: 14px; padding: 4px 0; }
+      #help li svg { flex: none; width: 48px; height: 40px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+      #help li svg .marked { fill: currentColor; }
+      #help li svg text { fill: currentColor; stroke: none; font: 13px system-ui, sans-serif; text-anchor: middle; }
+      #help li b { display: block; font-weight: 600; }
+      #help summary { padding: 6px 0; cursor: pointer; }
+      #help dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 6px 0 10px; }
+      #help dt { font-weight: 600; white-space: nowrap; }
+      #help dd { margin: 0; }
+      #help .settings { display: flex; flex-wrap: wrap; gap: 8px; }
+      #help small { font-size: 12px; opacity: 0.8; }
+
+      /* The buttons at the bottom, and the line above them. The ground is darker than the others', to be read over a bright planet. */
+      #bar { position: fixed; bottom: 12px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; pointer-events: none; font: 14px/1.3 system-ui, sans-serif; }
+      #bar[hidden], #sights[hidden] { display: none; }
+      #bar p { margin: 0 8px 4px; padding: 2px 10px; background: rgb(8 8 10 / 0.8); text-align: center; }
+      #bar p:empty { padding: 0; }
+      #bar [role=toolbar] { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; padding: 4px; max-width: calc(100vw - 8px); box-sizing: border-box; background: rgb(8 8 10 / 0.8); border: 1px solid rgb(207 200 191 / 0.15); pointer-events: auto; transition: background-color 0.3s, border-color 0.3s; }
+      /* Faded, the Help button alone stays, dim on its own dark ground. */
+      #bar [role=toolbar] > *, #bar button > * { transition: opacity 0.3s; }
+      #bar [role=toolbar].faded { background: none; border-color: transparent; }
+      #bar [role=toolbar].faded > :not(.help), #bar [role=toolbar].faded > .help > * { opacity: 0; }
+      #bar [role=toolbar].faded > .help { background: rgb(8 8 10 / 0.8); }
+      #bar [role=toolbar].faded > .help > * { opacity: 0.6; }
+      #bar button, #sights button { min-width: 44px; min-height: 44px; background: none; border: 1px solid rgb(207 200 191 / 0.2); color: inherit; font: inherit; cursor: pointer; touch-action: none; user-select: none; }
+      #bar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 10px; }
+      #bar button:hover, #sights button:hover { background: rgb(207 200 191 / 0.1); }
+      #bar svg { width: 20px; height: 20px; }
+      #bar .pace { display: flex; flex-direction: column; min-width: 68px; text-align: center; }
+      #bar kbd { font: inherit; font-weight: 600; color: #fff; }
+      #bar [aria-disabled="true"] { opacity: 0.35; cursor: default; }
+
+      /* What is under the pointer, and what was clicked. */
+      #sights .ring { position: fixed; top: 0; left: 0; box-sizing: border-box; border: 1px solid rgb(207 200 191 / 0.45); border-radius: 50%; pointer-events: none; }
+      #sights .ring.chosen { border-color: #cfc8bf; }
+      #sights .words { position: fixed; top: 0; left: 0; display: flex; flex-direction: column; align-items: flex-start; width: max-content; max-width: 220px; font: 14px/1.4 system-ui, sans-serif; text-shadow: 0 0 6px #000; pointer-events: none; }
+      #sights .words.chosen { padding: 6px 8px; background: rgb(8 8 10 / 0.8); }
+      #sights .detail:empty { display: none; }
+      #sights button { margin-top: 4px; padding: 0 12px; pointer-events: auto; }
+      #sights [hidden] { display: none; }
+
+      /* In a narrow window the label moves above the buttons, and above the stacked first choice while that is up. */
+      @media (max-width: 1240px) { #label { bottom: 108px; } }
+      /* The open list and the help need the room. The buttons make way for the first choice, while that is in sight. */
+      body:has(#destinations.open, #help:not([hidden])) :is(#start, #heart) { visibility: hidden; }
+      body:has(#start:not([hidden])):not(:has(#destinations.open, #help:not([hidden]))) #bar { visibility: hidden; }
+      @media (max-width: 700px) { #heart .galaxy { display: none; } body:has(#help:not([hidden])) #label { visibility: hidden; } }
+      @media (max-width: 680px) { #start { flex-direction: column; width: 340px; } body:has(#start:not([hidden])) #label { bottom: 240px; } }
+      @media (max-width: 620px) { #bar button { padding: 4px; } #bar button .word { display: none; } }
+      @media (max-width: 500px) { #heart { right: 8px; } #help { right: 8px; } #heart .long { display: none; } #heart .short { display: inline; } }
+      @media (max-width: 500px) { body:has(#destinations.open) :is(#label, #sights), body:has(#help:not([hidden])) #sights { visibility: hidden; } }
+      @media (prefers-reduced-motion: reduce) { #start, #label, #destinations, #destinations.open, #heart, #heart.on, #bar [role=toolbar], #bar [role=toolbar] > *, #bar button > * { transition: none; } }
     </style>
   </head>
   <body>
     <canvas></canvas>
+    <div id="panels" hidden>
+      <div id="start" role="group" aria-labelledby="start-words" hidden>
+        <p id="start-words" role="status"></p>
+        <button type="button" data-go="saturn">Take me to Saturn</button>
+        <button type="button" data-go="blackHole">Show me a black hole</button>
+        <button type="button" data-go="look">I'll look around myself</button>
+      </div>
+      <div id="help" role="dialog" aria-labelledby="help-title" tabindex="-1" hidden>
+        <header><h2 id="help-title">How to play</h2><button type="button" class="close">Close</button></header>
+        <ul>
+          <li>
+            <svg viewBox="0 0 48 40" aria-hidden="true"><rect x="15" y="6" width="18" height="28" rx="9"/><path d="M24 6v11M15 17h18"/><path class="marked" d="M15 17v-2a9 9 0 0 1 9-9v11z"/><path d="M10 20H2M5 17l-3 3 3 3M38 20h8M43 17l3 3-3 3"/></svg>
+            <div><b>Look around</b>Hold the left button and drag.</div>
+          </li>
+          <li>
+            <svg viewBox="0 0 48 40" aria-hidden="true"><circle cx="19" cy="17" r="10"/><path d="M5 24c4 2 24-8 28-13"/><path class="marked" d="M27 21l13 7-6 1-3 6z"/></svg>
+            <div><b>Go somewhere</b>Click a star or planet, then Fly there. Double click goes at once.</div>
+          </li>
+          <li>
+            <svg viewBox="0 0 48 40" aria-hidden="true"><rect x="15" y="6" width="18" height="28" rx="9"/><path d="M24 6v11M15 17h18"/><path class="marked" d="M33 17v-2a9 9 0 0 0-9-9v11z"/></svg>
+            <div><b>Fly yourself</b>Hold the right mouse button, or Forward.</div>
+          </li>
+          <li>
+            <svg viewBox="0 0 48 40" aria-hidden="true"><rect x="15" y="6" width="18" height="28" rx="9"/><rect class="marked" x="21.5" y="11" width="5" height="10" rx="2.5"/><path d="M39 17V9M36 12l3-3 3 3M39 23v8M36 28l3 3 3-3"/></svg>
+            <div><b>Change speed</b>Turn the wheel.</div>
+          </li>
+          <li>
+            <svg viewBox="0 0 48 40" aria-hidden="true"><rect x="11" y="7" width="26" height="26" rx="5"/><text x="24" y="25">M</text></svg>
+            <div><b>Find a place</b>Press Destinations.</div>
+          </li>
+          <li>
+            <svg viewBox="0 0 48 40" aria-hidden="true"><rect x="11" y="7" width="26" height="26" rx="3"/><rect class="marked" x="18" y="14" width="12" height="12"/></svg>
+            <div><b>Stop at any time</b>Press Stop.</div>
+          </li>
+        </ul>
+        <details>
+          <summary>More</summary>
+          <dl>
+            <dt>M</dt><dd>Find a destination. Enter flies there, Shift+Enter or its Jump button goes at once</dd>
+            <dt>W A S D</dt><dd>Fly, or take over from an automatic flight</dd>
+            <dt>Space / C</dt><dd>Up / down, or take over</dd>
+            <dt>Q / E</dt><dd>Roll</dd>
+            <dt>Shift</dt><dd>Fly faster</dd>
+            <dt>F</dt><dd>Fly to what you look at, or stop</dd>
+            <dt>B</dt><dd>Fly to the black hole of the galaxy you are in</dd>
+            <dt>Esc</dt><dd>Stop an automatic flight, close the help, or clear the selection</dd>
+            <dt>H</dt><dd>Show or hide the help</dd>
+            <dt>G</dt><dd>Change quality</dd>
+            <dt>P</dt><dd>Show performance</dd>
+          </dl>
+          <div class="settings">
+            <button id="quality-button" type="button">Quality: <span id="quality">automatic</span></button>
+            <button id="performance" type="button">Show performance</button>
+          </div>
+          <p><small>Places in the list are real, unless marked imagined. The stars and galaxies in between are real or imagined.<br>Data: HYG by David Nash (astronexus) and OpenNGC by Mattia Verga, CC BY-SA 4.0.</small></p>
+        </details>
+      </div>
+    </div>
+    <div id="sights" hidden></div>
     <div id="veil"></div>
     <pre id="overlay" hidden></pre>
     <div id="label"></div>
     <nav id="destinations" aria-label="Destinations"></nav>
-    <button id="find" type="button" hidden>Destinations <kbd>M</kbd></button>
-    <p id="help"><b>M</b> find a destination, <b>Shift+Enter</b> jumps there &nbsp;·&nbsp; <b>F</b> fly to what you look at, or stop (<b>Esc</b> also stops)<br>Drag to look, even on the way &nbsp;·&nbsp; W A S D to fly or take over &nbsp;·&nbsp; Space / C up and down &nbsp;·&nbsp; Q / E roll &nbsp;·&nbsp; Shift faster<br><b>G</b> quality: <span id="quality">automatic</span> &nbsp;·&nbsp; <b>P</b> performance &nbsp;·&nbsp; <b>H</b> this help<br><small>Places in the list are real, unless marked imagined. The stars and galaxies in between are real or imagined.<br>Data: HYG by David Nash (astronexus) and OpenNGC by Mattia Verga, CC BY-SA 4.0.</small></p>
+    <button id="heart" type="button" hidden></button>
+    <div id="bar" hidden></div>
     <p id="notice" role="status" hidden>New stars and galaxies could not be made. Refreshing the page may help.</p>
     <div id="message">Preparing the voyage…</div>
     <script type="module" src="/src/main.ts"></script>

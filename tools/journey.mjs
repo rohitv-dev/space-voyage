@@ -1,11 +1,17 @@
 // Flies the real game, each route twice: once only to time every frame, and once to check every frame for pops: changes
 // much bigger than those just before and after. Reading frames back causes delays of its own, so one flight cannot do both.
+// The first runs in real time. The second runs as fast as the card draws, on a clock of its own that moves 1/60 s a frame.
+// The workers that make the stars still work in real time, so there the stars come later in the game's time than in real
+// play. It does not wait for them, which makes it the stricter test.
+// Every frame then seems to take 1/60 s, so automatic quality never changes: fly in real time to look for pops from that.
 // Saves contact sheets to captures/journey.
-// Usage: node tools/journey.mjs [names] [width] [height]   Names are those of the flights below, joined by commas.
+// Usage: node tools/journey.mjs [names] [width] [height] [realtime]   Names are those of the flights below, joined by
+// commas. realtime, anywhere, flies the second flight in real time too, to compare.
 import { writeFileSync } from 'node:fs';
 import { fail, folder, sheet, withGame } from './browser.mjs';
 
-const [chosen, width = 1920, height = 1080] = process.argv.slice(2).map((x, i) => (i ? Number(x) : x));
+const args = process.argv.slice(2), realtime = args.includes('realtime');
+const [chosen, width = 1920, height = 1080] = args.filter((x) => x !== 'realtime').map((x, i) => (i ? Number(x) : x));
 const out = folder('journey');
 
 /** Frames to pass over while the watching itself gets going. */
@@ -65,12 +71,25 @@ async function savePictures() {
   return saved;
 }
 
-const press = (page, keys, seconds) => (async () => {
-  for (const key of keys) await page.keyboard.down(key);
-  await page.waitForTimeout(seconds * 1000);
-  for (const key of keys) await page.keyboard.up(key);
-})();
-const landed = (page, seconds) => page.waitForFunction(() => !window.voyage.flyingThere(), null, { timeout: seconds * 1000 });
+/** Waits in the page for so much of its time: that of its own clock where it has one. */
+const wait = (page, seconds) => page.evaluate((ms) => new Promise((done) => {
+  if (window.pageClock) window.pageClock.after(ms, done);
+  else setTimeout(done, ms);
+}), seconds * 1000);
+/** Holds keys for so long. Sent from within the page, so that they go down and up at the right frames. */
+const press = (page, keys, seconds) => page.evaluate(([codes, ms]) => new Promise((done) => {
+  const send = (type) => { for (const code of codes) dispatchEvent(new KeyboardEvent(type, { code, bubbles: true })); };
+  const release = () => { send('keyup'); done(); };
+  send('keydown');
+  if (window.pageClock) window.pageClock.after(ms, release);
+  else setTimeout(release, ms);
+}), [keys, seconds * 1000]);
+/** Waits until something is so in the page, for no more than so much of its time, or far longer of ours if it hangs. */
+const until = (page, condition, seconds) => Promise.race([
+  page.waitForFunction(condition, null, { timeout: seconds * 10000 }),
+  wait(page, seconds).then(() => { throw new Error(`Still waiting after ${seconds} s for ${condition}`); }),
+]);
+const landed = (page, seconds) => until(page, () => !window.voyage.flyingThere(), seconds);
 /** Turns the camera slowly, as a player would: a real mouse reports a move at least once per frame, unlike one driven from here. */
 const drag = async (page, dx, dy, steps) => {
   await page.mouse.move(960, 540); await page.mouse.down();
@@ -86,6 +105,53 @@ const drag = async (page, dx, dy, steps) => {
   }), [dx, dy, steps]);
   await page.mouse.up();
 };
+
+/**
+ * Runs before the page loads: gives the page a clock that can be switched to one of its own. From then on a frame no
+ * longer waits for the screen: each turn moves the time on by 1/60 s and calls, in one task, everything that asked for a
+ * frame. Reading the canvas back holds this to the card's speed. It stops once the flight has landed.
+ */
+function ownClock() {
+  const ask = window.requestAnimationFrame.bind(window), drop = window.cancelAnimationFrame.bind(window);
+  const real = performance.now.bind(performance);
+  const frames = new Map(), timers = new Set();
+  let ids = 0, own; // the page's time, once switched
+  window.requestAnimationFrame = (callback) => {
+    const id = ++ids;
+    const handle = own === undefined ? ask((now) => { frames.delete(id); callback(now); }) : undefined;
+    frames.set(id, { callback, handle });
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => {
+    const handle = frames.get(id)?.handle;
+    if (handle !== undefined) drop(handle);
+    frames.delete(id);
+  };
+  performance.now = () => own ?? real();
+  /** An error must not stop the clock, but is still reported as one nothing caught. */
+  const call = (callback, value) => {
+    try { callback(value); } catch (error) { setTimeout(() => { throw error; }); }
+  };
+  const channel = new MessageChannel();
+  channel.port1.onmessage = () => {
+    own += 1000 / 60;
+    for (const timer of [...timers]) if (own >= timer.due) { timers.delete(timer); call(timer.run); }
+    // Those asked for during this turn wait for the next.
+    for (const [id, { callback }] of [...frames]) if (frames.delete(id)) call(callback, own);
+    if (!window.landed) channel.port2.postMessage(null);
+  };
+  window.pageClock = {
+    start() {
+      own = real();
+      for (const frame of frames.values()) { drop(frame.handle); frame.handle = undefined; }
+      channel.port2.postMessage(null);
+    },
+    after(ms, run) {
+      if (own === undefined) setTimeout(run, ms);
+      else timers.add({ due: own + ms - 0.001, run }); // the sum of the steps may fall a hair short
+    },
+  };
+}
 
 /** Runs before the page loads: counts the cells asked for, of the stars of each galaxy but the Milky Way. */
 function count() {
@@ -103,10 +169,10 @@ const flights = {
   'andromeda-stars': { query: 'beside=Andromeda', fly: async (page) => {
     await drag(page, 70, 0, 30); // past the middle, into the disc
     await press(page, ['KeyW'], 5.4); // into the disc
-    await page.waitForTimeout(5000); // the stars come into view
+    await wait(page, 5); // the stars come into view
     await page.keyboard.press('KeyF');
     await landed(page, 60);
-    await page.waitForTimeout(2000);
+    await wait(page, 2);
     console.log(`  at ${await page.evaluate(() => `${window.voyage.place().named}: ${document.querySelector('#label').textContent}`)}`);
     await press(page, ['ShiftLeft', 'KeyS'], 8);
   } },
@@ -122,17 +188,17 @@ const flights = {
   /** The same, taken over by hand near the end, looking about. */
   steering: { query: 'shot=speck', fly: async (page) => {
     await page.evaluate(() => window.voyage.flyTo('Sagittarius A*'));
-    await page.waitForFunction(() => window.voyage.distance() < 200, null, { timeout: 40000 });
+    await until(page, () => window.voyage.distance() < 200, 40);
     await page.keyboard.down('KeyW');
     await drag(page, 60, -20, 60);
     await drag(page, -60, 20, 60);
-    await page.waitForFunction(() => window.voyage.distance() < 40, null, { timeout: 30000 });
+    await until(page, () => window.voyage.distance() < 40, 30);
     await page.keyboard.up('KeyW');
   } },
   /** Looking backwards on the way there, then letting the view come round by itself. Half a turn is 1,257 pixels. */
   looking: { query: 'shot=speck', fly: async (page) => {
     await page.evaluate(() => window.voyage.flyTo('Sagittarius A*'));
-    await page.waitForTimeout(1000);
+    await wait(page, 1);
     await drag(page, 1257, 0, 120);
     await landed(page, 60);
   } },
@@ -184,14 +250,14 @@ const flights = {
     }));
     await page.mouse.up();
     await round;
-    await page.waitForTimeout(1000);
+    await wait(page, 1);
   } },
   /** From Earth to the Whirlpool, on to its companion, and back. */
   pair: { query: '', most: 150, fly: async (page) => {
     for (const goal of ['Whirlpool Galaxy', 'NGC 5195', 'Whirlpool Galaxy']) {
       await page.evaluate((to) => window.voyage.flyTo(to), goal);
       await landed(page, 90);
-      await page.waitForTimeout(1500);
+      await wait(page, 1.5);
     }
   } },
   /** From Earth to TRAPPIST-1, and on to the fourth of its planets. */
@@ -199,7 +265,7 @@ const flights = {
     for (const goal of ['TRAPPIST-1', 'TRAPPIST-1 e']) {
       await page.evaluate((to) => window.voyage.flyTo(to), goal);
       await landed(page, 60);
-      await page.waitForTimeout(1000);
+      await wait(page, 1);
     }
   } },
   /** From Earth to the Moon, and on to Mars, as they move. */
@@ -207,14 +273,14 @@ const flights = {
     for (const goal of ['The Moon', 'Mars']) {
       await page.evaluate((to) => window.voyage.flyTo(to), goal);
       await landed(page, 60);
-      await page.waitForTimeout(1000);
+      await wait(page, 1);
     }
   } },
   /** From Earth to Daphnis, and slowly by hand along its gap. */
   daphnis: { query: '', most: 80, fly: async (page) => {
     await page.evaluate(() => window.voyage.flyTo('Daphnis'));
     await landed(page, 60);
-    await page.waitForTimeout(1000);
+    await wait(page, 1);
     await press(page, ['KeyD'], 4);
     await press(page, ['KeyA'], 6);
   } },
@@ -222,7 +288,7 @@ const flights = {
   'sombrero-round': { query: 'beside=Sombrero%20Galaxy&distance=7&elevation=-25&round=-60', fly: async (page) => {
     await page.evaluate(() => window.voyage.flyTo('Sombrero Galaxy'));
     await landed(page, 60);
-    await page.waitForTimeout(2000);
+    await wait(page, 2);
   } },
   /** From Earth to real stars and galaxies, by themselves. */
   ...Object.fromEntries([['sirius', 'Sirius'], ['betelgeuse', 'Betelgeuse'], ['andromeda', 'Andromeda Galaxy'], ['whirlpool', 'Whirlpool Galaxy'], ['sombrero', 'Sombrero Galaxy'], ['cena', 'Centaurus A'], ['quasar', '3C 273']]
@@ -236,20 +302,28 @@ const names = (chosen || Object.keys(flights).join(',')).split(',');
 await withGame(async (open) => {
   for (const name of names) {
     const { query, fly, least = 0, most = Infinity } = flights[name];
-    /** Flies once, with a watcher in the page. Returns its log and pictures. */
-    const run = async (watcher, setting) => {
-      const page = await open(query, { width, height, before: (p) => p.addInitScript(count) });
+    /** Flies once, with a watcher in the page. Returns its log and pictures, and the real seconds the flight took. */
+    const run = async (watcher, setting, fast = false) => {
+      const before = async (p) => {
+        await p.addInitScript(count);
+        if (fast) await p.addInitScript(ownClock);
+      };
+      const page = await open(query, { width, height, before });
       await page.waitForTimeout(1000);
+      if (fast) await page.evaluate(() => window.pageClock.start()); // loading and the speed test needed the real one
       await page.evaluate(watcher, setting);
+      const begun = Date.now();
       await fly(page);
+      const took = (Date.now() - begun) / 1000;
       await page.evaluate(() => { window.landed = true; });
-      const result = [await page.evaluate(() => window.log), await page.evaluate(savePictures)];
+      const result = [await page.evaluate(() => window.log), await page.evaluate(savePictures), took];
       console.log(`  star cells asked of other galaxies: ${await page.evaluate(() => JSON.stringify(window.asked))}`);
       await page.close();
       return result;
     };
     const [timed] = await run(time);
-    const [log, pictures] = await run(watch, name === 'void' ? 4000 : name === 'andromeda-stars' ? 2000 : name === 'runaway' || name === 'daphnis' ? 1800 : name === 'trappist' || name === 'planets' ? 2500 : name === 'sombrero' || name === 'cena' ? 3200 : 1000);
+    const [log, pictures, took] = await run(watch, name === 'void' ? 4000 : name === 'andromeda-stars' ? 2000 : name === 'runaway' || name === 'daphnis' ? 1800 : name === 'trappist' || name === 'planets' ? 2500 : name === 'sombrero' || name === 'cena' ? 3200 : 1000, !realtime);
+    console.log(`  pop flight: ${took.toFixed(1)} s real, ${((log.at(-1).at - log[0].at) / 1000).toFixed(1)} s in the page`);
 
     let pops = 0;
     for (let i = 4; i < log.length - 3; i++) {

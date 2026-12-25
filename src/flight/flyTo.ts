@@ -2,10 +2,17 @@ import { displacement, move, rebase, type Position } from '../space/frames';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { UP, type Place } from '../world/types';
 import { sidesOf } from '../world/directions';
+import { LIGHT_YEAR } from '../space/units';
 import { holdOutside, SPEED, turnView, type Axes, type Flight } from './flight';
-import { warpSpeed } from './warp';
+import { FASTEST, warpSpeed } from './warp';
 
-const EASE = 0.9; // seconds to pick up speed
+/**
+ * Seconds to pick up speed, and how much of it the ship has when facing away from the goal and from which cosine that
+ * grows. Out of the system it sets off sooner, or nothing in view would move for long after the turn.
+ */
+const NEAR = { ease: 0.9, least: 0.15, from: 0.5 }, FAR = { ease: 0.6, least: 0.3, from: 0 };
+/** A goal further than this is out of the system. */
+const OUT = 0.1 * LIGHT_YEAR;
 const TURN = 1.1; // radians per second at most
 const TURN_EASE = 1.2; // radians per second, gained each second
 const FACING = 0.99999; // the cosine of how nearly the ship must face its goal to have arrived
@@ -71,6 +78,8 @@ const sight = ({ arrival: { aim } }: Place, offset: Vec3): Vec3 => normalize(sub
 /** An automatic flight under way. */
 export interface Trip {
   readonly goal: Place;
+  /** For a flight out of the system: metres, the size of what is being left. */
+  readonly leap?: number;
   /** The place being left, if any. Its distance sets the pace of leaving. */
   readonly start?: Place;
   /** Something worth looking back at once it can be seen whole: the galaxy being left. */
@@ -176,7 +185,11 @@ export function planTrip(flight: Flight, goal: Place, near: Place, home?: Place,
   // Look back only when leaving a galaxy for something far outside it.
   const leaves = home && length(displacement(home.position, flight.position)) < home.radius
     && length(displacement(home.position, goal.position)) > 40 * home.radius;
-  return { goal, start, behind: leaves ? home : undefined, round: roundAbout(flight, goal, places, start), around: roundStart(flight, goal, start) };
+  // The largest thing close by, and never less than the Earth.
+  const far = length(displacement(flight.position, goal.position)) > OUT;
+  const leap = far ? places.reduce((size, one) => (one.body && length(displacement(one.position, flight.position)) < 100 * one.radius
+    ? Math.max(size, one.radius) : size), Math.max(6.4e6, start?.radius ?? 0)) : undefined;
+  return { goal, leap, start, behind: leaves ? home : undefined, round: roundAbout(flight, goal, places, start), around: roundStart(flight, goal, start) };
 }
 
 /** Looks back while the galaxy behind is this many of its radii away: turn from the first to the second, and back again. */
@@ -227,7 +240,7 @@ function aside(round: readonly Round[], goal: Place, at: Position, taken?: Vec3)
 export function stepFlyTo(from: Flight, seconds: number, trip: Trip): { flight: Flight; arrived: boolean } {
   // All is worked out for the straight flight, from which a way round stands aside.
   const flight = from.detour ? { ...from, position: move(from.position, scale(from.detour, -1)) } : from;
-  const { goal, start, round = [], around } = trip, axis = goal.axis ?? UP;
+  const { goal, leap, start, round = [], around } = trip, axis = goal.axis ?? UP;
   const offset = scale(displacement(goal.position, flight.position), 1 / goal.radius);
   const distance = length(offset), left = distance * goal.radius, stop = goal.arrival.distance * goal.radius;
   const outward = scale(offset, 1 / distance), ahead = scale(outward, -1);
@@ -235,17 +248,21 @@ export function stepFlyTo(from: Flight, seconds: number, trip: Trip): { flight: 
   // Speed up gently towards the limit, but obey it at once as it falls.
   // Going round it, by where the camera is: the straight flight may pass through its middle.
   const gone = start ? Math.max(length(displacement(start.position, (around ? from : flight).position)) - 0.6 * start.radius, 0.4 * start.radius) : Infinity;
-  const limit = warpSpeed(gone, left, stop), alone = warpSpeed(Infinity, left, stop);
+  const limit = warpSpeed(gone, left, stop, leap), alone = warpSpeed(Infinity, left, stop, leap);
+  const pace = leap ? FAR : NEAR;
   // Near the end, the view turns on to what the arrival looks at.
   const near = goal.arrival.aim ? smooth(Math.log(8 * stop), Math.log(1.5 * stop), Math.log(left)) : 0;
   const sought = gaze(trip, flight, ahead);
   const look = near ? normalize(turnTowards(sought, sight(goal, scale(offset, goal.radius)), near, axis)) : sought;
   const setOff = !!trip.behind && length(displacement(trip.behind.position, flight.position)) > trip.behind.radius;
-  const facing = sought === ahead && !setOff ? 0.15 + 0.85 * smooth(0.5, 0.95, dot(flight.forward, ahead)) : 1; // look first, then go, but never brake on turning back from the galaxy behind
+  const facing = sought === ahead && !setOff ? pace.least + (1 - pace.least) * smooth(pace.from, 0.95, dot(flight.forward, ahead)) : 1; // look first, then go, but never brake on turning back from the galaxy behind
   const along = dot(flight.velocity, ahead);
   const share = Math.min(1, Math.max(0, along / limit || 0));
-  const speed = limit * (facing < share ? facing : share + (facing - share) * (1 - Math.exp(-seconds / EASE)));
-  const drift = scale(sub(flight.velocity, scale(ahead, along)), Math.exp(-seconds / 0.35)); // left over from steering
+  const speed = limit * (facing < share ? facing : share + (facing - share) * (1 - Math.exp(-seconds / pace.ease)));
+  // Left over from steering. Approaching fast, the way to the goal turns with any motion aside, which would feed on itself
+  // and throw the camera off the goal: so it dies much sooner then.
+  const fade = 1 / 0.35 + 8 * Math.max(0, speed / left - FASTEST);
+  const drift = scale(sub(flight.velocity, scale(ahead, along)), Math.exp(-seconds * fade));
 
   // Drift to a little above the equator, on whichever side the camera is. Only near the end: while leaving, it would be a detour.
   const ending = goal.empty ? 0 : Math.min(1, limit / alone || 1);

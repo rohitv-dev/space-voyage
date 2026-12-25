@@ -228,7 +228,7 @@ function gasCloudAt(p: Vec3, height: number, n: Noise, shape: Shape): number[] {
 }
 
 /** matterAt, for a galaxy whose glow gives way to stars near the camera. */
-export function matter(p: Vec3, apart: number, top: number, g: GalaxyShape, outward: number, level: number): { light: Vec3; dust: Vec3 } {
+function matter(p: Vec3, apart: number, top: number, g: GalaxyShape, outward: number, level: number): { light: Vec3; dust: Vec3 } {
   const shape = shapeOf(g);
   const r = Math.hypot(p[0], p[2]), rim = 1 - smooth(shape.edge[0], shape.edge[1], r), height = Math.abs(p[1]) / shape.thickness;
   const ragged = shape.leading > 0;
@@ -344,11 +344,6 @@ function ringStretch(g: GalaxyShape, eye: Vec3, ray: Vec3, middle: number, miss:
 
 /** traceGalaxy, from an eye in the galaxy's own axes, with the brightness it has at the distances of the hand-over. */
 export function trace(g: GalaxyShape, eye: Vec3, ray: Vec3, maxSteps = 70): Vec3 {
-  return follow(g, eye, ray, maxSteps).light;
-}
-
-/** As trace, and whether the steps ran out before the ray's end while it was still clear. most: the limit. jitter: where in its step a sample lies. */
-export function follow(g: GalaxyShape, eye: Vec3, ray: Vec3, maxSteps: number, most = maxSteps * 1.6, jitter = 0.5): { light: Vec3; cut: boolean } {
   const { size } = looksOf(g), top = slabTop(g);
   eye = [eye[0] / size, eye[1] / size, eye[2] / size];
   const inverse = 1 / (Math.abs(ray[1]) < 1e-6 ? 1e-6 : ray[1]);
@@ -358,7 +353,7 @@ export function follow(g: GalaxyShape, eye: Vec3, ray: Vec3, maxSteps: number, m
   const light = [0, 0, 0], clear = [1, 1, 1];
   const other = companionAt(g, eye, ray), bright = 0.36 * (g.glow ?? 1), wide = Math.sqrt(Math.max(half2, 0));
   const start = Math.max(Math.min(a, b), middle - wide, 0), end = Math.min(Math.max(a, b), middle + wide);
-  if (half2 <= 0 || end <= start) return { light: other.light.map((c) => c * bright) as unknown as Vec3, cut: false };
+  if (half2 <= 0 || end <= start) return other.light.map((c) => c * bright) as unknown as Vec3;
   let waiting = other.at >= 0;
   const meet = () => {
     waiting = false;
@@ -368,7 +363,7 @@ export function follow(g: GalaxyShape, eye: Vec3, ray: Vec3, maxSteps: number, m
   const stretch = ringStretch(g, eye, ray, middle, miss[0] ** 2 + miss[1] ** 2, flat, start, end, maxSteps);
   const shape = shapeOf(g), closest = -(eye[0] * ray[0] + eye[1] * ray[1] + eye[2] * ray[2]);
   const grow = 5 / maxSteps, at = (s: number): Vec3 => [eye[0] + ray[0] * s, eye[1] + ray[1] * s, eye[2] + ray[2] * s];
-  while (t < end && steps < most && clear[1] > 0.02) {
+  while (t < end && steps < maxSteps * 1.6 && clear[1] > 0.02) {
     const y = eye[1] + ray[1] * t, core = length(at(t));
     let thin = (0.45 * shape.thickness + 0.4 * Math.abs(y)) / Math.max(Math.abs(ray[1]), 0.12);
     let ringed = false;
@@ -384,7 +379,7 @@ export function follow(g: GalaxyShape, eye: Vec3, ray: Vec3, maxSteps: number, m
     const width = Math.min(Math.max(Math.min(thin, 0.05 + 0.3 * core), 3e-3, grow * (t - start) * 0.9), 0.2) * 34 / maxSteps;
     const narrow = shape.fine > 0 && Math.abs(off) < 2.5 * shape.ringWidth && Math.abs(y) < 2.5 * shape.thickness;
     const short = narrow ? 0.009 : 0.022;
-    const dt = Math.min(ringed ? (stretch > 1 ? short * stretch : Math.min(width, short)) : width, end - t), here = t + dt * jitter;
+    const dt = Math.min(ringed ? (stretch > 1 ? short * stretch : Math.min(width, short)) : width, end - t), here = t + dt * 0.5;
     const spot = at(here), m = matter(spot, here, top, g, (spot[0] * ray[0] + spot[2] * ray[2]) / Math.max(Math.hypot(spot[0], spot[2]), 1e-4), Math.hypot(ray[0], ray[2]));
     if (shape.core > 0 && closest >= t && closest < t + dt) {
       const wide = Math.max(0.006, closest * 0.0015), b = at(closest);
@@ -402,7 +397,7 @@ export function follow(g: GalaxyShape, eye: Vec3, ray: Vec3, maxSteps: number, m
     steps += 1;
   }
   if (waiting) meet();
-  return { light: [light[0] * bright, light[1] * bright, light[2] * bright], cut: t < end && clear[1] > 0.02 };
+  return [light[0] * bright, light[1] * bright, light[2] * bright];
 }
 
 /**
@@ -422,7 +417,6 @@ export function volumePicture(g: GalaxyShape, face: number, distance: number, x:
 export function glow(g: GalaxyShape, eye: Vec3, ray: Vec3): Vec3 {
   return companionAt(g, eye, ray).light.map((c) => c * 0.36 * (g.glow ?? 1)) as unknown as Vec3;
 }
-export { dot };
 
 /** The arithmetic of galaxyPortrait in web.wgsl.ts, copied. radius: in pixels. face: above 0, the axis towards the viewer. */
 export function portraitSprite(

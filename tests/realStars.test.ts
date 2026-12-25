@@ -407,7 +407,7 @@ describe('flying to a real star', () => {
     const imagined = space.stars.find(space.starsAt, false, (_x, _y, _z, distance) => distance)!;
     expect(imagined.distance).toBeGreaterThan(0.1);
     // Free flight there goes by the room beside the star.
-    const room = (voyage as unknown as { room: number }).room;
+    const room = (voyage as unknown as { pace: { room: number } }).pace.room;
     expect(room).toBeGreaterThan(goal.radius);
     expect(room).toBeLessThan(6 * goal.radius);
   }, 300000);

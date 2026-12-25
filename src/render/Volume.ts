@@ -22,6 +22,12 @@ import { showVolume, volumeMotion } from './volume.wgsl';
  */
 const KEPT_WITHIN = 60, TRACED_WITHIN = 72;
 
+/**
+ * The two full-size pictures of a volume, the past and the new in turn. Volumes may share them only if they never show
+ * together and each one that does not show is reset every frame: the first frame after a reset takes nothing from them.
+ */
+export const volumePictures = () => [storageTexture(), storageTexture()] as const;
+
 /** What one ray is traced with. */
 export interface Ray {
   readonly eye: Eye['now'];
@@ -52,13 +58,15 @@ export class Volume {
   private readonly keptBefore = uniform(new Vector4());
   private axes?: readonly [Vec3, Vec3, Vec3];
   private readonly small = [storageTexture(), storageTexture()];
-  private readonly large = [storageTexture(), storageTexture()];
   private readonly traceNode;
   private readonly accumulateNodes;
   private readonly screens: QuadMesh[];
   private count = 0;
 
-  constructor(private readonly renderer: WebGPURenderer, private readonly camera: Camera, private readonly name: string, trace: (ray: Ray) => Node<'vec4'>) {
+  constructor(
+    private readonly renderer: WebGPURenderer, private readonly camera: Camera, private readonly name: string,
+    trace: (ray: Ray) => Node<'vec4'>, private readonly large = volumePictures(),
+  ) {
     const [direct, motion] = this.small, { scale, size } = camera;
     // Where each ray starts within its step. Blue noise, as the formula of rayJitter shows as slanted lines in a smooth glow.
     const starts = blueNoiseTexture();

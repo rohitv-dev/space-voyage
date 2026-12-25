@@ -129,7 +129,7 @@ export interface Place {
 /** An object of a catalogue, by the name that lasts: a star's HYG number, or a galaxy's key. */
 export interface CatalogueKey { readonly kind: 'star' | 'galaxy'; readonly key: number | string }
 
-/** An object of a catalogue that is not a place yet: enough to list it. Voyage makes a place of it when it is chosen. */
+/** An object of a catalogue that is not a place yet: enough to list it. Visits makes a place of it when it is chosen. */
 export interface CatalogueEntry extends Pick<Place, 'name' | 'aliases' | 'origin' | 'position' | 'radius' | 'closest'> {
   readonly catalogue: CatalogueKey;
   readonly body?: undefined;

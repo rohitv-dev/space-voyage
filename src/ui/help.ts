@@ -1,23 +1,32 @@
-const LINGER = 20000; // milliseconds
+/** The card that says how to play. The game goes on behind it. */
+export class Help {
+  /** The button that had the keyboard when the card was opened. */
+  private opener?: HTMLElement;
 
-/** Fades the help after a while of play. H brings it back or puts it away. Leaves element.hidden alone. */
-export function fadeHelp(element: HTMLElement): void {
-  let timer = 0, kept = false;
-  const show = (visible: boolean) => element.classList.toggle('faded', !visible);
-  const showForAWhile = () => {
-    clearTimeout(timer);
-    show(true);
-    timer = window.setTimeout(() => show(false), LINGER);
-  };
-  addEventListener('keydown', (event) => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.code === 'KeyH') {
-      clearTimeout(timer);
-      kept = element.classList.contains('faded');
-      show(kept);
-    }
-    // The help also names the quality, so a change of quality shows it again.
-    if (event.code === 'KeyG' && !kept) showForAWhile();
-  });
-  showForAWhile();
+  constructor(private readonly card: HTMLElement, private readonly button: HTMLElement) {
+    button.ariaExpanded = 'false';
+  }
+
+  get isOpen(): boolean { return !this.card.hidden; }
+  get focused(): boolean { return this.card.contains(document.activeElement); }
+
+  open(): void {
+    if (this.isOpen) return;
+    const active = document.activeElement;
+    this.opener = active instanceof HTMLButtonElement ? active : undefined;
+    this.card.hidden = false;
+    this.button.ariaExpanded = 'true';
+    this.card.scrollTop = 0;
+    this.card.focus(); // not a button in it, so that Space still flies and presses nothing
+  }
+
+  close(): void {
+    if (!this.isOpen) return;
+    const had = this.focused;
+    this.card.hidden = true;
+    this.button.ariaExpanded = 'false';
+    if (!had) return;
+    this.opener?.focus();
+    if (this.focused) (document.activeElement as HTMLElement).blur();
+  }
 }

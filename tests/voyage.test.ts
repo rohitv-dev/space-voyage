@@ -3,15 +3,18 @@ import { shots, viewFromShot } from '../src/debug/shots';
 import type { FlightInput } from '../src/flight/flight';
 import { angleBetween, SETTLED, swingView } from '../src/flight/flyTo';
 import { turnView, type Axes } from '../src/flight/flight';
+import { HeartOffer } from '../src/game/heart';
 import { readSpot, writeSpot } from '../src/game/spot';
 import { Voyage } from '../src/game/Voyage';
-import { displacement, move } from '../src/space/frames';
-import { AU, MEGAPARSEC } from '../src/space/units';
+import { displacement, move, rebase } from '../src/space/frames';
+import { AU, LIGHT_YEAR, MEGAPARSEC } from '../src/space/units';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../src/space/vec3';
 import { fillCells, STRIDE } from '../src/world/cells';
 import { cook } from '../src/world/cells.worker';
 import { boötesVoid, daphnis, earth, handcrafted, milkyWay, milkyWayFrame, moon, sagittariusA, saturn, trappist1, universe } from '../src/world/handcrafted';
+import { nearest, room } from '../src/world/nearest';
 import { orbitTo } from '../src/world/orbiting';
+import { rbh1, runawayTrail, trailShape } from '../src/world/runaway';
 import { Space, starRecipe } from '../src/world/space';
 import type { Place } from '../src/world/types';
 import { cachedCells } from './cachedCells';
@@ -237,7 +240,7 @@ describe('a voyage', () => {
 
   it('slows without a jolt when the keys are let go', async () => {
     const voyage = await farOut(20, 50);
-    voyage['reach'] = () => {}; // a visited place takes over the pace by a rule of its own
+    voyage['visits']['reach'] = () => {}; // a visited place takes over the pace by a rule of its own
     for (let i = 0; i < 5 * 60; i++) await go(voyage, boosted);
     let worst = 1;
     for (let turn = 0; turn < 8; turn++) {
@@ -251,6 +254,72 @@ describe('a voyage', () => {
     expect(worst).toBeGreaterThan(0.85);
   }, 30000);
 
+  it('does not brake for a visited galaxy that it passes well aside', async () => {
+    const voyage = await farOut(170, 0);
+    for (let i = 0; i < 5 * 60; i++) await go(voyage, ahead);
+    const way = normalize(voyage.flight.velocity), { stream, at } = voyage.space.streamsOf('galaxy')[0];
+    // The first galaxy on ahead that the line of flight misses by about 20 of its radii.
+    const goal = stream.find(at, false, (x, y, z, d, data, start) => {
+      const along = dot([x, y, z], way), miss = Math.sqrt(Math.max(0, d * d - along * along)) / data[start + 4];
+      return along > 0 && d > 60 * data[start + 4] && miss > 15 && miss < 25 ? along : Infinity;
+    })!;
+    const to = () => sub(goal.at, voyage.space.galaxiesAt);
+    let place: Place | undefined, passed = false, worst = 1;
+    const speeds: number[] = [];
+    for (let i = 0; i < 4 * 60; i++) {
+      // At this speed it is not visited by itself, so as when the player picks it, at the distance where it would be.
+      if (!place && length(to()) < 48 * goal.values[4]) place = voyage['visits'].visit(goal, 'galaxy');
+      if (!passed && dot(to(), way) < 0) {
+        passed = true;
+        expect(voyage.visited.some((visit) => visit.place === place)).toBe(true);
+      }
+      await go(voyage, ahead);
+      worst = Math.min(worst, speed(voyage) / Math.max(speed(voyage), ...speeds.slice(-60)));
+      speeds.push(speed(voyage));
+    }
+    expect(passed).toBe(true);
+    expect(worst).toBeGreaterThan(0.7);
+  }, 30000);
+
+  it('does not brake for the Milky Way that it passes well aside', async () => {
+    const voyage = await farOut(20, 50);
+    voyage['visits']['reach'] = () => {};
+    // A line that passes it 1 Mpc aside, from 4 Mpc before to 3 Mpc past.
+    const way: Vec3 = [1, 0, 0], side: Vec3 = [0, 1, 0], from = () => displacement(milkyWay.position, voyage.flight.position);
+    const start = scale(add(scale(way, -4), side), MEGAPARSEC);
+    voyage.flight = { ...voyage.flight, position: move(voyage.flight.position, sub(start, from())), forward: way, right: side, up: cross(side, way) };
+    await voyage.settle();
+    const speeds: number[] = [];
+    let worst = 1;
+    for (let i = 0; i < 40 * 60 && dot(from(), way) < 3 * MEGAPARSEC; i++) {
+      await go(voyage, boosted);
+      worst = Math.min(worst, speed(voyage) / Math.max(speed(voyage), ...speeds.slice(-60)));
+      speeds.push(speed(voyage));
+    }
+    expect(dot(from(), way)).toBeGreaterThanOrEqual(3 * MEGAPARSEC);
+    expect(worst).toBeGreaterThan(0.7);
+  }, 30000);
+
+  it('keeps the slow pace beside RBH-1, and no jump where its trail takes over', async () => {
+    const voyage = await starless(shots['runaway-hole'], rbh1);
+    await go(voyage, still);
+    expect(voyage['pace'].room).toBe(room(rbh1, voyage.flight.position));
+
+    // Round it 300,000 light-years out, from the side where it is the nearest to where its trail is.
+    const [back, up] = trailShape.axes, names = new Set<string>();
+    let last = 0, step = 0;
+    for (let degrees = -90; degrees <= 90; degrees += 0.5) {
+      const angle = (degrees * Math.PI) / 180, way = add(scale(back, -Math.cos(angle)), scale(up, Math.sin(angle)));
+      voyage.flight = { ...voyage.flight, position: move(rbh1.position, scale(way, 3e5 * LIGHT_YEAR)) };
+      names.add(nearest(handcrafted.places(), voyage.flight.position).name);
+      const now = voyage['pace']['realRoom']();
+      if (last) step = Math.max(step, Math.abs(Math.log(now / last)));
+      last = now;
+    }
+    expect(names).toEqual(new Set([rbh1.name, runawayTrail.name]));
+    expect(step).toBeLessThan(0.05);
+  }, 30000);
+
   it('soon finds its pace after taking over a fast flight', async () => {
     const voyage = await starless(shots.earth, earth);
     voyage.flyTo(boötesVoid);
@@ -258,6 +327,45 @@ describe('a voyage', () => {
     expect(voyage.trip).toBeDefined();
     for (let i = 0; i < 2 * 60; i++) await go(voyage, ahead);
     expect(speed(voyage)).toBeLessThan(17);
+  }, 30000);
+
+  it('shows no speed soon after landing by a galaxy, and its own again in free flight', async () => {
+    const voyage = await starless(shots.earth, earth);
+    // Out from where a jump ends, so that the flight comes straight in.
+    voyage.jumpTo(milkyWay);
+    const out = scale(displacement(milkyWay.position, voyage.flight.position), 3);
+    voyage.flight = { ...voyage.flight, position: move(milkyWay.position, out) };
+    voyage.flyTo(milkyWay);
+    let before = 0;
+    for (let i = 0; i < 90 * 60 && voyage.trip; i++) {
+      before = voyage.speed;
+      voyage.step(still, step);
+    }
+    expect(voyage.trip).toBeUndefined();
+    expect(before).toBeGreaterThan(0);
+    run(voyage, 2 * 60);
+    expect(voyage.speed).toBe(0);
+    expect(length(voyage.flight.velocity)).toBeGreaterThan(500); // still fading, and the label would count it
+    run(voyage, 2 * 60, ahead);
+    expect(voyage.speed).toBe(length(voyage.flight.velocity));
+    expect(voyage.speed).toBeGreaterThan(0);
+  });
+
+  it('starts gently by hand after a flight, and can still go close', async () => {
+    const voyage = await begin(shots.speck, sagittariusA);
+    voyage.flyTo(sagittariusA);
+    for (let i = 0; i < 90 * 60 && voyage.trip; i++) voyage.step(still, step);
+    expect(voyage.trip).toBeUndefined();
+    const radii = () => voyage.distance(sagittariusA), fast = { ...ahead, pace: 3 };
+    run(voyage, 60, fast);
+    const early = radii();
+    run(voyage, 90, fast);
+    const later = radii();
+    run(voyage, 10 * 60, fast);
+    console.log(`by the hole: ${early.toFixed(2)}, ${later.toFixed(2)}, ${radii().toFixed(2)} radii`);
+    expect(early).toBeGreaterThan(20);
+    expect(later).toBeGreaterThan(8);
+    expect(radii()).toBeLessThan(2);
   }, 30000);
 
   it('gives the controls back at once, without a jolt', async () => {
@@ -438,5 +546,45 @@ describe('looking around during an automatic flight', () => {
       expect(first).toBeLessThan(0.001);
       expect(fastest).toBeLessThan(0.02);
     }
+  });
+});
+
+describe('the offer of a galaxy\'s black hole', () => {
+  /** Puts the camera this many metres from a place, without flying there. */
+  const put = (voyage: Voyage, place: Place, metres: number) => {
+    voyage.flight = { ...voyage.flight, position: rebase(move(place.position, [0, metres, 0])) };
+  };
+
+  it('is made from Earth, not on the way to the hole or near it, and again after flying off', async () => {
+    const voyage = await begin(shots.earth, earth), heart = new HeartOffer();
+    expect(heart.offer(voyage)?.hole).toBe(sagittariusA);
+    voyage.flyTo(trappist1.star);
+    voyage.step(still, step);
+    expect(heart.offer(voyage)?.hole).toBe(sagittariusA);
+    voyage.flyTo(sagittariusA);
+    expect(heart.offer(voyage)).toBeUndefined();
+    for (let i = 0; i < 90 * 60 && voyage.trip; i++) voyage.step(still, step);
+    expect(voyage.trip).toBeUndefined();
+    expect(heart.offer(voyage)).toBeUndefined();
+    const arrival = sagittariusA.arrival.distance * sagittariusA.radius;
+    put(voyage, sagittariusA, 3.5 * arrival);
+    expect(heart.offer(voyage)).toBeUndefined();
+    put(voyage, sagittariusA, 4.5 * arrival);
+    expect(heart.offer(voyage)?.hole).toBe(sagittariusA);
+    put(voyage, sagittariusA, 3.5 * arrival);
+    expect(heart.offer(voyage)?.hole).toBe(sagittariusA);
+  }, 30000);
+
+  it('is made only inside the galaxy, and does not flicker at its edge', async () => {
+    const voyage = await begin(shots.earth, earth), heart = new HeartOffer();
+    const at = (radii: number) => {
+      put(voyage, milkyWay, radii * milkyWay.radius);
+      return heart.offer(voyage)?.galaxy;
+    };
+    expect(at(1.02)).toBeUndefined();
+    expect(at(0.99)).toBe(milkyWay);
+    expect(at(1.02)).toBe(milkyWay);
+    expect(at(1.1)).toBeUndefined();
+    expect(at(1.02)).toBeUndefined();
   });
 });

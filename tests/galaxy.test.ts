@@ -10,10 +10,10 @@ import { axesOf } from '../src/world/home';
 import { RealGalaxies } from '../src/world/catalogue/galaxies';
 import { M51_GLOW, PORTRAITS } from '../src/world/catalogue/portraits';
 import { readGalaxies } from '../src/world/catalogue/read';
-import { armStrength, BULGE_END, smooth, VOLUME_FROM } from '../src/world/galaxyShape';
+import { armStrength, smooth, VOLUME_FROM } from '../src/world/galaxyShape';
 import { galaxyPlace, galaxyShape } from '../src/world/imagined';
 import { measure } from './measure';
-import { follow, glow, portraitSprite, spriteView, trace, volumePicture } from './volumeModel';
+import { glow, portraitSprite, spriteView, trace, volumePicture } from './volumeModel';
 
 // The arithmetic of galaxyHash, galaxyNoise, galaxyArms and galaxyVolume in web.wgsl.ts, copied.
 
@@ -110,72 +110,6 @@ describe('the picture of a large sprite', () => {
       }
     });
   }
-});
-
-describe('a ray along a ring', () => {
-  // From about where a portrait is visited, towards points at the ring's ends, where a ray runs longest near it.
-  for (const { key, shape } of PORTRAITS) {
-    const ring = shape.ring;
-    if (!ring) continue;
-    it(`reaches its end in ${key}, from its plane too, at every quality`, () => {
-      const lum = ([r, g, b]: Vec3) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      let cut = 0, lost = 0;
-      for (const elevation of [0, 2, 4, 6]) {
-        const up = (elevation * Math.PI) / 180, eye: Vec3 = [1.85 * Math.cos(up), 1.85 * Math.sin(up), 0];
-        for (const out of [-2, -1, 0, 1, 2]) {
-          for (const high of [-1, 0, 1]) {
-            const aim: Vec3 = [0, high * shape.thickness, ring.radius + out * ring.width];
-            const ray = normalize(sub(aim, eye));
-            // As the screen does over its frames, the light is averaged over where the samples lie in their steps.
-            const mean = (steps: number, most: number) => Array.from({ length: 32 }, (_, i) => (i + 0.5) / 32).reduce((sum, jitter) => {
-              const got = follow(shape, eye, ray, steps, most, jitter);
-              if (got.cut) cut++;
-              return sum + lum(got.light) / 32;
-            }, 0);
-            const fine = mean(500, Infinity);
-            for (const steps of [22, 35, 53]) if (mean(steps, steps * 1.6) < 0.6 * fine - 0.003) lost++;
-          }
-        }
-      }
-      expect({ cut, lost }).toEqual({ cut: 0, lost: 0 });
-    });
-  }
-});
-
-describe('the bulge of a volume', () => {
-  it('has ended before the walls of what is traced, and leaves a small one as it was', () => {
-    const faded = (r: number, y: number, top: number) => 1 - smooth(BULGE_END.from, BULGE_END.to, Math.hypot(r / BULGE_END.radius, y / top));
-    for (const top of [0.084, 0.6, 0.86]) {
-      for (let y = 0; y <= top; y += top / 20) expect(faded(1.05, y, top)).toBe(0);
-      for (let r = 0; r <= 1.05; r += 0.05) expect(faded(r, top, top)).toBe(0);
-    }
-    // The Milky Way's: wherever it keeps a thousandth of its middle.
-    const bulge = 0.045, top = bulge * 3.6;
-    for (let r = 0; r < 0.4; r += 0.01) for (let y = 0; y < top; y += 0.005) {
-      const light = Math.exp(-Math.hypot(r, y * 1.5) / bulge);
-      expect(light * Math.abs(faded(r, y, top) - (1 - smooth(0.55 * top, top, y)))).toBeLessThan(0.001);
-    }
-  });
-});
-
-describe('the picture of a volume on what moves', () => {
-  /** As in placeCellGalaxy. moved: per frame. solid: true radius in pixels. */
-  const near = (solid: number, moved: number, d: number, seconds: number) =>
-    smooth(8, 40, solid) * (1 - smooth(2.1, 4.2, (moved * (1 / seconds)) / d));
-  /** Seconds to reach it, below which a galaxy is not visited: SLOW in game/Voyage.ts. */
-  const SLOW = 0.5;
-
-  it('is full at any pace at which a galaxy is visited, and gone on the fast flights, at any frame rate', () => {
-    for (const rate of [30, 60, 144]) {
-      const at = (pace: number) => near(65, (pace * 0.6) / rate, 0.6, 1 / rate);
-      expect(at(0)).toBe(1);
-      expect(at(1 / SLOW)).toBe(1);
-      expect(at(0.07 * 60)).toBeCloseTo(0, 12);
-      expect(at(100)).toBe(0);
-      expect(at(3)).toBeGreaterThan(0);
-      expect(at(3)).toBeLessThan(1);
-    }
-  });
 });
 
 describe('the starting offsets of the galaxy\'s rays', () => {

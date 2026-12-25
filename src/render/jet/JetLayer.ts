@@ -12,7 +12,7 @@ import { cameraRay, type Camera } from '../Camera';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
 import type { Detail } from '../quality';
 import { from } from '../view';
-import { Volume } from '../Volume';
+import { Volume, type volumePictures } from '../Volume';
 import { coreGlare, traceJet } from './jet.wgsl';
 
 /** Pixels of its length between which the jet fades in. */
@@ -36,6 +36,7 @@ export class JetLayer implements Layer {
   constructor(
     private readonly renderer: WebGPURenderer, private readonly camera: Camera,
     private readonly source: Place & { readonly blackHole: BlackHole }, private readonly jet: Jet, noiseData: Data3DTexture,
+    pictures: ReturnType<typeof volumePictures>,
   ) {
     const knots = new DataTexture(jetKnots(jet.seed), KNOTS, 1, RGBAFormat, FloatType);
     knots.needsUpdate = true;
@@ -45,7 +46,7 @@ export class JetLayer implements Layer {
     this.volume = new Volume(renderer, camera, 'jet', ({ eye, ray, jitter, steps, hidden }) => traceJet({
       knots: texture(knots), noise, noiseSampler: sampler(noise), eye, ray, pixel: camera.pixelAngle, jitter, maxSteps: steps.mul(STEPS), hidden,
       shape, speed: jet.speed, disc: source.blackHole.discOuter * 0.75 * radius,
-    }) as unknown as Node<'vec4'>);
+    }) as unknown as Node<'vec4'>, pictures);
     const material = new MeshBasicNodeMaterial({
       transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
       depthTest: false, depthWrite: false,

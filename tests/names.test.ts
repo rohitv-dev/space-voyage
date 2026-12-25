@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchNames, TYPO } from '../src/ui/search';
+import { matchNames, TYPO } from '../src/world/matching';
 import { seededRandom } from '../src/world/random';
 
 /** Edits from a typed word to a word or a beginning of one, over the whole table: what the quick search must agree with. */

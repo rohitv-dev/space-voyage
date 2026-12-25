@@ -1,8 +1,9 @@
 import type { Position } from '../space/frames';
 import { boötesVoid } from '../world/handcrafted';
+import { plain, type Searchable } from '../world/matching';
 import type { Destination } from '../world/types';
 import { groupPlaces, metresTo } from './groups';
-import { listed, plain, searchAll, type Searchable } from './search';
+import { listed, searchAll } from './search';
 import { distanceText, nameInside, originMark } from './words';
 
 const VOID_NOTE = 'One unbroken flight, about 90 seconds from Earth';

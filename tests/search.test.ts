@@ -6,8 +6,7 @@ import { MEGAPARSEC } from '../src/space/units';
 import { length, normalize, scale, type Vec3 } from '../src/space/vec3';
 import { CellStream, CELL_STRIDE, fillCells, STRIDE, type Found } from '../src/world/cells';
 import { cook } from '../src/world/cells.worker';
-import { boötesVoid, earth, handcrafted, milkyWay } from '../src/world/handcrafted';
-import { nearest, room } from '../src/world/nearest';
+import { boötesVoid, earth, milkyWay } from '../src/world/handcrafted';
 import { seededRandom } from '../src/world/random';
 import { galaxyRecipe, Space } from '../src/world/space';
 
@@ -41,14 +40,11 @@ function fullFind(stream: CellStream, at: Vec3, near: boolean, score: Score): Fo
 
 /** What Voyage keeps to itself. */
 interface Inside {
-  measureRoom(stopping?: boolean): number;
-  slowed(pace: number): number;
-  visit(found: Found, kind: 'galaxy'): unknown;
-  visits: { progress: number; paced: number }[];
+  pace: { measureRoom(stopping?: boolean): number; slowed(pace: number, wide: boolean): number; realRoom(wide: boolean): number };
+  visits: { visit(found: Found, kind: 'galaxy'): unknown; list: { progress: number; paced: number }[] };
 }
 
-// Copied from Voyage.
-const real = handcrafted.places();
+// Copied from Pace.
 const smooth = (from: number, to: number, x: number) => { const t = Math.min(1, Math.max(0, (x - from) / (to - from))); return t * t * (3 - 2 * t); };
 function paceScore(voyage: Voyage): Score {
   const { velocity, drive, forward } = voyage.flight;
@@ -61,10 +57,11 @@ function paceScore(voyage: Voyage): Score {
   };
 }
 function fullRoom(voyage: Voyage): number {
-  const { position } = voyage.flight, { space } = voyage;
-  const around = Math.min(room(nearest(real, position), position), 60 * MEGAPARSEC), score = paceScore(voyage);
+  const { space } = voyage, { pace } = voyage as unknown as Inside;
+  // The places that are always there have a rule of their own, which is not a search.
+  const around = pace.realRoom(true), score = paceScore(voyage);
   const galaxy = fullFind(space.galaxies, space.galaxiesAt, true, score);
-  return (voyage as unknown as Inside).slowed(galaxy ? Math.min(around, score(...galaxy.offset, galaxy.distance, galaxy.values, 0) * MEGAPARSEC) : around);
+  return pace.slowed(galaxy ? Math.min(around, score(...galaxy.offset, galaxy.distance, galaxy.values, 0) * MEGAPARSEC) : around, true);
 }
 
 const source = cook(galaxyRecipe);
@@ -90,7 +87,7 @@ describe('searching only the cells that can win', () => {
       const expected = fullRoom(voyage);
       fullTime += performance.now() - before;
       before = performance.now();
-      const got = inside.measureRoom();
+      const got = inside.pace.measureRoom();
       prunedTime += performance.now() - before;
       // Measured in two parts, so the last digit may round differently.
       expect(Math.abs(got / expected - 1) < 1e-14, `${got} is not ${expected} at ${at}`).toBe(true);
@@ -102,7 +99,7 @@ describe('searching only the cells that can win', () => {
       const whole = fullFind(galaxies, at, true, counted);
       counts.full += scored;
       scored = 0;
-      const beat = (Math.min(room(nearest(real, position), position), 60 * MEGAPARSEC) / MEGAPARSEC) * (1 + 1e-6);
+      const beat = (inside.pace.realRoom(true) / MEGAPARSEC) * (1 + 1e-6);
       const found = galaxies.find(at, true, counted, (distance) => distance * 2.5 * (1 - 1e-6), beat);
       counts.pruned += scored;
       const value = (one: Found) => pace(...one.offset, one.distance, one.values, 0);
@@ -150,10 +147,10 @@ describe('searching only the cells that can win', () => {
       place(base);
       const around = galaxies.find(base, true, (_x, _y, _z, distance) => distance);
       if (around) {
-        inside.visit(around, 'galaxy');
-        for (const visit of inside.visits) visit.progress = visit.paced = random();
+        inside.visits.visit(around, 'galaxy');
+        for (const visit of inside.visits.list) visit.progress = visit.paced = random();
         for (let i = 0; i < 50; i++) { place(base.map((v) => v + (random() - 0.5) * 2) as unknown as Vec3); counts.visited++; check(); }
-        inside.visits.length = 0;
+        inside.visits.list.length = 0;
       }
     }
 

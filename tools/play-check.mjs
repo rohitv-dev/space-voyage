@@ -63,11 +63,11 @@ await withGame(async (open) => {
   await typed('mmm');
   expect('M is typed, and leaves the list open', await list.count() === 1 && await box.inputValue() === 'mmm');
   await typed('xqzvw');
-  expect('a nonsense name shows a message', (await page.getByRole('status').innerText()).startsWith('Nothing found'));
+  expect('a nonsense name shows a message', (await list.getByRole('status').innerText()).startsWith('Nothing found'));
   await page.keyboard.press('Escape');
   expect('Escape closes the list', await list.count() === 0);
-  await page.locator('#find').click();
-  expect('the button opens the list', await list.count() === 1 && !await page.locator('#find').isVisible());
+  await page.getByRole('button', { name: 'Destinations', exact: true }).click();
+  expect('the button opens the list', await list.count() === 1);
   await typed('jupitre');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(200);
@@ -108,6 +108,7 @@ await withGame(async (open) => {
   const home = await open('');
   const ready = () => home.waitForFunction(() => window.voyage || window.voyageError, null, { timeout: 60000 });
   const place = () => home.evaluate(() => window.voyage.place());
+  expect('a first visit asks where to go', await home.locator('#start').isVisible());
   const veiled = () => home.locator('#veil.on').count();
   const arrived = async () => {
     await home.waitForTimeout(600); // the fade, and the start of the jump
@@ -118,6 +119,7 @@ await withGame(async (open) => {
   await home.getByRole('button', { name: 'Jump to Saturn', exact: true }).click();
   expect('a jump fades to black', await veiled() === 1);
   await arrived();
+  expect('a jump answers the first choice', !await home.locator('#start').isVisible());
   expect('Jump arrives at Saturn', (await place()).near === 'Saturn', (await place()).near);
   await home.screenshot({ path: `${out}/jumped-saturn.png` });
   await home.keyboard.press('KeyM');

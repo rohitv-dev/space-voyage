@@ -1,0 +1,179 @@
+import type { Hand } from '../flight/input';
+import { Gestures, listenToPointer } from './pointer';
+import { onPress } from './press';
+import type { Speed } from './speed';
+
+const LINGER = 4000; // milliseconds after the mouse last moved until the bar fades
+const SAID = 5000; // milliseconds that the line above it stays
+const PULSE = 1000; // milliseconds that Forward flies on a click alone, as a screen reader sends
+const NOTHING = 'Nothing there. Click a star or planet first.';
+
+const ICONS = {
+  fly: 'M5 12h13M13 6l6 6-6 6', stop: 'M7 7h10v10H7z', forward: 'M12 19V6M6 11l6-6 6 6', slower: 'M6 12h12',
+  faster: 'M6 12h12M12 6v12', destinations: 'M8 7h11M8 12h11M8 17h11M4 7h.5M4 12h.5M4 17h.5',
+  help: 'M9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 18h.01',
+};
+type Icon = keyof typeof ICONS;
+
+export interface BarActions { fly(): void; slower(): void; faster(): void; destinations(): void; help(): void }
+
+/** The buttons at the bottom, for playing with the mouse alone. */
+export class Bar {
+  private readonly says = document.createElement('p');
+  private readonly buttons = document.createElement('div');
+  private readonly pace = document.createElement('span');
+  private readonly paceName = document.createElement('span');
+  /** Opens the help card. It alone stays in sight when the bar fades. */
+  readonly helpButton: HTMLElement;
+  private readonly fly: HTMLElement;
+  private readonly slower: HTMLElement;
+  private readonly faster: HTMLElement;
+  /** Forward held with the mouse, which looks round too, or from the keyboard. */
+  private readonly mouse = new Gestures();
+  private key = false;
+  /** Flying forward for a moment, after a click alone. */
+  private pulse: ReturnType<typeof setTimeout> | undefined;
+  private jumping = false;
+  private flying?: boolean;
+  private shown = '';
+  private fading: ReturnType<typeof setTimeout> | undefined;
+  private saying: ReturnType<typeof setTimeout> | undefined;
+  /** What the line above says for some seconds, and otherwise. */
+  private said = '';
+  private hinted = '';
+
+  constructor(private readonly element: HTMLElement, actions: BarActions, private readonly speed: Speed) {
+    this.says.role = 'status';
+    this.buttons.role = 'toolbar';
+    this.buttons.ariaLabel = 'Flight controls';
+    this.pace.className = 'pace';
+    this.pace.append(this.paceName, Object.assign(document.createElement('kbd'), { textContent: '(wheel)' }));
+    this.fly = this.button('fly', 'Fly there', actions.fly, 'F');
+    const forward = this.button('forward', 'Forward', undefined, 'W');
+    this.slower = this.button('slower', 'Slower', actions.slower);
+    this.faster = this.button('faster', 'Faster', actions.faster);
+    const destinations = this.button('destinations', 'Destinations', actions.destinations, 'M');
+    this.helpButton = this.button('help', 'Help', actions.help, 'H');
+    this.helpButton.className = 'help';
+    this.helpButton.setAttribute('aria-controls', 'help');
+    // Or the press takes the keyboard from the open list, which closes it, and the click opens it again.
+    destinations.addEventListener('mousedown', (event) => event.preventDefault());
+    this.buttons.append(this.fly, forward, this.slower, this.pace, this.faster, destinations, this.helpButton);
+    element.replaceChildren(this.says, this.buttons);
+    this.holdForward(forward);
+    addEventListener('pointermove', () => this.wake());
+    addEventListener('pointerdown', () => this.wake());
+    this.buttons.addEventListener('focusin', () => this.wake());
+    this.wake();
+  }
+
+  /** The Forward button, read as the mouse and keys are. */
+  get hand(): Hand {
+    const { mouse } = this, held = () => this.key || this.pulse !== undefined;
+    return { get forward() { return mouse.forward || held(); }, take: () => mouse.take() };
+  }
+
+  /** Call it every frame. It touches the page only when something changes. */
+  show(flying: boolean, jumping: boolean): void {
+    if (jumping) this.drop();
+    if (jumping !== this.jumping) {
+      this.jumping = jumping;
+      this.element.style.visibility = jumping ? 'hidden' : '';
+    }
+    const shown = `${flying} ${this.speed.name}`;
+    if (shown === this.shown) return;
+    this.shown = shown;
+    if (flying !== this.flying) {
+      this.flying = flying;
+      this.label(this.fly, flying ? 'stop' : 'fly', flying ? 'Stop' : 'Fly there', 'F');
+    }
+    // An automatic flight keeps its own pace.
+    this.paceName.textContent = this.speed.name;
+    this.pace.ariaDisabled = String(flying);
+    this.slower.ariaDisabled = String(flying || this.speed.slowest);
+    this.faster.ariaDisabled = String(flying || this.speed.fastest);
+  }
+
+  /** Other words are where the hint would be. */
+  get covered(): boolean { return !!this.said; }
+
+  sayNothingThere(): void { this.say(NOTHING); }
+
+  /** Says it above the buttons for some seconds, in place of any hint. */
+  say(text: string): void {
+    clearTimeout(this.saying);
+    this.said = text;
+    this.write();
+    this.saying = setTimeout(() => { this.said = ''; this.write(); }, SAID);
+  }
+
+  /** Call it every frame with the hint to show, or nothing. The buttons stay while there is one. */
+  hint(text: string): void {
+    if (text === this.hinted) return;
+    this.hinted = text;
+    this.write();
+    this.wake();
+  }
+
+  private write(): void {
+    const text = this.said || this.hinted;
+    if (this.says.textContent !== text) this.says.textContent = text;
+  }
+
+  private button(icon: Icon, word: string, action: () => void = () => {}, key?: string): HTMLElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    this.label(button, icon, word, key);
+    onPress(button, action);
+    return button;
+  }
+
+  private label(button: HTMLElement, icon: Icon, word: string, key?: string): void {
+    button.ariaLabel = word;
+    if (key) button.ariaKeyShortcuts = key;
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[icon]}"/></svg><span><span class="word">${word}</span>${key ? ` <kbd>(${key})</kbd>` : ''}</span>`;
+  }
+
+  private holdForward(button: HTMLElement): void {
+    button.title = 'Hold to fly where you look';
+    // The primary button on this one does what the right one does on the view.
+    listenToPointer(button, this.mouse, undefined, (held) => (held & 1 ? 2 : 0));
+    // Space or Enter is down, or its click is still to come: Space's comes after its release.
+    let keyed = false;
+    const pressing = (event: KeyboardEvent) => event.code === 'Space' || event.key === 'Enter';
+    const release = () => { this.key = keyed = false; };
+    button.addEventListener('keydown', (event) => {
+      if (!pressing(event)) return;
+      keyed = true;
+      if (!event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) this.key = true;
+    });
+    button.addEventListener('keyup', (event) => { if (pressing(event)) this.key = false; });
+    button.addEventListener('click', (event) => {
+      if (event.detail === 0 && !keyed) {
+        clearTimeout(this.pulse);
+        this.pulse = setTimeout(() => { this.pulse = undefined; }, PULSE);
+      }
+      keyed = false;
+    });
+    button.addEventListener('blur', release);
+    addEventListener('blur', release);
+  }
+
+  /** Lets go of Forward. */
+  private drop(): void {
+    this.mouse.cancel();
+    this.key = false;
+    clearTimeout(this.pulse);
+    this.pulse = undefined;
+  }
+
+  /** Shows the bar, and fades it after a while unless it is in use. */
+  private wake(): void {
+    clearTimeout(this.fading);
+    this.buttons.classList.remove('faded');
+    this.fading = setTimeout(() => {
+      if (this.hinted || this.mouse.pressed || this.key || this.buttons.matches(':hover') || this.buttons.querySelector(':focus-visible')) this.wake();
+      else this.buttons.classList.add('faded');
+    }, LINGER);
+  }
+}

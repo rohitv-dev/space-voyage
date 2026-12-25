@@ -261,7 +261,7 @@ describe('each imagined star is drawn once', () => {
       return place;
     };
     const starA = await go(a.at, 0.8);
-    const starB = await go(b.at, 1);
+    const starB = await go(b.at, 0.6); // soon more than the light-years off at which A is forgotten
     // A is still there, whole.
     expect(voyage.visited.find((one) => one.place === starA)?.share).toBe(1);
     expect(starB).not.toBe(starA);
@@ -310,7 +310,7 @@ describe('each imagined star is drawn once', () => {
   it('joins the pace of free flight without a jolt', async () => {
     const space = newSpace(), [target] = await starsOf(space, 6, 1);
     const voyage = await beside(space, target.at, 0.015 * target.size);
-    const room = () => (voyage as unknown as { room: number }).room;
+    const room = () => (voyage as unknown as { pace: { room: number } }).pace.room;
     const open = room(), d = away(voyage, target.at);
     // A throttle so light that the speed covers the distance in a second and more.
     const gentle: FlightInput = { ...still, move: [0, 0, (0.8 * d) / (0.45 * open)] };
@@ -480,10 +480,9 @@ describe('which galaxy gets the volume', () => {
 
 /** What the pace tests reach into. */
 interface Pacing {
-  room: number;
+  pace: { room: number };
   unlooked: number;
-  visit(found: Found, kind: 'star'): Place;
-  visits: { place: Place; progress: number; paced: number; evicted: boolean }[];
+  visits: { visit(found: Found, kind: 'star'): Place; list: { place: Place; progress: number; paced: number; evicted: boolean }[] };
 }
 
 /** Far out in the disc, on the other side of the Sun from the centre: about as far from any named place as stars get. */
@@ -515,14 +514,14 @@ describe('the pace near a star far from any named place', () => {
     const voyage = await voyageAt(space, rebase(move(at, scale(OUT, LIGHT_YEAR))), at), inside = voyage as unknown as Pacing;
     const open = openAt(voyage);
     // Its radius, from a place made and dropped again.
-    const probe = inside.visit(found, 'star'), { position, radius, closest } = probe;
-    inside.visits.length = 0;
+    const probe = inside.visits.visit(found, 'star'), { position, radius, closest } = probe;
+    inside.visits.list.length = 0;
     const away = ratio ? closest * radius + open / ratio : closest * radius;
     voyage.flight = { ...voyage.flight, position: rebase(move(position, scale(OUT, away))) };
     await space.settle(voyage.flight.position);
     inside.unlooked = -Infinity; // only the test visits
     for (let i = 0; i < 1200; i++) voyage.step(still, step);
-    const place = inside.visit(found, 'star');
+    const place = inside.visits.visit(found, 'star');
     keepNear(voyage); // the small ratios are further off than a visit of its own accord stays
     return { voyage, inside, place };
   }
@@ -535,28 +534,28 @@ describe('the pace near a star far from any named place', () => {
       for (const rate of [60, 144]) {
         const { voyage, inside, place } = await near(space, found, wanted);
         const open = openAt(voyage), ratio = open / room(place, voyage.flight.position);
-        let most = 0, last = inside.room, settled = 0;
+        let most = 0, last = inside.pace.room, settled = 0;
         const frames = (seconds: number, each = (_frame: number) => {}) => {
           for (let i = 0; i < seconds * rate; i++) {
             voyage.step(still, 1 / rate);
-            most = Math.max(most, inside.room / last, last / inside.room);
-            last = inside.room;
+            most = Math.max(most, inside.pace.room / last, last / inside.pace.room);
+            last = inside.pace.room;
             each(i);
           }
         };
         expect(last / open).toBeCloseTo(1, 6);
-        frames(8, (i) => { if (!settled && inside.room < 1.01 * (open / ratio)) settled = (i + 1) / rate; });
-        expect(inside.room * ratio / open).toBeCloseTo(1, 3);
+        frames(8, (i) => { if (!settled && inside.pace.room < 1.01 * (open / ratio)) settled = (i + 1) / rate; });
+        expect(inside.pace.room * ratio / open).toBeCloseTo(1, 3);
         times.push(settled);
         // Given back halfway, asked for again, and given back for good.
-        inside.visits[0].evicted = true;
+        inside.visits.list[0].evicted = true;
         frames(0.25);
-        inside.visits[0].evicted = false;
+        inside.visits.list[0].evicted = false;
         frames(8);
-        expect(inside.room * ratio / open).toBeCloseTo(1, 3);
-        inside.visits[0].evicted = true;
+        expect(inside.pace.room * ratio / open).toBeCloseTo(1, 3);
+        inside.visits.list[0].evicted = true;
         frames(30);
-        expect(inside.room / open).toBeCloseTo(1, 2);
+        expect(inside.pace.room / open).toBeCloseTo(1, 2);
         expect(most, `${kind} at ${ratio.toExponential(1)}, ${rate} fps`).toBeLessThan(1.3);
         worst.push(`${kind} ratio ${ratio.toExponential(1)} at ${rate} fps: ${most.toFixed(3)} a frame, joined in ${settled.toFixed(2)} s`);
       }
@@ -569,21 +568,21 @@ describe('the pace near a star far from any named place', () => {
     const { space, targets: [[, found]] } = await farStars();
     const voyage = await voyageAt(space, move(sun.position, scale(OUT, LIGHT_YEAR)), sun.position), inside = voyage as unknown as Pacing;
     inside.unlooked = -Infinity; // only the test visits
-    const place = inside.visit(found, 'star');
+    const place = inside.visits.visit(found, 'star');
     keepNear(voyage);
     expect(room(place, voyage.flight.position)).toBeGreaterThan(openAt(voyage));
     voyage.step(still, 0);
-    expect(inside.visits.map((visit) => visit.paced)).toEqual([0]);
-    expect(inside.room).toBeGreaterThan(0);
+    expect(inside.visits.list.map((visit) => visit.paced)).toEqual([0]);
+    expect(inside.pace.room).toBeGreaterThan(0);
   });
 
   it('counts at once after a jump', async () => {
     const { space, targets: [[, found]] } = await farStars();
     const { voyage, inside, place } = await near(space, found, 1000);
     voyage.jumpTo(place);
-    expect(inside.visits.map((visit) => [visit.progress, visit.paced])).toEqual([[1, 1]]);
+    expect(inside.visits.list.map((visit) => [visit.progress, visit.paced])).toEqual([[1, 1]]);
     await voyage.settle();
-    expect(inside.room / room(place, voyage.flight.position)).toBeCloseTo(1, 6);
+    expect(inside.pace.room / room(place, voyage.flight.position)).toBeCloseTo(1, 6);
   });
 
   it('brakes in time with the throttle held', async () => {
@@ -601,12 +600,12 @@ describe('the pace near a star far from any named place', () => {
       for (let i = 0; i < 20 * rate; i++) {
         voyage.step(ahead, 1 / rate);
         await Promise.resolve();
-        if (!from && inside.visits.length) from = toGo();
+        if (!from && inside.visits.list.length) from = toGo();
         expect(toGo(), `${kind} at ${rate} fps`).toBeGreaterThan(0);
       }
       expect(open / (0.02 * found.reach * LIGHT_YEAR)).toBeGreaterThan(1000);
       expect(from).toBeGreaterThanOrEqual(0.5 * speed);
-      expect(inside.visits[0].paced).toBe(1);
+      expect(inside.visits.list[0].paced).toBe(1);
       // A sixth of the way at most, and the creep that the light throttle keeps up afterwards.
       expect((from - toGo()) / from, `${kind} at ${rate} fps`).toBeLessThan(1 / 6 + 0.05);
     }

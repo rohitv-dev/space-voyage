@@ -7,6 +7,12 @@ import { wgsl, wgslFn } from 'three/tsl';
 const helpers = wgsl(/* wgsl */ `
 fn squash(c: vec4f) -> vec4f { return vec4f(c.rgb / (1.0 + max(c.r, max(c.g, c.b))), c.a); }
 
+// An invalid sample (NaN or infinity) would stay in the picture, so it counts as nothing there. Tested by bits, as x != x may be dropped.
+fn sound(c: vec4f) -> vec4f {
+  let invalid = any((bitcast<vec4u>(c) & vec4u(0x7f800000u)) == vec4u(0x7f800000u));
+  return select(c, vec4f(0.0, 0.0, 0.0, 1.0), invalid);
+}
+
 // Sharp history lookup (Catmull-Rom in 5 reads), so repeated moves do not blur the picture.
 fn sampleHistory(history: texture_2d<f32>, s: sampler, uv: vec2f, size: vec2f) -> vec4f {
   let p = uv * size;
@@ -50,7 +56,7 @@ fn accumulateLayer(
   var shift = vec2f(9.0); var best = 0.0;
   for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
     let at = clamp(centre + vec2i(x, y), vec2i(0), small - 1);
-    let c = squash(textureLoad(layer, at, 0));
+    let c = squash(sound(textureLoad(layer, at, 0)));
     let d = (vec2f(centre + vec2i(x, y)) + 0.5 - q) / ratio;
     let w = exp(-1.1 * dot(d, d));
     let e = exp(-1.2 * dot(d * ratio, d * ratio));
@@ -82,6 +88,7 @@ fn accumulateLayer(
   var past = sampleHistory(history, historySampler, origin, size);
   var fresh = 0.0;
   var patience = trust;
+  var pull = 1.0; // how far the past is brought into that range
   if (trust > 1.0) {
     // Sharpening the past over and over would draw out a grid in smooth glow, so soften it as much as it was sharpened.
     past = mix(past, textureSampleLevel(history, historySampler, origin, 0.0), 0.6);
@@ -89,9 +96,12 @@ fn accumulateLayer(
     let ages = select(uv, 1.0 - uv, shift > vec2f(0.0)) / max(abs(shift), vec2f(1e-6));
     fresh = 1.0 / (1.0 + min(ages.x, ages.y));
     patience *= mix(4.0, 1.0, smoothstep(0.0, 0.4, length(shift * size)));
+    // In grain, one frame of all dark samples would pull the past down at once, and leave specks that fade only slowly.
+    pull = mix(0.2, 1.0, speed);
   }
   fresh = max(fresh, uncovered);
-  let old = clamp(past, mean - spread, mean + spread);
+  let within = clamp(past, mean - spread, mean + spread);
+  let old = select(within, mix(past, within, pull), pull < 1.0);
   let blend = max(max(1.0 / (frame + 1.0), fresh), mix((0.02 + 0.10 * nearest) / patience, 0.16, speed));
   return mix(old, mix(current, soft / softWeights, max(speed, smoothstep(0.03, 0.12, fresh))), blend);
 }`, [helpers]);

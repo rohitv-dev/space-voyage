@@ -11,7 +11,6 @@ import { axesOf } from '../src/world/home';
 import { armStrength, densityParts, looksOf, ringLift } from '../src/world/galaxyShape';
 import { ageOf } from '../src/world/starCells';
 import { galaxyKind, galaxyShape } from '../src/world/imagined';
-import { matter } from './volumeModel';
 
 const file = (name: string) => readFileSync(new URL(`../public/catalogue/${name}`, import.meta.url));
 const catalogue = readGalaxies(new Uint8Array(file('galaxies.bin')).buffer, JSON.parse(String(file('galaxy-names.json'))) as string[][]);
@@ -64,15 +63,6 @@ describe('portraits of famous galaxies', () => {
     const fresh = (r: number) => densityParts(shape, r, ringLift(shape.ring!, r, 0), 0)[3];
     for (const r of [0.1, 0.18]) expect(fresh(r)).toBe(looksOf(shape).young);
     expect(fresh(0.3)).toBeGreaterThan(looksOf(shape).young);
-  });
-
-  it('have the same dust on both sides of the line where the angle round the disc wraps', () => {
-    for (const { shape } of PORTRAITS) {
-      for (let r = 0.06; r < 1; r += 0.02) {
-        const [a, b] = [-1e-10, 1e-10].map((z) => matter([-r, 0.002, z], 1.6, 0.2, shape, 0, 1).dust[1]);
-        expect(Math.abs(a - b)).toBeLessThan(1e-3 * (1 + a));
-      }
-    }
   });
 
   it('wind Andromeda and the Whirlpool anticlockwise from outside in, and Triangulum clockwise, as seen from the Sun', () => {

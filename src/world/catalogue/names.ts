@@ -1,4 +1,4 @@
-import { matchNames, plain, TYPO, type Match } from '../../ui/search';
+import { matchNames, plain, TYPO, type Match } from '../matching';
 
 /** What a plain query asks for: the rows of a catalogue number, or words to look for in the names. */
 export type Reading = (query: string) => Match[] | { readonly words: string; readonly exactly?: boolean };

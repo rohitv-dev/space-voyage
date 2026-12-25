@@ -62,6 +62,17 @@ describe('leaving a planet for a goal behind it', () => {
   }
 });
 
+describe('leaving a planet for a star behind it', () => {
+  it('goes round it without a jolt, though such a flight sets off faster', () => {
+    const goal = goalAt(-2e7), start = at(saturn.arrival.distance, goal); // 0.13 light-years off
+    const round = fly(start, planTrip(start, goal, saturn));
+    expect(round.arrived).toBe(true);
+    expect(round.lowest).toBeGreaterThan(0.999999);
+    console.log(`far behind Saturn: sharpest ${round.sharpest.toFixed(3)}`);
+    expect(round.sharpest).toBeLessThan(0.12);
+  });
+});
+
 describe('a way round, at the body', () => {
   it('does not jump across in one frame', () => {
     const goal = { ...goalAt(0), position: move(saturn.position, [1000 * saturn.radius, 0, held]) };

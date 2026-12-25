@@ -1,5 +1,5 @@
 import { displacement, type Position } from '../space/frames';
-import { scale, type Vec3 } from '../space/vec3';
+import { add, dot, normalize, scale, type Vec3 } from '../space/vec3';
 
 /** Which way a camera looks. */
 export interface Aim {
@@ -18,3 +18,19 @@ export interface Pose extends Aim { readonly position: Position }
 /** The camera as seen from a place, in that place's radii. */
 export const from = (place: { readonly position: Position; readonly radius: number }, camera: Position): Vec3 =>
   scale(displacement(place.position, camera), 1 / place.radius);
+
+/** The direction through a point of a window, in CSS pixels from its top left. As cameraRay in Camera.ts. */
+export function rayThrough({ right, up, forward, fov }: Aim, x: number, y: number, width: number, height: number): Vec3 {
+  const tangent = Math.tan((fov * Math.PI) / 360);
+  const across = ((x / width) * 2 - 1) * ((tangent * width) / height), high = (1 - (y / height) * 2) * tangent;
+  return normalize(add(forward, add(scale(right, across), scale(up, high))));
+}
+
+/** The opposite, as screenOf there. May lie outside the window. undefined behind the camera. */
+export function onScreen({ right, up, forward, fov }: Aim, way: Vec3, width: number, height: number): { x: number; y: number } | undefined {
+  const ahead = dot(way, forward);
+  if (ahead <= 0) return undefined;
+  const tangent = Math.tan((fov * Math.PI) / 360);
+  const across = dot(way, right) / (ahead * ((tangent * width) / height)), high = dot(way, up) / (ahead * tangent);
+  return { x: (across * 0.5 + 0.5) * width, y: (0.5 - high * 0.5) * height };
+}

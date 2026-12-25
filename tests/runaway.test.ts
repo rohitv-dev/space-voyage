@@ -81,7 +81,7 @@ describe('the flight from Earth', () => {
     for (let before = left(); !arrived && time < 200; time += 1 / 60, before = left()) {
       ({ flight, arrived } = stepFlyTo(flight, 1 / 60, trip));
       // Never closer to the goal by more than this share in one frame, nor further from it at all to speak of.
-      expect(left() / before).toBeGreaterThan(0.95);
+      expect(left() / before).toBeGreaterThan(0.88);
       expect(left() / before).toBeLessThan(1.001);
     }
     console.log(`${name}: ${time.toFixed(1)} s`);

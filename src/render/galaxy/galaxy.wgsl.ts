@@ -569,6 +569,7 @@ fn traceGalaxy(
     depth += vec2f(other.at, 1.0) * (shine.r + shine.g + shine.b);
     clear *= other.clear;
   }
-  if (depth.y > 1e-7) { volumeDepth = depth.x / depth.y; }
+  // Never very near: one grain of dust close by would make its neighbours take their past from a wrong place.
+  if (depth.y > 1e-7) { volumeDepth = max(depth.x / depth.y, 0.05); }
   return vec4f(light * brightness, clear.g);
 }`, [galaxyMatter, ringStretch, companionAt, volumeDepth]);

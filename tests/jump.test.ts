@@ -183,7 +183,7 @@ describe('a load that was overtaken', () => {
   it('changes neither cells nor pace when two jumps end the wrong way round', async () => {
     const { space, answer } = late();
     const voyage = new Voyage(space, viewFromShot(shots.earth), earth);
-    const room = () => voyage['room'];
+    const room = () => voyage['pace'].room;
     const ends: (() => void)[] = [];
     const full = space.full.bind(space);
     space.full = () => new Promise((done) => { ends.push(() => void full().then(done)); });

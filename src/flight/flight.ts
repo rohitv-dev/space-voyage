@@ -9,6 +9,8 @@ export interface FlightInput {
   readonly move: Vec3; // right, up, forward
   readonly turn: Vec3; // yaw right, pitch up, roll clockwise
   readonly boost: boolean;
+  /** How much of the usual speed the player wants, 1 if left out. Never more than boost gives. */
+  readonly pace?: number;
 }
 
 export interface Flight extends Pose {
@@ -71,7 +73,7 @@ export function holdOutside(position: Position, { position: centre, radius, clos
 export function stepFlight(flight: Flight, input: FlightInput, seconds: number, near: Place, space = room(near, flight.position)): Flight {
   const { right, up, forward } = turnView(flight, input.turn);
   const wanted = add(add(scale(right, input.move[0]), scale(up, input.move[1])), scale(forward, input.move[2]));
-  const target = scale(wanted, (input.boost ? BOOST : 1) / Math.max(1, length(wanted)));
+  const target = scale(wanted, Math.min(BOOST, (input.boost ? BOOST : 1) * (input.pace ?? 1)) / Math.max(1, length(wanted)));
   const blend = 1 - Math.exp(-seconds / RESPONSE);
   const drive = add(scale(flight.drive, 1 - blend), scale(target, blend));
   const velocity = scale(drive, SPEED * space);

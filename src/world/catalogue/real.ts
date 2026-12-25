@@ -1,4 +1,4 @@
-import { plain, type Catalogue } from '../../ui/search';
+import { plain, type Catalogue } from '../matching';
 import type { CatalogueEntry, Place } from '../types';
 import type { CatalogueBlocks } from './blocks';
 import type { NameIndex } from './names';
@@ -14,6 +14,9 @@ export abstract class RealObjects implements Catalogue {
   protected abstract entry(i: number): CatalogueEntry;
   /** An object as a place to visit, with frames of its own. */
   abstract place(key: number | string): Place;
+
+  /** The light entry of an object, by its key. */
+  listing(key: number | string): CatalogueEntry { return this.entry(this.blocks.indexOf(key)); }
 
   get featured(): readonly CatalogueEntry[] { return (this.listed ??= this.always.map((name) => this.byName(name)).filter((one) => !!one)); }
 

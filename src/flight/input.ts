@@ -1,34 +1,41 @@
 import type { FlightInput } from './flight';
 
-const LOOK = 0.0025; // radians per pixel dragged
+export const LOOK = 0.0025; // radians per pixel dragged
 const ROLL = 0.9; // radians per second
 
-/** Listens to mouse and keyboard. Call the result once per frame. */
-export function flightInput(element: HTMLElement): (seconds: number) => FlightInput {
+/** A mouse or button that flies forward while held, and looks round by the pixels it was moved. */
+export interface Hand {
+  readonly forward: boolean;
+  take(): readonly [number, number];
+}
+
+/** Listens to the keyboard, and reads the hands. Call the result once per frame. */
+export function flightInput(hands: readonly Hand[]): (seconds: number) => FlightInput {
   const held = new Set<string>();
-  let yaw = 0, pitch = 0;
   addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    // On a button, a box or a fold, Space is theirs.
+    if (event.code === 'Space' && (event.target as Element).closest?.('button, input, summary')) return;
     held.add(event.code);
     if (event.code === 'Space') event.preventDefault();
   });
   addEventListener('keyup', (event) => held.delete(event.code));
   addEventListener('blur', () => held.clear());
-  element.addEventListener('pointerdown', (event) => element.setPointerCapture(event.pointerId));
-  element.addEventListener('pointermove', (event) => {
-    if (!element.hasPointerCapture(event.pointerId)) return;
-    yaw += event.movementX * LOOK;
-    pitch -= event.movementY * LOOK;
-  });
 
   const axis = (positive: string, negative: string) => Number(held.has(positive)) - Number(held.has(negative));
   return (seconds) => {
+    let yaw = 0, pitch = 0;
+    for (const hand of hands) {
+      const [x, y] = hand.take();
+      yaw += x * LOOK;
+      pitch -= y * LOOK;
+    }
+    const forward = Number(hands.some((hand) => hand.forward));
     const input: FlightInput = {
-      move: [axis('KeyD', 'KeyA'), axis('Space', 'KeyC'), axis('KeyW', 'KeyS')],
+      move: [axis('KeyD', 'KeyA'), axis('Space', 'KeyC'), Math.min(1, axis('KeyW', 'KeyS') + forward)],
       turn: [yaw, pitch, axis('KeyE', 'KeyQ') * ROLL * seconds],
       boost: held.has('ShiftLeft') || held.has('ShiftRight'),
     };
-    yaw = pitch = 0;
     return input;
   };
 }

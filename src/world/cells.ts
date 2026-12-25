@@ -147,15 +147,23 @@ export abstract class ObjectStream {
   /**
    * The object with the lowest score, among those that show and score under beat. near: look only in the camera's own
    * slots and those beside them. atLeast: the lowest score that any object this far away or further can have. With it,
-   * slots that cannot win are left unread. Of equal scores, the object in the earliest slot wins either way.
+   * slots that cannot win are left unread. Of equal scores, the object in the earliest slot wins either way. wanted: whether
+   * to read a slot at all, by the ball about its box, the middle measured from the camera.
    */
-  find(at: Vec3, near: boolean, score: Score, atLeast?: (distance: number) => number, beat = Infinity): Found | undefined {
+  find(
+    at: Vec3, near: boolean, score: Score, atLeast?: (distance: number) => number, beat = Infinity,
+    wanted?: (x: number, y: number, z: number, radius: number) => boolean,
+  ): Found | undefined {
     let best = beat, found = -1;
     const slots = this.line(at, near, atLeast);
     for (let k = 0; k < slots; k++) {
       if (this.bounds[k] > best) break; // and so are all those after it
       const i = this.order[k], width = this.widths[i], most = this.searched(i, at, near);
       const cx = this.corners[3 * i] - at[0], cy = this.corners[3 * i + 1] - at[1], cz = this.corners[3 * i + 2] - at[2];
+      if (wanted) {
+        const hx = this.spans[3 * i] / 2, hy = this.spans[3 * i + 1] / 2, hz = this.spans[3 * i + 2] / 2;
+        if (!wanted(cx + hx, cy + hy, cz + hz, Math.sqrt(hx * hx + hy * hy + hz * hz))) continue;
+      }
       for (let n = 0; n < this.capacity; n++) {
         const start = (i * this.capacity + n) * STRIDE;
         if (!this.data[start + 3]) break; // objects come first, then empty room

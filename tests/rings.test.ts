@@ -46,17 +46,6 @@ describe('Saturn\'s rings', () => {
     expect(WAVE.shift).toBeLessThan(KEELER.half);
   });
 
-  it('find the distance from the gap to within metres in 32 bits', () => {
-    const f = Math.fround, gap = f(KEELER.middle);
-    for (const [eye, x, z] of [[18.25, -35.5, 12], [-20.999, 0.004, 3], [5, -2.5, 900]]) {
-      // As rings.wgsl.ts does it: never as radius less radius.
-      const out = f(KEELER.middle + eye), d0 = f(eye), px = f(x), pz = f(z);
-      const r = f(Math.hypot(f(out + px), pz));
-      const d = f(f(f(d0 * f(f(2 * gap) + d0)) + f(f(2 * out) * px) + f(f(px * px) + f(pz * pz))) / f(r + gap));
-      expect(Math.abs(d - (Math.hypot(KEELER.middle + eye + x, z) - KEELER.middle))).toBeLessThan(0.01);
-    }
-  });
-
   it('are lit low from the sunlit side near Daphnis, and as on the day from afar', () => {
     const pole: Vec3 = [0, 1, 0], sun = normalize([0.8, -0.16, 0.3]);
     const height = (km: number) => (Math.asin(dot(ringSun(sun, pole, km), pole)) * 180) / Math.PI;

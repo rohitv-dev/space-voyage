@@ -314,7 +314,7 @@ describe('being near the Magellanic Clouds, as from Earth', () => {
     expect(voyage.visited[0].share).toBe(1);
     expect(voyage.near).toBe(earth);
     expect(whereabouts(voyage.places, voyage.flight.position).name).toBe('Earth');
-    const room = (one: Voyage) => (one as unknown as { room: number }).room;
+    const room = (one: Voyage) => (one as unknown as { pace: { room: number } }).pace.room;
     expect(room(voyage)).toBe(room(plain));
     // It is listed once, with the galaxies.
     const far = groupPlaces(listed(voyage.places, names)).find((group) => group.title === 'Far away')!.places.map((one) => one.name);

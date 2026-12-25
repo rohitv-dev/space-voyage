@@ -9,7 +9,7 @@ import type { Camera } from '../Camera';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
 import type { Detail } from '../quality';
 import { from } from '../view';
-import { Volume, type Ray } from '../Volume';
+import { Volume, type Ray, type volumePictures } from '../Volume';
 import { traceTrail } from './trail.wgsl';
 
 /** The surface brightness of a middling stretch of the trail. Faint, as it is. */
@@ -29,7 +29,9 @@ export class TrailLayer implements Layer {
   /** Follows one ray through the trail and its shock (traceTrail), for whoever draws it without past frames. */
   readonly trace: (ray: Omit<Ray, 'eye'> & { readonly eye: Node<'vec3'>; readonly pixel: Node<'float'> }) => Node<'vec4'>;
 
-  constructor(renderer: WebGPURenderer, private readonly camera: Camera, clouds: Data3DTexture) {
+  constructor(
+    renderer: WebGPURenderer, private readonly camera: Camera, clouds: Data3DTexture, pictures: ReturnType<typeof volumePictures>,
+  ) {
     const table = new DataTexture(trailShape.table, STRETCHES, ROWS, RGBAFormat, FloatType);
     table.needsUpdate = true;
     const noise = texture3D(clouds), brightness = uniform(BRIGHTNESS);
@@ -39,7 +41,7 @@ export class TrailLayer implements Layer {
     this.volume = new Volume(renderer, camera, 'trail', (ray) => {
       const light = this.trace({ ...ray, pixel: camera.pixelAngle });
       return light.mul(vec4(vec3(this.exposure), 1));
-    });
+    }, pictures);
   }
 
   prepare(target: RenderTarget): Promise<void> { return this.volume.prepare(target); }

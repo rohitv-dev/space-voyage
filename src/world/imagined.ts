@@ -14,6 +14,9 @@ import type { Body, Place } from './types';
 const code = ({ id }: Found) =>
   (id.from === 'cells' ? mixSeed(id.level, id.x, id.y, id.z, id.index) : 0).toString(36).toUpperCase().slice(0, 5);
 
+/** What an imagined star or galaxy is called. */
+export const imaginedName = (kind: 'star' | 'galaxy', found: Found): string => `${kind === 'star' ? 'Star' : 'Galaxy'} ${code(found)}`;
+
 /** The colour of a star's light, seen from afar. heat: 0 orange, 1 blue. The same as in placeCellStar (render/cells/StarLayer.ts). */
 export function starTint(heat: number): Vec3 {
   const mix = (a: Vec3, b: Vec3, t: number) => add(scale(a, 1 - t), scale(b, t));
@@ -34,7 +37,7 @@ export function starGlow(colour: Vec3, { luminosity, reach }: NonNullable<Body['
 export function starPlace(at: Position, found: Found): Place {
   const [, , , luminosity, heat, own] = found.values;
   return {
-    name: `Star ${code(found)}`, origin: 'imagined', position: starFrame(at), radius: 7e8 * (0.6 + 1.6 * own + 2 * heat * heat), closest: 1.3,
+    name: imaginedName('star', found), origin: 'imagined', position: starFrame(at), radius: 7e8 * (0.6 + 1.6 * own + 2 * heat * heat), closest: 1.3,
     arrival: { distance: 6, elevation: 0.1 }, body: { kind: 'star', colour: starTint(heat), seed: Math.floor(own * 1e6), glow: { luminosity, reach: found.reach } },
   };
 }
@@ -75,7 +78,7 @@ export function galaxyPlace(at: Position, found: Found): Place {
   const [, , , , radius, height, turn, own] = found.values;
   const axis = galaxyAxis(height, turn);
   return {
-    name: `Galaxy ${code(found)}`, origin: 'imagined', position: galaxyFrame(at, radius), radius: radius * MEGAPARSEC, closest: 0,
+    name: imaginedName('galaxy', found), origin: 'imagined', position: galaxyFrame(at, radius), radius: radius * MEGAPARSEC, closest: 0,
     axis, arrival: GALAXY_ARRIVAL, galaxy: galaxyShape(own, axis),
   };
 }

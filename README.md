@@ -26,16 +26,32 @@ What is real, and what is not:
 
 ## Controls
 
+With the mouse alone:
+
+| Mouse | Action |
+| --- | --- |
+| Click a star or planet | Select it: its name, distance and a Fly there button |
+| Double click | Fly there at once |
+| Drag | Look around, also during an automatic flight |
+| Hold the right button | Fly forward, and move the mouse to steer |
+| Wheel | Fly faster or slower |
+
+The buttons at the bottom do the rest: Fly there or Stop, Forward (hold it), Slower and Faster, Destinations and Help.
+
+A first visit asks where you would like to go: Saturn, a black hole, or nowhere yet. Moving the ship answers that too. Short hints above the buttons then tell what you have not tried. The Help button, which stays when the others fade, shows how to play, with all keys and the settings.
+
+With the keyboard:
+
 | Key | Action |
 | --- | --- |
 | M | Find a destination. Enter flies there, Shift+Enter or its Jump button goes at once |
-| Drag | Look around, also during an automatic flight |
 | W A S D | Fly, or take over from an automatic flight |
 | Space / C | Up / down, or take over |
 | Q / E | Roll |
 | Shift | Fly faster |
 | F | Fly to what you look at, or stop |
-| Esc | Stop an automatic flight |
+| B | Fly to the black hole of the galaxy you are in |
+| Esc | Stop an automatic flight, close the help, or clear the selection |
 | H | Show or hide the help |
 | G | Change quality |
 | P | Show performance |

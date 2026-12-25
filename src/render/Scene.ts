@@ -18,6 +18,7 @@ import { GalaxyLayer } from './galaxy/GalaxyLayer';
 import { Finish } from './post/Finish';
 import type { Detail } from './quality';
 import { TrailLayer } from './trail/TrailLayer';
+import { volumePictures } from './Volume';
 
 /** Everything that is drawn: a list of layers, furthest first, then the finish that turns their light into a picture. */
 export class Scene {
@@ -40,10 +41,11 @@ export class Scene {
     this.hole = new BlackHoleLayer(renderer, this.camera, this.lens, stars, sagittariusA, [{ place: quasar, axes: quasarJet.axes }]);
     this.galaxy = new GalaxyLayer(renderer, this.camera, this.lens.noise);
     this.web = new WebLayer(renderer, this.camera, space);
-    this.trail = new TrailLayer(renderer, this.camera, this.lens.noise);
+    const shared = volumePictures(); // the trail and the jet are 2 billion light-years apart, so never show together
+    this.trail = new TrailLayer(renderer, this.camera, this.lens.noise, shared);
     this.bodies = new BodiesLayer(renderer, this.camera, this.lens.noise);
     this.runaway = new RunawayLayer(renderer, this.camera, this.lens, space, this.web, this.trail);
-    this.jet = new JetLayer(renderer, this.camera, quasar, quasarJet, this.lens.noise);
+    this.jet = new JetLayer(renderer, this.camera, quasar, quasarJet, this.lens.noise, shared);
     this.rings = new RingsLayer(renderer, this.camera, this.lens.noise, saturn, daphnis);
     this.bodies.relight = (place) => this.rings.lightOf(place);
     this.layers = [this.web, this.galaxy, this.trail, new StarLayer(renderer, this.camera, space), this.runaway, this.hole, this.jet, this.bodies, this.rings];
@@ -77,9 +79,10 @@ export class Scene {
     this.galaxy.hide(this.bodies.hides); // no need to trace what a planet hides
     this.trail.hide(this.bodies.hides);
     const first = Math.max(0, presence.lastIndexOf('cover')); // whatever lies behind it stays hidden
-    // A galaxy that is not drawn must not come back with old frames.
+    // A galaxy or jet that is not drawn must not come back with old frames.
     if (first > this.layers.indexOf(this.galaxy)) this.galaxy.reset();
     if (first > this.layers.indexOf(this.trail)) this.trail.reset();
+    if (first > this.layers.indexOf(this.jet)) this.jet.reset();
     renderer.setRenderTarget(finish.target);
     // Alpha says how much glow may show. A covering black hole sets its own; planets and stars leave it alone.
     const hole = this.layers[first] === this.hole || this.layers[first] === this.runaway;

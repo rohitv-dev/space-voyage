@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseTier, detail, drawSize, QualityControl, tiers } from '../src/render/quality';
+import { chooseTier, detail, drawSize, QualityControl, tierNames, tiers } from '../src/render/quality';
 
 const run = (control: QualityControl, seconds: number, ms: (level: number) => number) => {
   for (let t = 0; t < seconds; ) { const step = ms(control.level); control.frame(step); t += step / 1000; }
@@ -23,6 +23,16 @@ describe('quality', () => {
     expect(detail(tiers.high, 1)).toMatchObject({ share: 0.5, steps: 48 });
     expect(detail(tiers.high, 0.5)).toMatchObject({ share: 0.34, steps: 48 });
     expect(detail(tiers.high, 0)).toMatchObject({ share: 0.34, steps: 32 });
+  });
+
+  it('is all there on the high tier at full level, and loses something at every step down', () => {
+    expect(detail(tiers.high, 1)).toMatchObject({ bumps: 1, pairs: 1 });
+    expect(detail(tiers.high, 0.875)).toMatchObject({ bumps: 0, pairs: 0.875 });
+    expect(detail(tiers.high, 0)).toMatchObject({ bumps: 0, pairs: 0 });
+    expect(detail(tiers.medium, 1).bumps).toBe(1);
+    expect(detail(tiers.medium, 1).pairs).toBeLessThan(1);
+    expect(detail(tiers.low, 1).bumps).toBe(0);
+    for (const name of tierNames) expect(detail(tiers[name], 0.875).bumps).toBe(0);
   });
 
   it('keeps full detail on a fast card, even with a rare slow frame', () => {
