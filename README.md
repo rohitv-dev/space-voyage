@@ -24,6 +24,15 @@ What is real, and what is not:
 
 **Play it:** https://rohitv-dev.github.io/space-voyage/ (needs a current Chrome or Edge on a computer)
 
+| | |
+| --- | --- |
+| ![The black hole Sagittarius A* and its glowing disc](docs/images/sagittarius-a.jpg) | ![The Whirlpool Galaxy seen close up](docs/images/whirlpool.jpg) |
+| Sagittarius A* | The Whirlpool Galaxy |
+| ![The Milky Way seen from outside](docs/images/milky-way.jpg) | ![The white star Sirius](docs/images/sirius.jpg) |
+| The Milky Way from outside | Sirius |
+| ![Saturn and its rings](docs/images/saturn.jpg) | ![The Earth against the stars](docs/images/earth.jpg) |
+| Saturn | Earth |
+
 ## Controls
 
 With the mouse alone:
