@@ -10,6 +10,8 @@ import { leftGalaxy, rbh1, runawayTrail, trailLine, trailShape } from '../world/
 import type { Place } from '../world/types';
 import { quasar } from '../world/quasar';
 import { lastCrossing, oj287 } from '../world/oj287';
+import { PELE } from '../render/bodies/visible';
+import { ORBITS_MOVE } from '../world/orbiting';
 import { glimpse, glimpseHole } from '../world/glimpse17775';
 import { cartwheel, hoag } from '../world/ringGalaxies';
 import { wayTo } from '../world/clock';
@@ -146,7 +148,7 @@ function overStorm(): Shot {
 /** Io from the sunlit side, turned so that Pele is just behind its edge and the plume stands against the sky. */
 function besidePele(): Shot {
   const io = planet('Io'), [up, out, across] = basis(io), degrees = 180 / Math.PI;
-  const pele = wayTo(io, -18.7, 104.7 + io.body!.meridian! * degrees, 0);
+  const pele = wayTo(io, PELE[0], PELE[1] + io.body!.meridian! * degrees, 0);
   const way = normalize(sub(sub(out, scale(pele, dot(out, pele))), scale(pele, 0.12)));
   return {
     place: io, clock: 0, distance: 3.6, elevation: Math.asin(dot(way, up)) * degrees,
@@ -223,7 +225,7 @@ function acrossAxis(place: Place, distance: number) {
 /** The clock a few seconds after the second hole of OJ 287 has gone through the disc for the first time. */
 const PUNCHED = (() => {
   let clock = 30;
-  while (lastCrossing(clock).age > 4) clock += 1;
+  while (ORBITS_MOVE && lastCrossing(clock).age > 4) clock += 1; // nothing crosses while all stands still
   return clock - lastCrossing(clock).age + 4;
 })();
 

@@ -11,6 +11,7 @@ import { runawayHome } from '../../world/runaway';
 import { fullGivesWay } from '../../world/space';
 import { cameraRay, type Camera } from '../Camera';
 import { BLUE_SIZE, blueNoiseTexture } from '../blueNoise';
+import { ADDED_LIGHT } from '../addedLight';
 import { compileQuad } from '../compileQuad';
 import { haltonOffset } from '../jitter';
 import type { Lens } from '../blackhole/lightTable';
@@ -230,10 +231,7 @@ export class SiteSky {
 
   /** One pass of a volume seen from the middle: the trail and its shock, or a pulsar's cloud. */
   private passMaterial(along: readonly Node<'vec3'>[], trace: TrailLayer['trace']): MeshBasicNodeMaterial {
-    const material = new MeshBasicNodeMaterial({
-      transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
-      depthTest: false, depthWrite: false,
-    });
+    const material = new MeshBasicNodeMaterial({ ...ADDED_LIGHT });
     material.outputNode = Fn(() => {
       const light = trace({
         eye: uniform(new Vector3()), ray: turned(this.faceRay(), along), pixel: uniform((2 * FACE_SCALE) / FACE),
@@ -245,10 +243,7 @@ export class SiteSky {
   }
 
   private clusterMaterial(): MeshBasicNodeMaterial {
-    const material = new MeshBasicNodeMaterial({
-      transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
-      depthTest: false, depthWrite: false,
-    });
+    const material = new MeshBasicNodeMaterial({ ...ADDED_LIGHT });
     material.outputNode = Fn(() => {
       const glow = clusterGlow({ ray: this.faceRay(), centre: vec3(0, 0, 0), size: this.clusterSize }) as unknown as Node<'float'>;
       return vec4(this.clusterLight.mul(glow), 1);

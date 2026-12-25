@@ -7,13 +7,14 @@
  * picture and its diagram: the shells' radii, the way the hole faces, the middle's pinwheel, the wisps around, and the colours, which are of infrared light. The
  * orbit's way on the sky, the shells' ripples and the stars' places and surfaces are imagined.
  */
-import { createFrame, move, type Position } from '../space/frames';
+import { move, type Position } from '../space/frames';
 import { AU, KM, PARSEC, SOLAR_RADIUS } from '../space/units';
-import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
+import { add, cross, dot, normalize, scale, type Vec3 } from '../space/vec3';
 import { luminosityOf } from './brightness';
-import { celestial } from './directions';
+import { celestial, skyNorth } from './directions';
 import { nebulaRadius, setNebula, type NebulaShape } from './nebula';
-import type { Body, Place } from './types';
+import type { Body, Nebulous, Place } from './types';
+import { systemFrames } from './universe';
 
 export const APEP = { parsecs: 2400, inclination: 24, angle: 100, hole: { angle: 348, fromSight: 55 } } as const;
 
@@ -41,7 +42,7 @@ export const APEP_SHELLS: NebulaShape = {
 export function apep(sunAt: Position) {
   // 16h 00m 50.5s, -51 42 45.
   const sight = celestial((16 + 50.5 / 3600) * 15, -(51 + 42 / 60 + 45 / 3600));
-  const pole = celestial(0, 90), north = normalize(sub(pole, scale(sight, dot(pole, sight)))), east = cross(north, sight);
+  const north = skyNorth(sight), east = cross(north, sight);
   const radians = (degrees: number) => (degrees * Math.PI) / 180;
   /** A direction so far from the way to us, leaning to this position angle. */
   const from = (angle: number, position: number): Vec3 => add(
@@ -53,10 +54,9 @@ export function apep(sunAt: Position) {
   const [radii, grow, way, rest] = APEP_SHELLS.numbers;
   const nebula = setNebula({ ...APEP_SHELLS, numbers: [radii, grow, [dot(cut, x), dot(cut, y), dot(cut, z), way[3]], rest] }, axis);
 
-  const system = createFrame('system', AU, 1e6, move(sunAt, scale(sight, APEP.parsecs * PARSEC)));
-  const near = createFrame('local', KM, 1e12, { frame: system, offset: [0, 0, 0] });
+  const { near } = systemFrames(move(sunAt, scale(sight, APEP.parsecs * PARSEC)));
   const position: Position = { frame: near, offset: [0, 0, 0] };
-  const cloud: Place = {
+  const cloud: Nebulous = {
     name: 'Apep', aliases: ['WR 70-16', '2XMM J160050.7-514245', 'pinwheel'], origin: 'handcrafted', position,
     radius: nebulaRadius(APEP_SHELLS), closest: 0, axis, nebula,
     // From the Sun's side, as in Webb's picture.

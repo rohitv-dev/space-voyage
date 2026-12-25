@@ -3,11 +3,11 @@
  * A few holes are real; the rest are imagined, by rules from measurements.
  */
 import { horizonRadiusMetres, INNERMOST_STABLE_ORBIT } from '../physics/orbits';
-import { createFrame, displacement } from '../space/frames';
-import { AU, KM, MEGAPARSEC } from '../space/units';
-import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
+import { displacement } from '../space/frames';
+import { MEGAPARSEC } from '../space/units';
+import { add, cross, normalize, scale, type Vec3 } from '../space/vec3';
 import { bareHole, PACE } from './blackHoles';
-import { celestial, sidesOf } from './directions';
+import { sidesOf, skyNorth } from './directions';
 import { smooth } from '../space/smooth';
 import { type GalaxyShape } from './galaxyShape';
 import { WORLD_SEED } from './home';
@@ -18,7 +18,7 @@ import { DISC_GALAXY, discPlane, discView, NUCLEUS } from './nucleus';
 import type { Jet } from './quasar';
 import { mixSeed, seededRandom } from './random';
 import type { BlackHole, Place } from './types';
-import { sunInUniverse, universe } from './universe';
+import { sunInUniverse, systemFrames, universe } from './universe';
 
 const SALT = 0x686f; // chosen
 /** An exponential ball of light of scale b has half its light, seen on the sky, within about this many b. */
@@ -109,7 +109,7 @@ export function axesAlong(axis: Vec3): readonly [Vec3, Vec3, Vec3] {
 /** The way from a hole that points so on our sky. place: the galaxy it is in. */
 function skyAxis({ position }: Place, { positionAngle, fromSight }: typeof M87_SKY): Vec3 {
   const sight = normalize(displacement({ frame: universe, offset: sunInUniverse }, position));
-  const north = celestial(0, 90), up = normalize(sub(north, scale(sight, dot(north, sight)))), east = cross(up, sight);
+  const up = skyNorth(sight), east = cross(up, sight);
   const angle = (positionAngle * Math.PI) / 180, tilt = (fromSight * Math.PI) / 180;
   const aside = add(scale(up, Math.cos(angle)), scale(east, Math.sin(angle)));
   return add(scale(sight, -Math.cos(tilt)), scale(aside, Math.sin(tilt)));
@@ -214,8 +214,7 @@ const inWords = (suns: number) => (suns >= 1e9 ? `${suns / 1e9} billion` : `${su
 
 /** A galaxy's hole as a place at its centre, with frames of its own inside the galaxy's. Make it once for each visit. */
 export function holePlace(galaxy: Place, { axis, way, measured, blackHole, jet }: Hole): Place {
-  const system = createFrame('system', AU, 1e6, galaxy.position);
-  const near = createFrame('local', KM, 1e12, { frame: system, offset: [0, 0, 0] });
+  const { near } = systemFrames(galaxy.position);
   return {
     name: `${galaxy.name}'s black hole`, origin: measured ? 'catalogue' : 'imagined', position: { frame: near, offset: [0, 0, 0] },
     radius: horizonRadiusMetres(blackHole.solarMasses), closest: 1.6, axis, blackHole, jet,

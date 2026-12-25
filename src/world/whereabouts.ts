@@ -53,7 +53,7 @@ export function whereabouts(places: readonly Place[], at: Position, before?: Pla
       if (!is(place)) continue;
       const distance = length(displacement(place.position, at)), held = place === before;
       if (distance > limit(place) * (held ? HOLD : 1) || (place.orbit && distance > PLANET_SEEN)) continue;
-      // A lone hole, one inside a cloud and a star of a pair say nothing from further off.
+      // A lone hole, one inside a cloud and a star of a pair say nothing from beyond their speaksWithin.
       if (place.speaksWithin && (place.unseen || place.body || place.shrouded) && distance > place.speaksWithin) continue;
       const value = rank(place, at, distance) / (held ? HOLD : 1);
       if (value < least) { least = value; best = place; }

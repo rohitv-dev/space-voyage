@@ -3,13 +3,13 @@
  * stands still, as with the small black holes. Orbit: period arXiv 2603.20768; separation (6.6e11 cm), mass, inclination
  * and star arXiv 1406.6138, inclination 85.1 from MDPI Universe 11, 381, which also has the disc's tilt.
  */
+import { skyNorth } from './directions';
 import type { Position } from '../space/frames';
 import { KM, SOLAR_RADIUS } from '../space/units';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { PACE } from './blackHoles';
 import { luminosityOf } from './brightness';
 import { FASTER } from './clock';
-import { celestial } from './directions';
 import { ORBITS, orbitTo, RADII, type Orbiting } from './orbiting';
 import { SMALL_DISC_LOOK } from './smallHoles';
 import type { Fed, Place } from './types';
@@ -24,13 +24,13 @@ const BEND = 1;
  */
 export const SWING = { days: 35, shown: 600, lean: 20 } as const;
 /** Position angle of the orbit's pole on the sky, in degrees: chosen. */
-export const LEANS = 30;
+const LEANS = 30;
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 
 /** position: the neutron star's. sight: the unit vector from the Sun to it. */
 export function herculesX1(position: Position, sight: Vec3): { readonly companion: Place; readonly fed: Fed; readonly way: Vec3 } {
-  const pole = celestial(0, 90), north = normalize(sub(pole, scale(sight, dot(pole, sight)))), east = cross(north, sight);
+  const north = skyNorth(sight), east = cross(north, sight);
   const lean = add(scale(north, Math.cos(radians(LEANS))), scale(east, Math.sin(radians(LEANS))));
   const tilt = radians(HER.inclination);
   const normal = add(scale(sight, -Math.cos(tilt)), scale(lean, Math.sin(tilt)));

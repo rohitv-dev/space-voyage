@@ -4,14 +4,14 @@
 import { horizonRadiusMetres } from '../physics/orbits';
 import { move, type Position } from '../space/frames';
 import { LIGHT_YEAR, PARSEC } from '../space/units';
-import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
-import { celestial, sidesOf } from './directions';
+import { add, cross, scale, type Vec3 } from '../space/vec3';
+import { celestial, sidesOf, skyNorth } from './directions';
 import { herculesX1 } from './herculesX1';
 import { galaxyAxis } from './imagined';
 import { mixSeed, seededRandom } from './random';
 import { starFrame } from './solarSystem';
 import type { Place } from './types';
-import { CRAB_WIND, setWind, skyNorth, VELA_WIND, type WindShape } from './wind';
+import { CRAB_WIND, setWind, VELA_WIND, type WindShape } from './wind';
 
 export type NeutronStarKind = 'quiet' | 'young' | 'fast' | 'magnetar' | 'feeding';
 
@@ -165,7 +165,7 @@ const rounded = (value: number) => value.toLocaleString('en-GB');
 
 /** The axis of a star seen along sight, from how it lies on the sky. A tilt of 0 points at us. */
 function axisFrom(sight: Vec3, [angle, tilt]: readonly [number, number]): Vec3 {
-  const pole = celestial(0, 90), north = normalize(sub(pole, scale(sight, dot(pole, sight)))), east = cross(north, sight);
+  const north = skyNorth(sight), east = cross(north, sight);
   const aside = add(scale(north, Math.cos(radians(angle))), scale(east, Math.sin(radians(angle))));
   return add(scale(sight, -Math.cos(radians(tilt))), scale(aside, Math.sin(radians(tilt))));
 }

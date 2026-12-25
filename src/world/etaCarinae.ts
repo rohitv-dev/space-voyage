@@ -7,13 +7,14 @@
  * skirt and the red debris outside. What threw the lobes off is DISPUTED. The stars' sizes are rough, and where they
  * are in their 5.5-year orbit is imagined.
  */
-import { createFrame, move, type Position } from '../space/frames';
+import { move, type Position } from '../space/frames';
 import { AU, KM, LIGHT_YEAR, PARSEC, SOLAR_RADIUS } from '../space/units';
-import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
+import { add, cross, normalize, scale, type Vec3 } from '../space/vec3';
 import { luminosityOf } from './brightness';
-import { celestial } from './directions';
+import { celestial, skyNorth } from './directions';
 import { nebulaRadius, setNebula, type NebulaShape } from './nebula';
-import type { Body, Place } from './types';
+import type { Body, Nebulous, Place } from './types';
+import { systemFrames } from './universe';
 
 export const ETA = { parsecs: 2350, inclination: 41, angle: 130, polarAu: 22000 } as const;
 
@@ -40,17 +41,16 @@ export const HOMUNCULUS: NebulaShape = {
 export function etaCarinae(sunAt: Position) {
   // 10h 45m 03.59s, -59 41 04.3.
   const sight = celestial((10 + 45 / 60 + 3.59 / 3600) * 15, -(59 + 41 / 60 + 4.3 / 3600));
-  const pole = celestial(0, 90), north = normalize(sub(pole, scale(sight, dot(pole, sight)))), east = cross(north, sight);
+  const north = skyNorth(sight), east = cross(north, sight);
   const tilt = (ETA.inclination * Math.PI) / 180, round = (ETA.angle * Math.PI) / 180;
   const aside: Vec3 = add(scale(north, Math.cos(round)), scale(east, Math.sin(round)));
   // Towards the nearer pole.
   const axis = add(scale(sight, -Math.cos(tilt)), scale(aside, Math.sin(tilt)));
-  const system = createFrame('system', AU, 1e6, move(sunAt, scale(sight, ETA.parsecs * PARSEC)));
-  const near = createFrame('local', KM, 1e12, { frame: system, offset: [0, 0, 0] });
+  const { near } = systemFrames(move(sunAt, scale(sight, ETA.parsecs * PARSEC)));
   const position: Position = { frame: near, offset: [0, 0, 0] };
   const nebula = setNebula(HOMUNCULUS, axis), radius = nebulaRadius(HOMUNCULUS);
 
-  const cloud: Place = {
+  const cloud: Nebulous = {
     name: 'Eta Carinae', aliases: ['Homunculus', 'Homunculus Nebula', 'Eta Car', 'HD 93308'], origin: 'handcrafted', position, radius,
     closest: 0, axis, nebula, hd: 93308,
     // From the Sun's side, as in the pictures.

@@ -14,6 +14,6 @@ export function glowOf({ halfLight, glow }: ClusterShape, distance: number, pixe
   return { size, light: glow.light * exposure * (halfLight / size) ** 2 };
 }
 
-/** The brightness of the heart through its middle, from so many light-years off. */
-export const heartOf = ({ heart: { light, from, at } }: ClusterShape, distance: number): number =>
+/** The brightness of the central glow through its middle, from so many light-years off. */
+export const centreGlowOf = ({ centreGlow: { light, from, at } }: ClusterShape, distance: number): number =>
   light * (1 - smooth(...from, distance)) * smooth(...at, distance);

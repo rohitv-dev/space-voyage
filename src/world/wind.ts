@@ -141,6 +141,3 @@ export function setWind(shape: WindShape, axis: Vec3, sight: Vec3): Wind {
   const z = cross(x, axis);
   return { ...shape, axes: [x, axis, z], near: dot(z, sight) < 0 ? 1 : -1 };
 }
-
-/** North on the sky at a star, which is up in the pictures of it. */
-export const skyNorth = (sight: Vec3): Vec3 => normalize(sub(celestial(0, 90), scale(sight, dot(celestial(0, 90), sight))));

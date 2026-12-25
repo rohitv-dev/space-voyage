@@ -11,9 +11,10 @@ import { createFrame, move, type Position } from '../space/frames';
 import { AU, KM, LIGHT_YEAR, PARSEC, SOLAR_RADIUS } from '../space/units';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { luminosityOf } from './brightness';
-import { celestial } from './directions';
+import { celestial, skyNorth } from './directions';
 import { nebulaRadius, setNebula, type NebulaShape } from './nebula';
-import type { Place } from './types';
+import type { Nebulous, Place } from './types';
+import { systemFrames } from './universe';
 
 export const PDS = { parsecs: 113.06, inclination: 51.7, angle: 157 } as const;
 /** Distances from the star in au, position angles in degrees, radii in Jupiter's. */
@@ -40,7 +41,7 @@ export const PDS_DISC: NebulaShape = {
 export function pds70(sunAt: Position) {
   // 14h 08m 10s, -41 23 53.
   const sight = celestial(212.04214, -41.39804);
-  const pole = celestial(0, 90), north = normalize(sub(pole, scale(sight, dot(pole, sight)))), east = cross(north, sight);
+  const north = skyNorth(sight), east = cross(north, sight);
   const radians = (degrees: number) => (degrees * Math.PI) / 180;
   /** Across the line of sight, at this position angle. */
   const at = (angle: number): Vec3 => add(scale(north, Math.cos(radians(angle))), scale(east, Math.sin(radians(angle))));
@@ -58,10 +59,9 @@ export function pds70(sunAt: Position) {
   const [edges, ring, [dust], [, , radius, light]] = PDS_DISC.numbers;
   const nebula = setNebula({ ...PDS_DISC, numbers: [edges, ring, [dust, dot(b, x), dot(b, z), 0], [dot(c, x), dot(c, z), radius, light]] }, axis);
 
-  const system = createFrame('system', AU, 1e6, move(sunAt, scale(sight, PDS.parsecs * PARSEC)));
-  const near = createFrame('local', KM, 1e12, { frame: system, offset: [0, 0, 0] });
+  const { system, near } = systemFrames(move(sunAt, scale(sight, PDS.parsecs * PARSEC)));
   const position: Position = { frame: near, offset: [0, 0, 0] };
-  const cloud: Place = {
+  const cloud: Nebulous = {
     name: 'PDS 70', aliases: ['V1032 Centauri', 'V1032 Cen', 'planet birth'], origin: 'handcrafted', position,
     radius: nebulaRadius(PDS_DISC), closest: 0, axis, nebula,
     // From the Sun's side, as in the pictures.

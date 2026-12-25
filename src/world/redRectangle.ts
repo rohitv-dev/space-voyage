@@ -7,13 +7,14 @@
  * that picture: the rungs, the colours and how far it shows. Why it has rungs is DISPUTED. The dust ring is drawn far
  * larger than its dense part, so that it can be seen; which end leans to us, and the stars' surfaces, are imagined.
  */
-import { createFrame, move, type Position } from '../space/frames';
+import { move, type Position } from '../space/frames';
 import { AU, KM, PARSEC, SOLAR_RADIUS } from '../space/units';
-import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
+import { add, cross, normalize, scale, type Vec3 } from '../space/vec3';
 import { luminosityOf } from './brightness';
-import { celestial } from './directions';
+import { celestial, skyNorth } from './directions';
 import { nebulaRadius, setNebula, type NebulaShape } from './nebula';
-import type { Body, Place } from './types';
+import type { Body, Nebulous, Place } from './types';
+import { systemFrames } from './universe';
 
 export const RECTANGLE = { parsecs: 710, inclination: 85, angle: 13 } as const;
 
@@ -42,16 +43,15 @@ export const RED_RECTANGLE: NebulaShape = {
 export function redRectangle(sunAt: Position) {
   // 06h 19m 58.22s, -10 38 14.7.
   const sight = celestial((6 + 19 / 60 + 58.22 / 3600) * 15, -(10 + 38 / 60 + 14.7 / 3600));
-  const pole = celestial(0, 90), north = normalize(sub(pole, scale(sight, dot(pole, sight)))), east = cross(north, sight);
+  const north = skyNorth(sight), east = cross(north, sight);
   const tilt = (RECTANGLE.inclination * Math.PI) / 180, round = (RECTANGLE.angle * Math.PI) / 180;
   const aside: Vec3 = add(scale(north, Math.cos(round)), scale(east, Math.sin(round)));
   const axis = add(scale(sight, -Math.cos(tilt)), scale(aside, Math.sin(tilt)));
-  const system = createFrame('system', AU, 1e6, move(sunAt, scale(sight, RECTANGLE.parsecs * PARSEC)));
-  const near = createFrame('local', KM, 1e12, { frame: system, offset: [0, 0, 0] });
+  const { near } = systemFrames(move(sunAt, scale(sight, RECTANGLE.parsecs * PARSEC)));
   const position: Position = { frame: near, offset: [0, 0, 0] };
   const nebula = setNebula(RED_RECTANGLE, axis), radius = nebulaRadius(RED_RECTANGLE);
 
-  const cloud: Place = {
+  const cloud: Nebulous = {
     name: 'Red Rectangle', aliases: ['HD 44179', 'Red Rectangle Nebula'], origin: 'handcrafted', position, radius, closest: 0, axis, nebula,
     hip: 30089,
     // From the Sun's side, where it is an X.

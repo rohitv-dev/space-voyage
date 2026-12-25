@@ -6,7 +6,7 @@
  */
 import { horizonRadiusMetres } from '../physics/orbits';
 import { createFrame, displacement, type Position } from '../space/frames';
-import { AU, KM, LIGHT_YEAR } from '../space/units';
+import { LIGHT_YEAR } from '../space/units';
 import { add, cross, dot, scale, type Vec3 } from '../space/vec3';
 import { bareHole } from './blackHoles';
 import type { CellSource } from './cells';
@@ -17,7 +17,7 @@ import type { Home } from './home';
 import { mixSeed, seededRandom } from './random';
 import { STAR_SIZES } from './starCells';
 import type { Place } from './types';
-import { sunInUniverse, universe } from './universe';
+import { sunInUniverse, systemFrames, universe } from './universe';
 
 /** In light-years, from the hole to the galaxy. */
 export const TRAIL_LENGTH = 200000;
@@ -250,8 +250,7 @@ const axes = [back, above, cross(back, above)] as const;
 export const trailShape: TrailShape = { table: trailTable(SEED), axes };
 
 const trailFrame = createFrame('trail', LIGHT_YEAR, 4e5, { frame: universe, offset: holeAt });
-const system = createFrame('system', AU, 1e6, { frame: trailFrame, offset: [0, 0, 0] });
-const nearHole = createFrame('local', KM, 1e12, { frame: system, offset: [0, 0, 0] });
+const { near: nearHole } = systemFrames({ frame: trailFrame, offset: [0, 0, 0] });
 
 const SOLAR_MASSES = 2e7;
 

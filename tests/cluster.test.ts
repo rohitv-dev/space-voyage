@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HeartOffer } from '../src/game/heart';
 import { nearestSite, sitesOf } from '../src/render/bare/site';
 import { gatherStars } from '../src/render/bare/gather';
-import { glowOf, heartOf } from '../src/render/cluster/glow';
+import { glowOf, centreGlowOf } from '../src/render/cluster/glow';
 import { move } from '../src/space/frames';
 import { LIGHT_YEAR } from '../src/space/units';
 import { length, scale } from '../src/space/vec3';
@@ -63,11 +63,11 @@ describe('Omega Centauri', () => {
     }
   });
 
-  it('has a white heart among its stars, and none where a flight ends or at its very middle', () => {
-    const { heart } = OMEGA_CENTAURI;
-    expect(heartOf(OMEGA_CENTAURI, 0.4 * OMEGA_CENTAURI.halfLight)).toBe(heart.light);
-    for (const distance of [0, 0.5, omega.arrival.distance * OMEGA_CENTAURI.halfLight, 17700]) expect(heartOf(OMEGA_CENTAURI, distance)).toBe(0);
-    expect(heart.size).toBeLessThan(OMEGA_CENTAURI.core);
+  it('has a white central glow among its stars, and none where a flight ends or at its very middle', () => {
+    const { centreGlow } = OMEGA_CENTAURI;
+    expect(centreGlowOf(OMEGA_CENTAURI, 0.4 * OMEGA_CENTAURI.halfLight)).toBe(centreGlow.light);
+    for (const distance of [0, 0.5, omega.arrival.distance * OMEGA_CENTAURI.halfLight, 17700]) expect(centreGlowOf(OMEGA_CENTAURI, distance)).toBe(0);
+    expect(centreGlow.size).toBeLessThan(OMEGA_CENTAURI.core);
   });
 
   it('has its stars gathered and bent round the hole, which is a candidate', () => {

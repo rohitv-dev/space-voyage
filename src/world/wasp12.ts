@@ -7,14 +7,15 @@
  * drawn out (a fifth here), its face, and where it is on its orbit. The clock runs 600 times faster than really, a year
  * in under three minutes, and at true speed close by the planet.
  */
-import { createFrame, move, type Position } from '../space/frames';
-import { AU, KM, LIGHT_YEAR, PARSEC, SOLAR_RADIUS } from '../space/units';
-import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
+import { move, type Position } from '../space/frames';
+import { AU, LIGHT_YEAR, PARSEC, SOLAR_RADIUS } from '../space/units';
+import { add, cross, dot, normalize, scale, type Vec3 } from '../space/vec3';
 import { luminosityOf } from './brightness';
-import { celestial } from './directions';
+import { celestial, skyNorth } from './directions';
 import { nebulaRadius, setNebula, type NebulaShape } from './nebula';
 import { ORBITS, orbitTo, type Orbiting } from './orbiting';
-import type { Place } from './types';
+import type { Nebulous, Place } from './types';
+import { systemFrames } from './universe';
 
 export const WASP = { parsecs: 427, au: 0.0234, days: 1.0914189, inclination: 81.8, jupiters: 1.965, suns: 1.69, faster: 600 } as const;
 const JUPITER = 7.1492e7;
@@ -46,12 +47,11 @@ export const WASP_STREAM: NebulaShape = {
 export function wasp12(sunAt: Position) {
   // 06h 30m 32.80s, +29 40 20.3.
   const sight = celestial((6 + 30 / 60 + 32.8 / 3600) * 15, 29 + 40 / 60 + 20.3 / 3600);
-  const pole = celestial(0, 90), north = normalize(sub(pole, scale(sight, dot(pole, sight))));
+  const north = skyNorth(sight);
   const tilt = (WASP.inclination * Math.PI) / 180;
   const normal = add(scale(sight, -Math.cos(tilt)), scale(north, Math.sin(tilt)));
   const p = normalize(cross(normal, sight)), q = cross(normal, p);
-  const system = createFrame('system', AU, 1e6, move(sunAt, scale(sight, WASP.parsecs * PARSEC)));
-  const near = createFrame('local', KM, 1e12, { frame: system, offset: [0, 0, 0] });
+  const { system, near } = systemFrames(move(sunAt, scale(sight, WASP.parsecs * PARSEC)));
   const position: Position = { frame: near, offset: [0, 0, 0] };
 
   const radius = WASP.jupiters * JUPITER, round = WASP.au * AU;
@@ -69,7 +69,7 @@ export function wasp12(sunAt: Position) {
   const axis = normal;
   // A little above the plane, so that the ring shows.
   const above = normalize(add(scale(sight, -1), scale(normal, 0.45)));
-  const cloud: Place = {
+  const cloud: Nebulous = {
     name: 'WASP-12', origin: 'handcrafted', position, radius: nebulaRadius(WASP_STREAM), closest: 0, axis,
     nebula: { ...setNebula(WASP_STREAM, axis), turnsTo: planetAt },
     arrival: { distance: 3.6, elevation: Math.asin(dot(above, normal)), way: above },
@@ -89,5 +89,5 @@ export function wasp12(sunAt: Position) {
       + ' worked out and its face imagined.',
     body: { kind: 'gas', colour: [0.26, 0.08, 0.055], seed: 1201, sun: position, dwarf: { shine: 0.006, heated: 0.13, stretch: STRETCH, hot: [1, 0.3, 0.06], bands: 0.2 } },
   };
-  return { cloud, star, planet, places: [cloud, star, planet] };
+  return { cloud, planet, places: [cloud, star, planet] };
 }

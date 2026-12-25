@@ -3,13 +3,14 @@
  * arXiv 1907.11291, Table 1). Both go round their common middle. The period shrinks by 2.4e-11 s each second, which is
  * left out. Which way the orbit is turned on the sky, where the stars start and their surfaces are imagined.
  */
-import { createFrame, move, type Position } from '../space/frames';
-import { AU, KM, PARSEC, SOLAR_RADIUS } from '../space/units';
-import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
+import { move, type Position } from '../space/frames';
+import { KM, PARSEC, SOLAR_RADIUS } from '../space/units';
+import { add, cross, normalize, scale, type Vec3 } from '../space/vec3';
 import { luminosityOf } from './brightness';
-import { celestial } from './directions';
+import { celestial, skyNorth } from './directions';
 import { ORBITS, orbitTo, type Orbiting } from './orbiting';
 import type { Body, Place } from './types';
+import { systemFrames } from './universe';
 
 /** Seconds, degrees between the orbit and the sky, parsecs from the Sun. */
 export const ZTF = { period: 414.7915, inclination: 84.15, parsecs: 2340, separation: 0.11218 * SOLAR_RADIUS } as const;
@@ -19,14 +20,13 @@ const HOT = { mass: 0.61, radius: 0.01562 }, COOL = { mass: 0.21, radius: 0.0314
 /** Placed from the Sun. The pair stands at the middle that both stars go round, and only they move. */
 export function closePair(sunAt: Position) {
   // 15h 39m 32.16s, +50 27 38.8, from the name.
-  const sight = celestial(234.884, 50.4608), pole = celestial(0, 90);
-  const north = normalize(sub(pole, scale(sight, dot(pole, sight))));
+  const sight = celestial(234.884, 50.4608);
+  const north = skyNorth(sight);
   const tilt = (ZTF.inclination * Math.PI) / 180;
   const normal = add(scale(sight, -Math.cos(tilt)), scale(north, Math.sin(tilt)));
   // At time 0 the two are side by side, seen from the Sun.
   const p = normalize(cross(normal, sight)), q = cross(normal, p);
-  const system = createFrame('system', AU, 1e6, move(sunAt, scale(sight, ZTF.parsecs * PARSEC)));
-  const near = createFrame('local', KM, 1e12, { frame: system, offset: [0, 0, 0] });
+  const { near } = systemFrames(move(sunAt, scale(sight, ZTF.parsecs * PARSEC)));
   const position: Position = { frame: near, offset: [0, 0, 0] };
   // By real seconds: by a pair of stars the clock runs at full pace, where one of its seconds is shown as one.
   const rate = (2 * Math.PI) / ZTF.period;

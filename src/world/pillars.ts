@@ -7,13 +7,14 @@
  * picture (https://www.astropix.org/image/esahubble/heic1501a). IMAGINED: how deep
  * each stands, their far sides, the glow behind and the young stars.
  */
-import { createFrame, move, type Position } from '../space/frames';
-import { AU, KM, LIGHT_YEAR } from '../space/units';
-import { add, cross, dot, normalize, scale, sub } from '../space/vec3';
+import { move, type Position } from '../space/frames';
+import { LIGHT_YEAR } from '../space/units';
+import { add, cross, scale, sub } from '../space/vec3';
 import { luminosityOf } from './brightness';
-import { celestial } from './directions';
+import { celestial, skyNorth } from './directions';
 import { nebulaRadius, setNebula, type NebulaShape } from './nebula';
-import type { Place } from './types';
+import type { Nebulous } from './types';
+import { systemFrames } from './universe';
 
 export const PILLARS = { lightYears: 5700, longest: 4 } as const;
 
@@ -35,9 +36,8 @@ export const TOWERS: NebulaShape = {
 export function pillars(sunAt: Position) {
   // 18h 18m 52.7s, -13 50 22.
   const sight = celestial((18 + 18 / 60 + 52.72 / 3600) * 15, -(13 + 50 / 60 + 22 / 3600));
-  const pole = celestial(0, 90), north = normalize(sub(pole, scale(sight, dot(pole, sight))));
-  const system = createFrame('system', AU, 1e6, move(sunAt, scale(sight, PILLARS.lightYears * LIGHT_YEAR)));
-  const near = createFrame('local', KM, 1e12, { frame: system, offset: [0, 0, 0] });
+  const north = skyNorth(sight);
+  const { near } = systemFrames(move(sunAt, scale(sight, PILLARS.lightYears * LIGHT_YEAR)));
   const position: Position = { frame: near, offset: [0, 0, 0] };
   const toSun = scale(sight, -1);
   // Right, up and towards home, as the picture has them: north is turned from its top.
@@ -45,7 +45,7 @@ export function pillars(sunAt: Position) {
   const right = sub(scale(west, Math.cos(turned)), scale(north, Math.sin(turned)));
   const up = add(scale(north, Math.cos(turned)), scale(west, Math.sin(turned)));
   const nebula = { ...setNebula(TOWERS, up), axes: [right, up, toSun] as const };
-  const cloud: Place = {
+  const cloud: Nebulous = {
     name: 'Pillars of Creation', aliases: ['Eagle Nebula', 'M16', 'Messier 16'], origin: 'handcrafted', position,
     radius: nebulaRadius(TOWERS), closest: 0, axis: up, nebula,
     arrival: { distance: 2.3, elevation: 0, way: toSun },

@@ -1,6 +1,6 @@
 import {
-  CustomBlending, DataTexture, FloatType, MeshBasicNodeMaterial, OneFactor, QuadMesh, RGBAFormat, Vector2, Vector3,
-  Vector4, ZeroFactor, type Node, type RenderTarget, type WebGPURenderer,
+  DataTexture, FloatType, MeshBasicNodeMaterial, QuadMesh, RGBAFormat, Vector2, Vector3,
+  Vector4, type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
 import { sampler, screenCoordinate, texture, texture3D, uniform } from 'three/tsl';
 import { displacement } from '../../space/frames';
@@ -11,10 +11,11 @@ import { HELIX_POINTS, jetPoints, turnLength, turnsAt } from '../../world/preces
 import { jetKnots, KNOTS, quasarJet, type Jet } from '../../world/quasar';
 import { nebulae, winds } from '../../world/handcrafted';
 import { runawayTrail } from '../../world/runaway';
+import { ADDED_LIGHT } from '../addedLight';
 import type { BlackHole, Place } from '../../world/types';
 import { cameraRay, type Camera } from '../Camera';
 import type { Lens } from '../blackhole/lightTable';
-import { compileQuad } from '../compileQuad';
+import { compileQuadFor } from '../compileQuad';
 import { lensFor, lensUniforms, shadowOf, type FrontLens } from '../frontLens';
 import type { Layer, Moment, Presence, RunPass, Visited } from '../Layer';
 import type { Detail } from '../quality';
@@ -120,10 +121,7 @@ export class JetLayer implements Layer {
         star: this.star, speed: this.speed,
       }) as unknown as Node<'vec4'>, pictures, true);
     }
-    const material = new MeshBasicNodeMaterial({
-      transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
-      depthTest: false, depthWrite: false,
-    });
+    const material = new MeshBasicNodeMaterial({ ...ADDED_LIGHT });
     const ray = cameraRay({ screen: screenCoordinate.xy.div(camera.size), ...camera.now, scale: camera.scale });
     const lut = texture(table);
     material.outputNode = coreGlare({
@@ -156,9 +154,7 @@ export class JetLayer implements Layer {
 
   prepare(target: RenderTarget): Promise<unknown> {
     const volumes = this.volumes.map((volume) => volume.prepare(target));
-    this.renderer.setRenderTarget(target);
-    const glare = compileQuad(this.renderer, this.screen);
-    this.renderer.setRenderTarget(null);
+    const glare = compileQuadFor(this.renderer, target, this.screen);
     return Promise.all([...volumes, glare]);
   }
 
@@ -188,7 +184,8 @@ export class JetLayer implements Layer {
     this.source = nearest;
     const { jet, galaxy, share } = nearest;
     const inside = jet.inside && galaxy ? smooth(0, 1, (1 - length(from(galaxy, pose.position))) / INWARD) : 1;
-    // A pulsar's cloud and a nebula use the same pictures. Only a visited galaxy's jet a few pixels long could show beside it.
+    // A pulsar's cloud and a nebula use the same pictures, so no jet shows beside one. The web round NGC 1275 is 40 kpc
+    // across and counts as a nebula: it hides jets within about 20 Mpc of it.
     const clouded = winds.some((place) => windShare(place, pose.position, pixelAngle.value) > 0)
       || nebulae.some((place) => nebulaShare(place, pose.position, pixelAngle.value) > 0);
     const presence = clouded ? 0 : smooth(...SHOWS, jet.length / apart / pixelAngle.value) * share * inside;

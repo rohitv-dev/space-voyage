@@ -6,11 +6,12 @@
  */
 import { createFrame, move, type Position } from '../space/frames';
 import { AU, KM, LIGHT_YEAR, SOLAR_RADIUS } from '../space/units';
-import { cross, dot, normalize, scale, sub } from '../space/vec3';
+import { cross, scale, sub } from '../space/vec3';
 import { luminosityOf } from './brightness';
-import { celestial } from './directions';
+import { celestial, skyNorth } from './directions';
 import { nebulaRadius, setNebula, type NebulaShape } from './nebula';
-import type { Place } from './types';
+import type { Nebulous, Place } from './types';
+import { systemFrames } from './universe';
 
 export const ORION = { lightYears: 1344 } as const;
 
@@ -37,14 +38,14 @@ export function orion(sunAt: Position) {
   const sightOf = (seconds: number, arcseconds: number) => celestial(((5 + 35 / 60 + seconds / 3600) * 15), -(5 + 23 / 60 + arcseconds / 3600));
   // The middle is the brightest of the stars.
   const sight = sightOf(TRAPEZIUM[0][2], TRAPEZIUM[0][3]);
-  const pole = celestial(0, 90), north = normalize(sub(pole, scale(sight, dot(pole, sight))));
+  const north = skyNorth(sight);
   const distance = ORION.lightYears * LIGHT_YEAR;
-  const system = createFrame('system', AU, 1e6, move(sunAt, scale(sight, distance)));
-  const position: Position = { frame: createFrame('local', KM, 1e12, { frame: system, offset: [0, 0, 0] }), offset: [0, 0, 0] };
+  const { system, near } = systemFrames(move(sunAt, scale(sight, distance)));
+  const position: Position = { frame: near, offset: [0, 0, 0] };
   const toSun = scale(sight, -1);
   // Right, up and towards home, as a picture of it is looked at.
   const nebula = { ...setNebula(BLISTER, north), axes: [cross(north, toSun), north, toSun] as const };
-  const cloud: Place = {
+  const cloud: Nebulous = {
     name: 'Orion Nebula', aliases: ['M42', 'Messier 42', 'Trapezium'], origin: 'handcrafted', position,
     radius: nebulaRadius(BLISTER), closest: 0, axis: north, nebula,
     arrival: { distance: 2.6, elevation: 0, way: toSun },

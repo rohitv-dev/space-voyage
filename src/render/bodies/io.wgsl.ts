@@ -1,6 +1,7 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { common } from './common.wgsl';
 import { INPUTS } from './inputs';
+import { PELE } from './visible';
 
 /** Glow of bare lava on the night side. */
 const lava = wgsl(/* wgsl */ `
@@ -66,7 +67,7 @@ const plume = wgsl(/* wgsl */ `
 // The umbrella of gas and dust over Pele, added up along the ray: thrown up from the vent, it falls in a thin dome
 // whose rim lands on the red ring. The sun lights it wherever Io's shadow does not reach.
 fn ioPlume(noise: texture_3d<f32>, s: sampler, ray: vec3f, closest: vec3f, middle: f32, hit: f32, sun: vec3f) -> vec3f {
-  let vent = ioAt(-18.7, 104.7);
+  let vent = ioAt(${PELE[0]}, ${PELE[1]});
   let centre = vent * 1.02;
   let reach = 0.46;
   let offset = closest - centre;
@@ -154,7 +155,7 @@ fn ioLight${INPUTS} {
   surface *= clamp(1.0 + 0.3 * f1.w + 0.3 * f2.y + 0.3 * f3.y + 0.3 * f4.y, 0.6, 1.4);
 
   // Pele's ring of red sulphur, ragged, and the fainter fallout within it.
-  let pele = ioAt(-18.7, 104.7);
+  let pele = ioAt(${PELE[0]}, ${PELE[1]});
   let fromPele = ioApart(p, pele) * (1.0 + 0.3 * middling.x + 0.2 * f1.y);
   let ring = (fromPele - PELE_RING) / (0.042 + 0.06 * max(broad.w, 0.0));
   let red = exp(-ring * ring) + 0.25 * (1.0 - smoothstep(0.05, PELE_RING, fromPele));
@@ -175,7 +176,7 @@ fn ioLight${INPUTS} {
   }
   // The named ones: latitude, longitude, radius and heat.
   var named = array<vec4f, 8>(
-    vec4f(12.9, 51.2, 0.055, 1.0), vec4f(-18.7, 104.7, 0.018, 1.6), vec4f(62.8, -123.5, 0.032, 1.0), vec4f(-1.5, -153.9, 0.016, 0.9),
+    vec4f(12.9, 51.2, 0.055, 1.0), vec4f(${PELE[0]}, ${PELE[1]}, 0.018, 1.6), vec4f(62.8, -123.5, 0.032, 1.0), vec4f(-1.5, -153.9, 0.016, 0.9),
     vec4f(-12.3, 117.2, 0.03, 0.5), vec4f(24.0, -115.0, 0.022, 0.7), vec4f(-20.2, -160.0, 0.02, 0.6), vec4f(45.0, 23.5, 0.035, 0.5),
   );
   for (var i = 0; i < 8; i++) {

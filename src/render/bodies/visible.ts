@@ -14,7 +14,12 @@ import { from, type Pose } from '../view';
 export const MOST = 16;
 /** How far a star's glow and Earth's air reach, in radii. The shaders fade both to nothing there. */
 export const CORONA = 6, AIR = 1.03;
-/** How far Io's plume reaches, in radii (io.wgsl.ts). */
+/** Pele, Io's great volcano: latitude and east longitude in degrees, from the side that faces Jupiter. */
+export const PELE = [-18.7, 104.7] as const;
+/**
+ * How far Io's plume reaches from the middle, in radii: the radius, the plume's height and three times the thinnest its
+ * dome is drawn (io.wgsl.ts: 1 + 0.214 + 3 * 0.016), rounded up.
+ */
 export const PLUME = 1.27;
 /** Light of a star's surface, and of a white surface in full sunlight. */
 export const STARLIGHT = 5.5, SUNLIGHT = 0.65;

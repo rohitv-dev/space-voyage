@@ -8,18 +8,18 @@
  */
 import { horizonRadiusMetres, INNERMOST_STABLE_ORBIT } from '../physics/orbits';
 import { createFrame } from '../space/frames';
-import { AU, KM, LIGHT_YEAR } from '../space/units';
+import { AU, LIGHT_YEAR } from '../space/units';
 import { add, dot, scale } from '../space/vec3';
 import { PACE } from './blackHoles';
 import { luminosityOf } from './brightness';
 import { celestial } from './directions';
 import { nebulaRadius, setNebula, type NebulaShape } from './nebula';
 import { SMALL_DISC_LOOK } from './smallHoles';
-import type { Place } from './types';
-import { sunInUniverse, universe } from './universe';
+import type { Nebulous, Place } from './types';
+import { sunInUniverse, systemFrames, universe } from './universe';
 
 /** Megaparsecs now (comoving), from the redshift. */
-export const GLIMPSE_DISTANCE = 6800;
+const GLIMPSE_DISTANCE = 6800;
 const SOLAR_MASSES = 5e6;
 
 /**
@@ -38,8 +38,7 @@ export const COCOON: NebulaShape = {
 /** Placed from the Sun: 22h 48m 54s, -44 31 07. */
 const sight = celestial((22 + 48 / 60 + 54 / 3600) * 15, -(44 + 31 / 60 + 7 / 3600));
 const frame = createFrame('quasar', LIGHT_YEAR, 4e5, { frame: universe, offset: add(sunInUniverse, scale(sight, GLIMPSE_DISTANCE)) });
-const system = createFrame('system', AU, 1e6, { frame, offset: [0, 0, 0] });
-const nearHole = createFrame('local', KM, 1e12, { frame: system, offset: [0, 0, 0] });
+const { near: nearHole } = systemFrames({ frame, offset: [0, 0, 0] });
 /** The pole of the disc: chosen. */
 const axis = celestial(0, 90);
 
@@ -54,7 +53,7 @@ export const glimpseHole: Place = {
   },
 };
 
-export const glimpse: Place = {
+export const glimpse: Nebulous = {
   name: 'GLIMPSE-17775', aliases: ['black hole star', 'little red dot'], origin: 'handcrafted',
   position: glimpseHole.position, radius: nebulaRadius(COCOON), closest: 0, axis, nebula: setNebula(COCOON, axis), heart: glimpseHole,
   arrival: { distance: 3.5, elevation: Math.asin(-dot(sight, axis)), way: scale(sight, -1) },

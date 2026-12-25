@@ -1,4 +1,4 @@
-import { add, cross, dot, normalize, scale, type Vec3 } from '../space/vec3';
+import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
 
 /** The axes of the Milky Way. Its pole matches the band of light already drawn around Sagittarius A*. */
 export const GALACTIC_POLE: Vec3 = normalize([0.42, 0.86, -0.3]);
@@ -37,6 +37,12 @@ export function celestial(rightAscension: number, declination: number): Vec3 {
 export function sidesOf(axis: Vec3): [Vec3, Vec3] {
   const first = normalize(cross(axis, Math.abs(axis[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
   return [first, cross(axis, first)];
+}
+
+/** North on the sky at a star, which is up in the pictures of it. sight: the way to it. */
+export function skyNorth(sight: Vec3): Vec3 {
+  const pole = celestial(0, 90);
+  return normalize(sub(pole, scale(sight, dot(pole, sight))));
 }
 
 /** A body's own axes before it turns, from its pole, which is the second of them. */

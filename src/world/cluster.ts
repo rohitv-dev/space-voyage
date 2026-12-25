@@ -4,8 +4,8 @@
  * A young group would be another ClusterShape.
  */
 import { horizonRadiusMetres } from '../physics/orbits';
-import { createFrame, move, type Position } from '../space/frames';
-import { AU, KM, LIGHT_YEAR } from '../space/units';
+import { move, type Position } from '../space/frames';
+import { LIGHT_YEAR } from '../space/units';
 import { add, scale, type Vec3 } from '../space/vec3';
 import { bareHole } from './blackHoles';
 import { luminosityOf } from './brightness';
@@ -13,6 +13,7 @@ import { CatalogueBlocks } from './catalogue/blocks';
 import { celestial } from './directions';
 import { seededRandom } from './random';
 import type { Place } from './types';
+import { systemFrames } from './universe';
 
 /** One sort of star in the mix. Shares add to 1. */
 export interface StarKind {
@@ -40,11 +41,11 @@ export interface ClusterShape {
    */
   readonly glow: { readonly light: number; readonly afar: number; readonly from: readonly [number, number]; readonly colour: Vec3 };
   /**
-   * The white heart, as photographs show it, drawn only from among its stars: a smaller ball of light of this size. It
-   * comes in between the distances of from as the camera nears, and goes again between those of at at the very middle,
-   * where the sky round a hole there is drawn without it.
+   * The white glow in the middle, as photographs show it, drawn only from among its stars: a smaller ball of light of
+   * this size. It comes in between the distances of from as the camera nears, and goes again between those of at at
+   * the very middle, where the sky round a hole there is drawn without it.
    */
-  readonly heart: {
+  readonly centreGlow: {
     readonly size: number; readonly light: number; readonly colour: Vec3;
     readonly from: readonly [number, number]; readonly at: readonly [number, number];
   };
@@ -59,7 +60,7 @@ export interface Cluster {
 }
 
 /** How far the stars are seen: they fade out at 1.5 to 2 times this. Long before, most are too faint to draw. */
-export const CLUSTER_REACH = 32768;
+const CLUSTER_REACH = 32768;
 
 /** The share of the stars within each of STEPS + 1 radii, by King's (1962, AJ 67, 471) density in space. */
 const STEPS = 1024;
@@ -138,7 +139,7 @@ export function makeCluster(shape: ClusterShape, centre: Vec3): Cluster {
  */
 const DISTANCE = 17700;
 const arcminutes = (value: number) => DISTANCE * value * (Math.PI / 10800);
-export const HOLE_SOLAR_MASSES = 8200;
+const HOLE_SOLAR_MASSES = 8200;
 
 export const OMEGA_CENTAURI: ClusterShape = {
   seed: 5139, drawn: 40000, core: arcminutes(2.37), edge: arcminutes(2.37) * 10 ** 1.31, halfLight: arcminutes(5),
@@ -154,14 +155,13 @@ export const OMEGA_CENTAURI: ClusterShape = {
   ],
   glow: { light: 0.055, afar: 4, from: [400, 8000], colour: [1, 0.9, 0.78] },
   // By eye from ESO's picture (eso0844a). It is gone where a flight ends, about 180 light-years out.
-  heart: { size: 4, light: 0.17, colour: [0.95, 0.97, 1], from: [40, 120], at: [1, 6] },
+  centreGlow: { size: 4, light: 0.17, colour: [0.95, 0.97, 1], from: [40, 120], at: [1, 6] },
 };
 
 /** Its two places: the cluster, and the candidate black hole in its middle. Placed from the Sun. */
 export function omegaCentauri(sunAt: Position) {
   const away = scale(celestial(201.697, -47.479), DISTANCE);
-  const system = createFrame('system', AU, 1e6, move(sunAt, scale(away, LIGHT_YEAR)));
-  const near = createFrame('local', KM, 1e12, { frame: system, offset: [0, 0, 0] });
+  const { system, near } = systemFrames(move(sunAt, scale(away, LIGHT_YEAR)));
   const hole: Place = {
     name: 'Omega Centauri black hole', origin: 'handcrafted', position: { frame: near, offset: [0, 0, 0] },
     radius: horizonRadiusMetres(HOLE_SOLAR_MASSES), closest: 1.6, arrival: { distance: 20, elevation: 0.1 },

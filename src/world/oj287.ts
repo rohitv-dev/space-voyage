@@ -9,14 +9,14 @@ import { solveKepler } from '../physics/kepler';
 import { horizonRadiusMetres, INNERMOST_STABLE_ORBIT } from '../physics/orbits';
 import { createFrame } from '../space/frames';
 import { smooth } from '../space/smooth';
-import { AU, KM, LIGHT_YEAR } from '../space/units';
-import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
+import { LIGHT_YEAR } from '../space/units';
+import { add, cross, scale, type Vec3 } from '../space/vec3';
 import { PACE } from './blackHoles';
-import { celestial, sidesOf } from './directions';
+import { celestial, sidesOf, skyNorth } from './directions';
 import { ORBITS_MOVE } from './orbiting';
 import type { Jet } from './quasar';
 import type { Place } from './types';
-import { sunInUniverse, universe } from './universe';
+import { sunInUniverse, systemFrames, universe } from './universe';
 
 /** Megaparsecs now (comoving), from the redshift. */
 const DISTANCE = 1230;
@@ -24,16 +24,14 @@ const DISTANCE = 1230;
 const sight = celestial((8 + 54 / 60 + 48.9 / 3600) * 15, 20 + 6 / 60 + 31 / 3600);
 /** The way of the jet and the pole of the disc: a few degrees from straight at us. The number is chosen. */
 const FROM_SIGHT = (5 * Math.PI) / 180;
-const pole = celestial(0, 90);
-const north = normalize(sub(pole, scale(sight, dot(pole, sight))));
+const north = skyNorth(sight);
 const axis = add(scale(sight, -Math.cos(FROM_SIGHT)), scale(north, Math.sin(FROM_SIGHT)));
 const side = sidesOf(axis)[0];
 /** The hole's own directions: y the pole of its disc. */
 export const ojAxes: readonly [Vec3, Vec3, Vec3] = [side, axis, cross(side, axis)];
 
 const frame = createFrame('quasar', LIGHT_YEAR, 4e5, { frame: universe, offset: add(sunInUniverse, scale(sight, DISTANCE)) });
-const system = createFrame('system', AU, 1e6, { frame, offset: [0, 0, 0] });
-const nearHole = createFrame('local', KM, 1e12, { frame: system, offset: [0, 0, 0] });
+const { near: nearHole } = systemFrames({ frame, offset: [0, 0, 0] });
 
 const SOLAR_MASSES = 1.8348e10;
 /** How many times faster than really the second hole goes round: an orbit then takes a little over 6 minutes. */

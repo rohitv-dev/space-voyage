@@ -6,22 +6,21 @@
  */
 import { horizonRadiusMetres, INNERMOST_STABLE_ORBIT } from '../physics/orbits';
 import { createFrame } from '../space/frames';
-import { AU, KM, LIGHT_YEAR } from '../space/units';
-import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
-import { celestial, sidesOf } from './directions';
+import { LIGHT_YEAR } from '../space/units';
+import { add, cross, dot, scale, type Vec3 } from '../space/vec3';
+import { celestial, sidesOf, skyNorth } from './directions';
 import type { GalaxyShape } from './galaxyShape';
 import type { Precession } from './precession';
 import { seededRandom } from './random';
 import type { Place } from './types';
-import { sunInUniverse, universe } from './universe';
+import { sunInUniverse, systemFrames, universe } from './universe';
 
 const RIGHT_ASCENSION = (12 + 29 / 60 + 6.7 / 3600) * 15, DECLINATION = 2 + 3 / 60 + 9 / 3600;
 const DISTANCE = 640; // megaparsecs
 const sight = celestial(RIGHT_ASCENSION, DECLINATION);
-const across = (v: Vec3) => normalize(sub(v, scale(sight, dot(v, sight))));
 // On the sky the jet runs to the south-west, 222 degrees from north through east. It points roughly towards us; by how
 // much is not well known, so this angle is chosen.
-const north = across(celestial(0, 90)), east = cross(north, sight);
+const north = skyNorth(sight), east = cross(north, sight);
 const POSITION_ANGLE = (222 * Math.PI) / 180, FROM_SIGHT = (35 * Math.PI) / 180;
 const aside = add(scale(north, Math.cos(POSITION_ANGLE)), scale(east, Math.sin(POSITION_ANGLE)));
 /** The way of the jet that is seen, and the pole of the disc. */
@@ -32,8 +31,7 @@ const x = sidesOf(axis)[0];
 export const quasarAxes: readonly [Vec3, Vec3, Vec3] = [x, axis, cross(x, axis)];
 
 const frame = createFrame('quasar', LIGHT_YEAR, 4e5, { frame: universe, offset: add(sunInUniverse, scale(sight, DISTANCE)) });
-const system = createFrame('system', AU, 1e6, { frame, offset: [0, 0, 0] });
-const nearHole = createFrame('local', KM, 1e12, { frame: system, offset: [0, 0, 0] });
+const { near: nearHole } = systemFrames({ frame, offset: [0, 0, 0] });
 
 const SOLAR_MASSES = 2.6e8;
 

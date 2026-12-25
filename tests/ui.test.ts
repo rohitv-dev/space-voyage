@@ -4,7 +4,7 @@ import { LIGHT_YEAR } from '../src/space/units';
 import { groupPlaces, metresTo } from '../src/ui/groups';
 import { searchPlaces } from '../src/ui/search';
 import { distanceText, nameInside, originMark, originText, speedText } from '../src/ui/words';
-import { boötesVoid, earth, etaPlaces, rectanglePlaces, apepPlaces, pdsPlaces, waspPlaces, pillarsPlaces, fedStars, handcrafted, milkyWay, neutronPlaces, omega, omegaHole, smallHolePlaces, sagittariusA, sun, trappist1, ztfPlaces } from '../src/world/handcrafted';
+import { boötesVoid, earth, etaPlaces, rectanglePlaces, apepPlaces, pdsPlaces, waspPlaces, pillarsPlaces, donorStars, handcrafted, milkyWay, neutronPlaces, omega, omegaHole, smallHolePlaces, sagittariusA, sun, trappist1, ztfPlaces } from '../src/world/handcrafted';
 import { runawayPlaces } from '../src/world/runaway';
 import { cartwheel, hoag } from '../src/world/ringGalaxies';
 import { oj287 } from '../src/world/oj287';
@@ -48,7 +48,7 @@ describe('the list of destinations', () => {
     expect(groups.map((group) => group.title)).toEqual(['Near Earth and the Sun', 'In our galaxy', 'Far away']);
     expect(groups[0].places[0]).toBe(earth);
     expect(groups[0].places).toContain(sun);
-    expect(groups[1].places).toEqual([sagittariusA, ...trappist1.places, ...neutronPlaces, ...fedStars, ...smallHolePlaces, omega, omegaHole, ...ztfPlaces, ...etaPlaces, ...rectanglePlaces, ...apepPlaces, ...pdsPlaces, ...waspPlaces, ...pillarsPlaces, star]);
+    expect(groups[1].places).toEqual([sagittariusA, ...trappist1.places, ...neutronPlaces, ...donorStars, ...smallHolePlaces, omega, omegaHole, ...ztfPlaces, ...etaPlaces, ...rectanglePlaces, ...apepPlaces, ...pdsPlaces, ...waspPlaces, ...pillarsPlaces, star]);
     expect(groups[2].places).toEqual([milkyWay, boötesVoid, ...runawayPlaces, ...quasarPlaces, oj287, hoag, cartwheel, ...glimpsePlaces, galaxy]);
     expect(groups.flatMap((group) => group.places)).toHaveLength(all.length);
   });

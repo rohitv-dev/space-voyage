@@ -18,8 +18,8 @@
  */
 import { createFrame } from '../space/frames';
 import { LIGHT_YEAR } from '../space/units';
-import { add, cross, dot, normalize, scale, sub, type Vec3 } from '../space/vec3';
-import { celestial, sidesOf } from './directions';
+import { add, cross, dot, scale, sub, type Vec3 } from '../space/vec3';
+import { celestial, sidesOf, skyNorth } from './directions';
 import type { GalaxyShape } from './galaxyShape';
 import type { Place } from './types';
 import { sunInUniverse, universe } from './universe';
@@ -29,7 +29,7 @@ type RingGalaxy = Place & { readonly galaxy: GalaxyShape };
 /** On the sky: the way there, and north and west across it. */
 function sky(rightAscension: number, declination: number) {
   const sight = celestial(rightAscension, declination);
-  const pole = celestial(0, 90), north = normalize(sub(pole, scale(sight, dot(pole, sight))));
+  const north = skyNorth(sight);
   const east = celestial(rightAscension + 90, 0);
   return { sight, north, west: scale(east, -1) };
 }

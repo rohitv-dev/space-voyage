@@ -4,16 +4,17 @@
  */
 import { solveKepler } from '../physics/kepler';
 import { horizonRadiusMetres, INNERMOST_STABLE_ORBIT } from '../physics/orbits';
-import { createFrame, move, type Position } from '../space/frames';
+import { move, type Position } from '../space/frames';
 import { AU, KM, PARSEC, SOLAR_RADIUS } from '../space/units';
-import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
+import { add, cross, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
 import { bareHole, PACE } from './blackHoles';
 import { luminosityOf } from './brightness';
 import { FASTER } from './clock';
-import { celestial, sidesOf } from './directions';
+import { celestial, sidesOf, skyNorth } from './directions';
 import { RADII, ORBITS, orbitTo, type Orbiting } from './orbiting';
 import type { Jet } from './quasar';
 import type { BlackHole, Body, GalaxyLook, Place } from './types';
+import { systemFrames } from './universe';
 
 const DAY = 86400;
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
@@ -141,16 +142,15 @@ const SS433: Pair = {
 /** A pair as two places: the hole, with frames of its own, and its star, which moves by the clock. */
 function place(pair: Pair, sunAt: Position): readonly [Place, Place] {
   const { orbit: { days, au, tilt, leans, round, periastron, phase }, blackHole, companion, arrival, faster = FASTER } = pair;
-  const sight = celestial(...pair.sky), pole = celestial(0, 90);
-  const north = normalize(sub(pole, scale(sight, dot(pole, sight)))), east = cross(north, sight);
+  const sight = celestial(...pair.sky);
+  const north = skyNorth(sight), east = cross(north, sight);
   const lean = add(scale(north, Math.cos(radians(leans))), scale(east, Math.sin(radians(leans))));
   const normal = add(scale(sight, -Math.cos(radians(tilt))), scale(lean, Math.sin(radians(tilt))));
   // In the orbit: towards the nearest point, and a quarter turn on.
   const node = normalize(cross(normal, sight)), across = cross(normal, node);
   const p = add(scale(node, Math.cos(radians(periastron))), scale(across, Math.sin(radians(periastron)))), q = cross(normal, p);
 
-  const system = createFrame('system', AU, 1e6, move(sunAt, scale(sight, pair.parsecs * PARSEC)));
-  const near = createFrame('local', KM, 1e12, { frame: system, offset: [0, 0, 0] });
+  const { near } = systemFrames(move(sunAt, scale(sight, pair.parsecs * PARSEC)));
   const position: Position = { frame: near, offset: [0, 0, 0] };
   const size = (au * AU) / KM, rate = (2 * Math.PI * faster) / (days * DAY), radius = companion.radius * SOLAR_RADIUS;
   // Written anew as the star moves, so that a flight ends with the star where it should be.
@@ -196,6 +196,6 @@ const PAIRS = [CYGNUS, GAIA, SS433];
 /** Placed from the Sun. A function, so that no frame is made unless it is called. */
 export function smallHoles(sunAt: Position) {
   const pairs = PAIRS.map((pair) => place(pair, sunAt));
-  const [[cygnusX1, hde226868], [gaiaBH1, gaiaStar], [ss433, ss433Star]] = pairs;
-  return { cygnusX1, hde226868, gaiaBH1, gaiaStar, ss433, ss433Star, places: pairs.flat() };
+  const [[cygnusX1, hde226868], [gaiaBH1, gaiaStar], [ss433]] = pairs;
+  return { cygnusX1, hde226868, gaiaBH1, gaiaStar, ss433, places: pairs.flat() };
 }

@@ -192,8 +192,8 @@ export interface Place {
    */
   readonly moonlet?: { readonly sun: Position; readonly within: number };
   /**
-   * A galaxy's black hole, or a star of a close pair: as moonlet.within, in metres, and further off the galaxy or pair
-   * sets the pace and is the one near.
+   * A galaxy's black hole, or a star of a close pair: within this many metres it sets the pace of flight and is the one
+   * near, as a moonlet is within moonlet.within; further off the galaxy or pair is.
    */
   readonly speaksWithin?: number;
   /** Metres within which it can be picked, if not speaksWithin. */

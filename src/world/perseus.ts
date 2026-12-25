@@ -8,9 +8,9 @@
  * by eye as heic0817a shows them from the Sun.
  */
 import { MEGAPARSEC, LIGHT_YEAR, PARSEC } from '../space/units';
-import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
+import { add, cross, length, normalize, scale, type Vec3 } from '../space/vec3';
 import { luminosityOf } from './brightness';
-import { celestial } from './directions';
+import { skyNorth } from './directions';
 import { nebulaRadius, setNebula, type NebulaShape } from './nebula';
 import { seededRandom } from './random';
 import type { Nebulous } from './types';
@@ -21,7 +21,7 @@ const FROM_SUN: Vec3 = [-38.94911193847656, 19.949384689331055, 58.9897346496582
 /** The unit of the web's lengths. */
 const SIZE_PARSECS = 40000;
 /** Points of one thread. */
-export const KNOTS = 9;
+export const THREAD_KNOTS = 9;
 
 /** A thread: its points, in sizes, and how bright it is at each, 0..1. x to the right and y up as seen from the Sun. */
 export type Thread = readonly (readonly [number, number, number, number])[];
@@ -45,14 +45,14 @@ function threads(): Thread[] {
   const walk = (start: Vec3, way: Vec3, long: number, curl: number, bright: number) => {
     let at = start, heading = normalize(way);
     const bend = ball();
-    made.push(Array.from({ length: KNOTS }, (_, i) => {
+    made.push(Array.from({ length: THREAD_KNOTS }, (_, i) => {
       if (i) {
         // One way for a stretch and then the other, so that it snakes.
         const sway = Math.sin(i * 1.6 + 6 * bend[0]);
         heading = normalize(add(heading, add(scale(bend, 1.3 * curl * sway), scale(ball(), 1.3 * curl))));
-        at = add(at, scale(heading, long / (KNOTS - 1)));
+        at = add(at, scale(heading, long / (THREAD_KNOTS - 1)));
       }
-      const u = i / (KNOTS - 1);
+      const u = i / (THREAD_KNOTS - 1);
       // Broken: some stretches are all but gone.
       return [at[0], at[1], at[2], bright * between(0.25, 1) * (1 - 0.8 * u * u)] as const;
     }));
@@ -82,8 +82,8 @@ function threads(): Thread[] {
     for (let i = 0; i < 3; i++) {
       const across = normalize(cross(out, add(ball(), [0, 0, 1.5])));
       const reach = radius * between(0.95, 1.2), bright = between(0.4, 0.75);
-      made.push(Array.from({ length: KNOTS }, (_, k) => {
-        const a = (k / (KNOTS - 1) - 0.5) * between(3.3, 3.6);
+      made.push(Array.from({ length: THREAD_KNOTS }, (_, k) => {
+        const a = (k / (THREAD_KNOTS - 1) - 0.5) * between(3.3, 3.6);
         const p = add(middle as unknown as Vec3, scale(add(scale(out, Math.cos(a)), scale(across, Math.sin(a))), reach * between(0.93, 1.07)));
         return [p[0], p[1], p[2], bright * between(0.3, 1)] as const;
       }));
@@ -110,7 +110,7 @@ export const WEB: NebulaShape = {
 function web(): Nebulous {
   const position = { frame: universe, offset: add(sunInUniverse, FROM_SUN) };
   const toSun = normalize(scale(FROM_SUN, -1));
-  const pole = celestial(0, 90), up = normalize(sub(pole, scale(toSun, dot(pole, toSun))));
+  const up = skyNorth(toSun);
   // Right, up and towards home.
   const nebula = { ...setNebula(WEB, up), axes: [cross(up, toSun), up, toSun] as const };
   return {

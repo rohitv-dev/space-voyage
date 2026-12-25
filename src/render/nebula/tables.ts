@@ -8,7 +8,7 @@ import { THREADS, type Thread } from '../../world/perseus';
 type End = readonly [number, number, number, number];
 
 /** The pillars of form 'towers', each a run of pieces of two ends. Read off Hubble's picture; depths imagined. */
-export const PILLARS: readonly (readonly End[])[] = [
+export const PILLAR_PIECES: readonly (readonly End[])[] = [
   // The left one and its side shoots.
   [
     [-0.075, 0.61, -0.28, 0.037], [-0.144, 0.631, -0.3, 0.057], [-0.144, 0.631, -0.3, 0.057], [-0.206, 0.525, -0.36, 0.054],
@@ -61,12 +61,12 @@ function table(rows: readonly (readonly (readonly number[])[])[]): DataTexture {
 export function nebulaTables() {
   let end = 0;
   return {
-    ends: table([PILLARS.flat()]),
+    ends: table([PILLAR_PIECES.flat()]),
     knots: table(THREADS),
     balls: table([
       THREADS.map((thread: Thread) => ballOf(thread, () => 0)),
-      PILLARS.map((pillar) => ballOf(pillar, (point) => point[3])),
-      PILLARS.map((pillar) => [(end += pillar.length), 0, 0, 0]),
+      PILLAR_PIECES.map((pillar) => ballOf(pillar, (point) => point[3])),
+      PILLAR_PIECES.map((pillar) => [(end += pillar.length), 0, 0, 0]),
     ]),
   };
 }

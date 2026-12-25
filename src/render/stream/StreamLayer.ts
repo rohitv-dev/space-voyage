@@ -1,5 +1,5 @@
 import {
-  CustomBlending, DataTexture, FloatType, MeshBasicNodeMaterial, OneFactor, QuadMesh, RGBAFormat, Vector4, ZeroFactor, type Node,
+  DataTexture, FloatType, MeshBasicNodeMaterial, QuadMesh, RGBAFormat, Vector4, type Node,
   type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
 import { screenCoordinate, texture, uniform } from 'three/tsl';
@@ -11,7 +11,8 @@ import { length, scale } from '../../space/vec3';
 import { streamPath } from '../../world/herculesX1';
 import { UP, type Place } from '../../world/types';
 import { cameraRay, type Camera } from '../Camera';
-import { compileQuad } from '../compileQuad';
+import { ADDED_LIGHT } from '../addedLight';
+import { compileQuadFor } from '../compileQuad';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
 import { stream, STREAM_POINTS } from './stream.wgsl';
 
@@ -33,10 +34,7 @@ export class StreamLayer implements Layer {
   constructor(private readonly renderer: WebGPURenderer, private readonly camera: Camera, private readonly place: Place) {
     const ray = cameraRay({ screen: screenCoordinate.xy.div(camera.size), ...camera.now, scale: camera.scale });
     // Added to what is there, leaving the glow's share alone.
-    const material = new MeshBasicNodeMaterial({
-      transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
-      depthTest: false, depthWrite: false,
-    });
+    const material = new MeshBasicNodeMaterial({ ...ADDED_LIGHT });
     material.outputNode = stream({
       points: texture(this.points), ray, pixelAngle: camera.pixelAngle, ball: this.ball, star: this.star, time: this.time, shows: this.shows,
     }) as unknown as Node<'vec4'>;
@@ -46,9 +44,7 @@ export class StreamLayer implements Layer {
   resize(): void {}
 
   prepare(target: RenderTarget): Promise<unknown> {
-    this.renderer.setRenderTarget(target);
-    const quad = compileQuad(this.renderer, this.screen);
-    this.renderer.setRenderTarget(null);
+    const quad = compileQuadFor(this.renderer, target, this.screen);
     return quad;
   }
 
