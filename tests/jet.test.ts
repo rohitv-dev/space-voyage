@@ -1,6 +1,8 @@
-import { Data3DTexture } from 'three/webgpu';
+import { Data3DTexture, Texture } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
+import type { Lens } from '../src/render/blackhole/lightTable';
 import { Camera } from '../src/render/Camera';
+import { imagesOf, inShadow, lensFor, type FrontLens } from '../src/render/frontLens';
 import { JetLayer, jetsOf, type Source } from '../src/render/jet/JetLayer';
 import type { Moment, Visited } from '../src/render/Layer';
 import { volumePictures } from '../src/render/Volume';
@@ -35,7 +37,7 @@ const off = ({ position }: Place, lightYears: number): Position => ({
 function makeLayer() {
   const camera = new Camera();
   camera.size.value.set(1920, 1080);
-  const layer = new JetLayer({} as never, camera, quasar, quasarJet, new Data3DTexture(), volumePictures());
+  const layer = new JetLayer({} as never, camera, quasar, quasarJet, { table: new Texture(), noise: new Data3DTexture() } as unknown as Lens, volumePictures());
   const at = (position: Position, visited: readonly Visited[] = []) => {
     const pose = { position, right: [1, 0, 0], up: [0, 1, 0], forward: [0, 0, -1], fov: 50 } as const;
     camera.update(pose, false);
@@ -87,5 +89,56 @@ describe('the jets', () => {
     const m87 = visit('NGC4486'), beside = { ...m87, hole: { ...m87.hole, position: runawayTrail.position } };
     expect(jetsOf({ key: 'g:3c273' } as Source, [beside])).toHaveLength(1);
     expect(jetsOf({ key: 'g:3c273' } as Source, [m87])).toHaveLength(2);
+  });
+});
+
+describe('a lens in front', () => {
+  const { hole } = visit('NGC4486');
+  const lens = (of: Place): FrontLens => ({ hole: of, horizon: of.radius, eye: [10, 0, 0], presence: 1, ball: 0, resolved: 0 });
+
+  it('is the first one given that is not the source of the glare itself', () => {
+    expect(lensFor(quasar, undefined, lens(hole))?.hole).toBe(hole);
+    expect(lensFor(quasar, lens(quasar), lens(hole))?.hole).toBe(hole);
+    expect(lensFor(hole, undefined, lens(hole))).toBeUndefined();
+  });
+
+  it("puts the two images of a far point where its light comes from", () => {
+    // Traced back from the camera by the path equation, each ray must leave towards the point.
+    const escape = (seen: number, distance: number) => {
+      let u = 1 / distance, v = (u * Math.sqrt(1 - u)) / Math.tan(seen), phi = 0;
+      const h = 1e-4, force = (x: number) => 1.5 * x * x - x;
+      for (; u > 0; phi += h) {
+        const middle = v + 0.5 * h * force(u);
+        u += h * middle;
+        v = middle + 0.5 * h * force(u);
+      }
+      return Math.PI - phi;
+    };
+    for (const truth of [0.3, 1.5, 2.8]) {
+      const images = imagesOf(lens(hole), [-Math.cos(truth), Math.sin(truth), 0], 0);
+      images.forEach(({ toward }, i) => {
+        const seen = Math.acos(-toward[0]);
+        expect(Math.sign(toward[1])).toBe(i ? -1 : 1);
+        expect(escape(seen, 10)).toBeCloseTo(i ? -truth : truth, 2);
+      });
+    }
+    // Far off the first is the point itself, at full strength; right behind the hole both fade out.
+    const [first, second] = imagesOf({ ...lens(hole), eye: [1e6, 0, 0] }, [-Math.cos(1), Math.sin(1), 0], 0);
+    expect(Math.acos(-first.toward[0])).toBeCloseTo(1, 4);
+    expect(first.gain).toBeCloseTo(1, 4);
+    expect(second.gain).toBeLessThan(1e-6);
+    expect(imagesOf(lens(hole), [-1, 0, 0], 0).map(({ gain }) => gain)).toEqual([0, 0]);
+    // So far off that the other image is a hair's breadth from the middle.
+    for (const { gain } of imagesOf({ ...lens(hole), eye: [3e7, 0, 0] }, [-Math.cos(2.5), Math.sin(2.5), 0], 0)) {
+      expect(Number.isFinite(gain)).toBe(true);
+    }
+  });
+
+  it('hides what lies far behind it in its shadow, and nothing else', () => {
+    // The camera is 10 horizon radii along x from the hole, so the hole is towards -x.
+    const at = off(hole, (10 * hole.radius) / LIGHT_YEAR);
+    expect(inShadow(lens(hole), at, off(hole, -1))).toBe(true);
+    expect(inShadow(lens(hole), at, off(hole, 1))).toBe(false);
+    expect(inShadow(lens(hole), at, hole.position)).toBe(false);
   });
 });

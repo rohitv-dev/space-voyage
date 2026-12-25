@@ -1,5 +1,5 @@
 import {
-  CustomBlending, Data3DTexture, DataTexture, FloatType, MeshBasicNodeMaterial, OneFactor, QuadMesh, RGBAFormat, Vector2, Vector3,
+  CustomBlending, DataTexture, FloatType, MeshBasicNodeMaterial, OneFactor, QuadMesh, RGBAFormat, Vector2, Vector3,
   Vector4, ZeroFactor, type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
 import { sampler, screenCoordinate, texture, texture3D, uniform } from 'three/tsl';
@@ -12,7 +12,9 @@ import { winds } from '../../world/handcrafted';
 import { runawayTrail } from '../../world/runaway';
 import type { BlackHole, Place } from '../../world/types';
 import { cameraRay, type Camera } from '../Camera';
+import type { Lens } from '../blackhole/lightTable';
 import { compileQuad } from '../compileQuad';
+import { lensFor, lensUniforms, shadowOf, type FrontLens } from '../frontLens';
 import type { Layer, Moment, Presence, RunPass, Visited } from '../Layer';
 import type { Detail } from '../quality';
 import { from } from '../view';
@@ -68,6 +70,11 @@ export class JetLayer implements Layer {
   private readonly widths = uniform(new Vector2(1, 1));
   private readonly strength = uniform(new Vector2());
   private readonly shadow = uniform(0);
+  private readonly lens = lensUniforms();
+  /** The shadow of a hole in front of the jet, along its axes, and the cosine of its radius. */
+  private readonly shade = uniform(new Vector4(0, 0, 0, 2));
+  /** The lenses that may stand in front, the first one first (frontLens.ts). */
+  ahead: () => readonly (FrontLens | undefined)[] = () => [];
   private jetShows = false;
   private glares = false;
   private readonly quasar: Source;
@@ -84,21 +91,26 @@ export class JetLayer implements Layer {
 
   constructor(
     private readonly renderer: WebGPURenderer, private readonly camera: Camera,
-    quasar: Hole, jet: Jet, noiseData: Data3DTexture, pictures: ReturnType<typeof volumePictures>,
+    quasar: Hole, jet: Jet, { table, noise: noiseData }: Lens, pictures: ReturnType<typeof volumePictures>,
   ) {
     this.source = this.quasar = { key: 'g:3c273', place: quasar, jet, share: 1 };
     this.take(this.source);
     const noise = texture3D(noiseData);
     this.volume = new Volume(renderer, camera, 'jet', ({ eye, ray, jitter, steps, hidden }) => traceJet({
       knots: texture(this.knots), noise, noiseSampler: sampler(noise), eye, ray, pixel: camera.pixelAngle, jitter, maxSteps: steps.mul(STEPS), hidden,
-      shape: this.shape, speed: this.speed, disc: this.disc, unit: this.unit, tint: this.jetTint, fade: this.fade, hush: this.hush, back: this.back,
-    }) as unknown as Node<'vec4'>, pictures);
+      shape: this.shape, speed: this.speed, disc: this.disc, unit: this.unit, tint: this.jetTint, fade: this.fade, hush: this.hush, back: this.back, shade: this.shade,
+    }) as unknown as Node<'vec4'>, pictures, true);
     const material = new MeshBasicNodeMaterial({
       transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
       depthTest: false, depthWrite: false,
     });
     const ray = cameraRay({ screen: screenCoordinate.xy.div(camera.size), ...camera.now, scale: camera.scale });
-    material.outputNode = coreGlare({ ray, toward: this.toward, right: camera.now.right, up: camera.now.up, widths: this.widths, strength: this.strength, hole: this.shadow }) as unknown as Node<'vec4'>;
+    const lut = texture(table);
+    material.outputNode = coreGlare({
+      lut, lutSampler: sampler(lut), ray, toward: this.toward, right: camera.now.right, up: camera.now.up, widths: this.widths,
+      strength: this.strength, hole: this.shadow, eye: this.lens.eye, front: this.lens.front,
+      near: this.lens.near, far: this.lens.far, pixelAngle: camera.pixelAngle,
+    }) as unknown as Node<'vec4'>;
     this.screen = new QuadMesh(material);
   }
 
@@ -158,6 +170,11 @@ export class JetLayer implements Layer {
       const away = smooth(0, 1, Math.log(apart / jet.length / FROM_FAR[0]) / Math.log(FROM_FAR[1] / FROM_FAR[0]));
       this.shape.value.w = jet.strength * (1 + ((jet.shine ?? 1) - 1) * away);
       this.volume.look(pose, jet.axes, [dot(way, x), dot(way, y), dot(way, z)] as Vec3, presence);
+      const lens = lensFor(nearest.place, ...this.ahead());
+      if (lens) {
+        const { toward, cosine } = shadowOf(lens);
+        this.shade.value.set(dot(toward, x), dot(toward, y), dot(toward, z), cosine);
+      } else this.shade.value.set(0, 0, 0, 2);
     } else this.volume.reset();
     this.lookForGlare(pose);
     return this.jetShows || this.glares ? 'show' : 'rest';
@@ -176,12 +193,14 @@ export class JetLayer implements Layer {
       const resolved = smooth(0, 1, Math.log(disc / pixel / 2) / Math.log(40));
       // Wider as it nears, so that arriving is blinding before the eye adapts.
       const closer = smooth(0, 1, Math.log(1e6 / apart) / Math.log(1e6));
-      this.toward.value.set(...scale(way, -1 / apart));
+      const toward = scale(way, -1 / apart);
+      this.toward.value.set(...toward);
       this.widths.value.set((2.6 + 1.2 * closer) * pixel, Math.max((22 + 6 * closer) * pixel, 0.8 * disc));
       // Seen from among its own galaxy's stars, the eye is used to it, and the galaxy shows round it.
       const among = smooth(0, 1, Math.log(4e5 / apart) / Math.log(8));
       this.strength.value.set((60 - 35 * among) * near * (1 - resolved), near * (1.1 - 0.75 * among) * (1 - 0.9 * resolved));
       this.shadow.value = resolved > 0 ? 2.6 * radius : 0;
+      this.lens.set(lensFor(place, ...this.ahead()), toward, this.widths.value.x);
     }
   }
 

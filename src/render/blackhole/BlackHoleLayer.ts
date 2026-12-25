@@ -2,7 +2,7 @@ import {
   CustomBlending, MeshBasicNodeMaterial, OneFactor, QuadMesh, Vector2, Vector3, ZeroFactor, type Node, type RenderTarget,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { screenCoordinate, uniform, vec4 } from 'three/tsl';
+import { sampler, screenCoordinate, texture, uniform, vec4 } from 'three/tsl';
 import { horizonRadiusMetres } from '../../physics/orbits';
 import { LIGHT_YEAR } from '../../space/units';
 import { dot, length, scale, type Vec3 } from '../../space/vec3';
@@ -12,6 +12,7 @@ import type { Stars } from '../../world/stars';
 import type { BlackHole, Place } from '../../world/types';
 import { cameraRay, directions, Eye, turnDirections, type Camera } from '../Camera';
 import { compileQuad } from '../compileQuad';
+import { lensFor, lensUniforms, type FrontLens } from '../frontLens';
 import { coreGlare } from '../jet/jet.wgsl';
 import type { Layer, Moment, Presence, RunPass, Visited } from '../Layer';
 import type { Detail } from '../quality';
@@ -88,6 +89,11 @@ export class BlackHoleLayer implements Layer {
   private readonly tint = uniform(new Vector3(1, 1, 1));
   private near = false;
   private glares = false;
+  private readonly inFront = lensUniforms();
+  /** Its own hole, while it bends the sky itself, as of the last update. */
+  front?: FrontLens;
+  /** The lenses that may stand in front of its glare (frontLens.ts). */
+  ahead: () => readonly (FrontLens | undefined)[] = () => [];
 
   constructor(
     private readonly renderer: WebGPURenderer, private readonly camera: Camera, lens: Lens, stars: Stars, place: Hole,
@@ -106,7 +112,12 @@ export class BlackHoleLayer implements Layer {
     });
     const { right, up } = camera.now;
     const ray = cameraRay({ screen: screenCoordinate.xy.div(camera.size), ...camera.now, scale: camera.scale });
-    const light = coreGlare({ ray, toward: this.toward, right, up, widths: this.widths, strength: this.strength, hole: uniform(0) }) as unknown as Node<'vec4'>;
+    const lut = texture(lens.table);
+    const light = coreGlare({
+      lut, lutSampler: sampler(lut), ray, toward: this.toward, right, up, widths: this.widths, strength: this.strength,
+      hole: uniform(0), eye: this.inFront.eye, front: this.inFront.front,
+      near: this.inFront.near, far: this.inFront.far, pixelAngle: camera.pixelAngle,
+    }) as unknown as Node<'vec4'>;
     material.outputNode = light.mul(vec4(this.tint, 1));
     this.glare = new QuadMesh(material);
   }
@@ -153,6 +164,8 @@ export class BlackHoleLayer implements Layer {
     const presence = far > outer ? 0 : 1 - t * t * (3 - 2 * t);
     this.lookForGlare(near, position, pose.position, 1 - presence);
     this.near = far <= outer;
+    const horizon = near.place.radius;
+    this.front = !near.over && presence > 0 ? { hole: near.place, horizon, eye: position, presence, ball: 0, resolved: 0 } : undefined;
     this.pass.over.value = near.over ? 1 : 0;
     if (!this.near) { this.pass.reset(); return this.glares ? 'show' : 'rest'; }
     const { axes } = near, turn = (v: Vec3): Vec3 => (axes ? [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])] : v);
@@ -176,8 +189,9 @@ export class BlackHoleLayer implements Layer {
     const strength = inside * share * (galaxyLook?.glare ?? 0);
     this.glares = strength > 0;
     if (!this.glares) return;
-    const pixel = this.camera.pixelAngle.value;
-    this.toward.value.set(...scale(eye, -1 / length(eye)));
+    const pixel = this.camera.pixelAngle.value, toward = scale(eye, -1 / length(eye));
+    this.inFront.set(lensFor(place, ...this.ahead()), toward, 2.6 * pixel);
+    this.toward.value.set(...toward);
     this.widths.value.set(2.6 * pixel, 22 * pixel);
     this.strength.value.set(GLARE.point * strength, GLARE.halo * strength);
     this.tint.value.set(...galaxyLook!.glareTint);

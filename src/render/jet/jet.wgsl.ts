@@ -1,5 +1,6 @@
-import { wgslFn } from 'three/tsl';
+import { wgsl, wgslFn } from 'three/tsl';
 import { KNOTS } from '../../world/quasar';
+import { skyAngle } from '../sky/sky.wgsl';
 import { volumeDepth } from '../volume.wgsl';
 
 /** The peak light of a hushed jet's beam, seen from the side: from near the hole, and from far off. */
@@ -9,6 +10,7 @@ const BEAM = { near: 0.04, far: 0.3 };
  * Follows one ray through a jet. Lengths are in light-years from the hole, y along the jet.
  * shape: length, opening, half-width at the hole, strength. disc: radius of the disc, which hides what lies behind it.
  * unit: the length over 3C 273's, for which the distances in light-years here were made. tint: over its colours.
+ * shade: the shadow of a hole in front of it (shadowOf in frontLens.ts), or a cosine over 1 for none.
  * fade: how much of its light is gone by its end. hush: how much is held back at its root (Jet). back: over the -y side.
  * The samples crowd where the ray passes nearest the axis, so that a thread of light stays smooth from any distance.
  * All its unevenness comes from the noise, read along the logarithm of the distance: it then grows with the jet's
@@ -20,11 +22,11 @@ export const traceJet = wgslFn(/* wgsl */ `
 fn traceJet(
   knots: texture_2d<f32>, noise: texture_3d<f32>, noiseSampler: sampler,
   eye: vec3f, ray: vec3f, pixel: f32, jitter: f32, maxSteps: f32, hidden: vec4f,
-  shape: vec4f, speed: f32, disc: f32, unit: f32, tint: vec3f, fade: f32, hush: f32, back: f32,
+  shape: vec4f, speed: f32, disc: f32, unit: f32, tint: vec3f, fade: f32, hush: f32, back: f32, shade: vec4f,
 ) -> vec4f {
   volumeDepth = -1.0;
   let none = vec4f(0.0, 0.0, 0.0, 1.0);
-  if (dot(ray, hidden.xyz) > hidden.w) { return none; }
+  if (dot(ray, hidden.xyz) > hidden.w || dot(ray, shade.xyz) > shade.w) { return none; }
   let size = shape.x;
   let flat = max(dot(ray.xz, ray.xz), 1e-6);
   let middle = -dot(eye.xz, ray.xz) / flat;
@@ -232,23 +234,77 @@ fn traceJet(
   return vec4f(light, 1.0);
 }`, [volumeDepth]);
 
-/**
- * The glare of a quasar's core. toward: the way to it. pixels: the width of its point, and of its halo, in radians.
- * strength: of the point, and of the halo. hole: the angle of the black shadow, which the halo leaves dark.
- */
-export const coreGlare = wgslFn(/* wgsl */ `
-fn coreGlare(ray: vec3f, toward: vec3f, right: vec3f, up: vec3f, widths: vec2f, strength: vec2f, hole: f32) -> vec4f {
-  if (dot(ray, toward) <= 0.0) { return vec4f(0.0); }
-  let away = length(cross(ray, toward));
-  let point = away / widths.x;
+/** Four faint spikes, as a telescope gives anything this bright, seen along d round a point of it at toward. */
+const spikesAlong = wgsl(/* wgsl */ `
+fn spikesAlong(d: vec3f, toward: vec3f, right: vec3f, up: vec3f, widths: vec2f) -> f32 {
+  if (dot(d, toward) <= 0.0) { return 0.0; }
+  let flat = vec2f(dot(d - toward, right) + dot(d - toward, up), dot(d - toward, up) - dot(d - toward, right)) * 0.7071;
+  let thin = 0.45 * widths.x;
+  return exp(-flat.y * flat.y / (thin * thin) - abs(flat.x) / (2.2 * widths.y))
+    + exp(-flat.x * flat.x / (thin * thin) - abs(flat.y) / (2.2 * widths.y));
+}`);
+
+/** The glare's light seen along d, but for its spikes. extra: how much more of the sky a pixel holds than without a lens. keep: of its sharp parts. */
+const glareAlong = wgsl(/* wgsl */ `
+fn glareAlong(d: vec3f, toward: vec3f, widths: vec2f, strength: vec2f, hole: f32, extra: f32, keep: f32) -> vec3f {
+  if (dot(d, toward) <= 0.0) { return vec3f(0.0); }
+  let away = length(cross(d, toward));
+  let point = away / sqrt(widths.x * widths.x + extra * extra);
   let halo = away / widths.y;
-  let core = strength.x * exp(-point * point);
+  let core = keep * strength.x * exp(-point * point);
   let soft = strength.y * (pow(1.0 + halo * halo, -1.4) + 0.06 * pow(1.0 + halo * halo / 36.0, -1.2));
   let outside = smoothstep(hole, 1.8 * hole + 1e-9, away);
-  // Four faint spikes, as a telescope gives anything this bright.
-  let flat = vec2f(dot(ray - toward, right) + dot(ray - toward, up), dot(ray - toward, up) - dot(ray - toward, right)) * 0.7071;
-  let thin = 0.45 * widths.x;
-  let spikes = exp(-flat.y * flat.y / (thin * thin) - abs(flat.x) / (2.2 * widths.y))
-    + exp(-flat.x * flat.x / (thin * thin) - abs(flat.y) / (2.2 * widths.y));
-  return vec4f(vec3f(0.72, 0.80, 1.0) * (core + 0.05 * strength.x * spikes) + vec3f(0.38, 0.45, 1.0) * soft * outside, 0.0);
+  return vec3f(0.72, 0.80, 1.0) * core + vec3f(0.38, 0.45, 1.0) * soft * outside;
 }`);
+
+/**
+ * The glare of a quasar's core. toward: the way to it. widths: of its point, and of its halo, in radians.
+ * strength: of the point, and of the halo. hole: the angle of its own black shadow, which the halo leaves dark.
+ * A hole or neutron star in front (frontLens.ts) bends it as the rest of the sky, or hides it. eye: from that one, in
+ * horizon radii. front: how far its bent sky shows, a neutron star's radius, and how much of that is drawn as a ball.
+ * The spikes are the camera's and stay straight: they stand on the images of the core, near and far (imagesOf in
+ * frontLens.ts), each the way to it and its brightness.
+ */
+export const coreGlare = wgslFn(/* wgsl */ `
+fn coreGlare(
+  lut: texture_2d<f32>, lutSampler: sampler, ray: vec3f, toward: vec3f, right: vec3f, up: vec3f, widths: vec2f,
+  strength: vec2f, hole: f32, eye: vec3f, front: vec3f, near: vec4f, far: vec4f, pixelAngle: f32,
+) -> vec4f {
+  let spike = vec3f(0.72, 0.80, 1.0) * 0.05 * strength.x;
+  let plain = glareAlong(ray, toward, widths, strength, hole, 0.0, 1.0) + spike * spikesAlong(ray, toward, right, up, widths);
+  if (front.x <= 0.0) { return vec4f(plain, 0.0); }
+  // The ray is bent as lensPicture (bare.wgsl.ts) bends it.
+  let rc = length(eye);
+  let outward = eye / rc;
+  let side = cross(outward, ray);
+  let sine = length(side);
+  var across = normalize(cross(outward, select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(outward.x) > 0.9)));
+  if (sine > 1e-6) { across = cross(side, outward) / sine; }
+  let seen = atan2(sine, -dot(outward, ray));
+  let source = skyAngle(lut, lutSampler, seen, rc);
+  var bent = vec3f(0.0);
+  if (source > -1e8) {
+    let half = 0.6 * pixelAngle;
+    let low = skyAngle(lut, lutSampler, max(seen - half, 0.0), rc);
+    let high = skyAngle(lut, lutSampler, min(seen + half, 3.14159265), rc);
+    // By the ring one pixel holds much sky, where the sharp point would sparkle: it widens and dims, and at the very
+    // edge it is left out. As for the stars, the lens brightens it twelve times at most.
+    var extra = 0.0;
+    var keep = 0.0;
+    if (low > -1e8 && high > -1e8) {
+      let radial = abs(high - low) / (2.0 * half);
+      let around = abs(sin(source)) / max(sin(seen), 1e-6);
+      extra = max(max(radial, around) - 1.0, 0.0) * 2.0 * half;
+      keep = widths.x * widths.x / (widths.x * widths.x + extra * extra) * min(1.0, 12.0 * radial * around);
+    }
+    bent = glareAlong(sin(source) * across - cos(source) * outward, toward, widths, strength, hole, extra, keep);
+  }
+  // A neutron star's ball hides what is behind it.
+  if (front.y > 0.0) {
+    let edge = front.y / sqrt(1.0 - 1.0 / front.y);
+    let rim = asin(min(edge * sqrt(1.0 - 1.0 / rc) / rc, 1.0));
+    bent *= 1.0 - clamp(0.5 + (rim - seen) / pixelAngle, 0.0, 1.0) * front.z;
+  }
+  bent += spike * (near.w * spikesAlong(ray, near.xyz, right, up, widths) + far.w * spikesAlong(ray, far.xyz, right, up, widths));
+  return vec4f(mix(plain, bent, front.x), 0.0);
+}`, [glareAlong, spikesAlong, skyAngle]);

@@ -17,10 +17,10 @@ export interface SpriteLook {
   /** Most sprites on screen at once. */
   readonly most: number;
   /**
-   * WGSL with the parameters (way: vec3f, moved: vec3f, one: vec4f, two: vec4f, size: f32, shows: f32, density: f32,
+   * WGSL with the parameters (way: vec3f, moved: vec3f, one: vec4f, two: vec4f, size: f32, shows: f32, fadeFrom: f32, density: f32,
    * right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, screen: vec2f). way leads from the camera to the object, one and
-   * two are its eight numbers, size is how far it is seen (it fades out at 1.5 to 2 times that) and shows how strongly its cell shows. Returns the spot, and sets
-   * spriteLight and spriteExtra. See streak.wgsl.ts.
+   * two are its eight numbers, size is how far it is seen (it fades out from fadeFrom to 2 times that) and shows how
+   * strongly its cell shows. Returns the spot, and sets spriteLight and spriteExtra. See streak.wgsl.ts.
    */
   readonly place: Shader;
   /** WGSL with the parameters (corner: vec2f, light: vec3f, extra: vec4f). corner runs over -1..1. Returns light, a vec3f. */
@@ -71,7 +71,7 @@ export class CellSprites {
         const corner = cells.element(cell).toVar();
         const spot = (look.place({
           way: corner.xyz.add(one.xyz.mul(corner.w)), moved: this.moved, one, two: objects.element(instanceIndex.mul(uint(STRIDE / 4)).add(uint(1))),
-          size: cells.element(cell.add(uint(1))).y, shows, density: this.density, ...camera.now, scale: camera.scale, screen: camera.size, ...look.extras,
+          size: cells.element(cell.add(uint(1))).y, shows, fadeFrom: cells.element(cell.add(uint(1))).z, density: this.density, ...camera.now, scale: camera.scale, screen: camera.size, ...look.extras,
         }) as unknown as Node<'vec4'>).toVar();
         If(spot.z.greaterThan(0), () => {
           const slot = atomicAdd(counter.element(uint(1)), uint(1)).toVar();

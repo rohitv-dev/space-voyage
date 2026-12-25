@@ -16,6 +16,7 @@ import type { Space } from '../../world/space';
 import { cameraRay, Eye, type Camera } from '../Camera';
 import { compileQuad } from '../compileQuad';
 import type { Lens } from '../blackhole/lightTable';
+import type { FrontLens } from '../frontLens';
 import type { WebLayer } from '../cells/WebLayer';
 import { DRIFT, natureOf } from '../bodies/BodiesLayer';
 import { BALL_EDGE, BALL_LIGHT, resolvedShare } from '../bodies/visible';
@@ -64,6 +65,8 @@ export class BareHoleLayer implements Layer {
   private readonly companionSeed = uniform(new Vector4());
   private readonly companionAxes = [uniform(new Vector3()), uniform(new Vector3()), uniform(new Vector3())] as const;
   private drawnCompanion?: Place;
+  /** Its hole or star, while its bent sky shows, as of the last update. */
+  front?: FrontLens;
   private readonly lensQuad: QuadMesh;
   private readonly sky: SiteSky;
   private gathered = false;
@@ -183,6 +186,7 @@ export class BareHoleLayer implements Layer {
   update({ pose, space, places, visited, seconds, step, snap }: Moment): Presence {
     const nearest = nearestSite(sitesOf(visited, places), pose.position, PREPARES);
     this.drawnCompanion = undefined;
+    this.front = undefined;
     this.steadies = LEAST_EXPOSURE;
     // A resize redraws at once only a sky in view. Out of range it waits, and is then drawn a pass a frame.
     if (!nearest || nearest.distance > FADES) this.sky.resized = false;
@@ -208,6 +212,10 @@ export class BareHoleLayer implements Layer {
     const t = Math.min(1, Math.max(0, Math.log(distance / COVERS) / Math.log(FADES / COVERS)));
     const ready = this.gathered && (sky.complete || sky.atOnce);
     this.presence.value = ready ? 1 - t * t * (3 - 2 * t) : 0;
+    if (this.presence.value > 0) {
+      const { hole, horizon, ball } = site;
+      this.front = { hole, horizon, eye, presence: this.presence.value, ball, resolved: this.resolved.value };
+    }
     this.lookAtCompanion(site, seconds);
     this.lookAtBall(site, seconds);
     this.enrich(site, distance);

@@ -116,6 +116,116 @@ describe('the stream of cells', () => {
   });
 });
 
+describe('objects coming into sight in flight', () => {
+  const SIZE = 16, EACH = 4, STEP = 1 / 120, DELAY = 0.05;
+
+  /** A stream of one level whose cells come DELAY seconds after they are asked for, and a clock to fly it by. */
+  function flying() {
+    let now = 0, x = 0;
+    const waiting: { due: number; give(): void }[] = [];
+    const stream = new CellStream([SIZE], EACH, (cells) => new Promise((resolve) => {
+      const made = new Float32Array(cells.length * EACH * STRIDE);
+      // Spread through each cell, the same in all of them.
+      for (let i = 0; i < cells.length * EACH; i++) made.set([((i % EACH) + 0.5) / EACH, ((i * 3) % EACH + 0.5) / EACH, ((i * 5) % EACH + 0.5) / EACH, 1], i * STRIDE);
+      waiting.push({ due: now + DELAY, give: () => resolve(made) });
+    }));
+    const answer = async () => {
+      while (waiting.length && waiting[0].due <= now) waiting.shift()!.give();
+      for (let i = 0; i < 8; i++) await null; // the answer is taken in and the next cells asked for
+    };
+    /** One frame at a speed in reaches a second. */
+    const frame = async (pace: number) => {
+      now += STEP;
+      x += pace * SIZE * STEP;
+      stream.update([x, 0, 0], pace * SIZE, STEP);
+      await answer();
+    };
+    const start = async () => {
+      const settled = stream.settle([0, 0, 0]);
+      while (!stream.filled) { now += STEP; await answer(); }
+      await settled;
+    };
+    return { stream, start, frame, time: () => now };
+  }
+
+  /** How strongly each object shows by its distance and its cell, as the shaders have it. */
+  function shown(stream: CellStream) {
+    const all = new Map<string, number>(), { cells, data } = stream;
+    for (let slot = 0; slot < stream.count; slot++) {
+      const o = slot * CELL_STRIDE;
+      if (!cells[o + 4]) continue;
+      for (let n = 0; n < EACH; n++) {
+        const start = (slot * EACH + n) * STRIDE;
+        const d = Math.hypot(...[0, 1, 2].map((k) => cells[o + k] + data[start + k] * cells[o + 3]));
+        const t = Math.min(1, Math.max(0, (d / cells[o + 5] - cells[o + 6]) / (2 - cells[o + 6])));
+        all.set(`${slot}:${n}`, (1 - t * t * (3 - 2 * t)) * cells[o + 4]);
+      }
+    }
+    return all;
+  }
+
+  it('take their time, however fast the flight', async () => {
+    for (const pace of [1.5, 2.5]) {
+      const { stream, start, frame, time } = flying();
+      await start();
+      for (let i = 0; i < 1 / STEP; i++) await frame(pace * i * STEP); // picking up speed
+      /** When each was last not to be seen. */
+      const unseen = new Map<string, number>();
+      let quickest = Infinity, arrived = 0;
+      for (let i = 0; i < 3 / STEP; i++) {
+        await frame(pace);
+        for (const [who, light] of shown(stream)) {
+          if (light <= 0.01) unseen.set(who, time());
+          else if (light >= 0.99 && unseen.has(who)) {
+            quickest = Math.min(quickest, time() - unseen.get(who)!);
+            unseen.delete(who);
+            arrived++;
+          }
+        }
+      }
+      expect(arrived).toBeGreaterThan(40);
+      expect(quickest).toBeGreaterThan(0.33);
+    }
+  });
+
+  it('come back gently after braking, their cells there in time', async () => {
+    for (const braking of [1.15, Infinity]) { // as an automatic flight arrives, and all at once
+      const { stream, start, frame, time } = flying();
+      await start();
+      for (let i = 0; i < 1 / STEP; i++) await frame(20);
+      let first = 0, there = 0, pace = 20;
+      for (let i = 0; i < 8 / STEP; i++) {
+        pace = braking === Infinity ? 0 : pace * Math.exp(-braking * STEP);
+        await frame(pace);
+        let most = 0;
+        for (let slot = 0; slot < stream.count; slot++) most = Math.max(most, stream.cells[slot * CELL_STRIDE + 4]);
+        if (most > 0.01 && !first) { first = time(); for (let slot = 0; slot < stream.count; slot++) there += stream.cells[slot * CELL_STRIDE + 4] > 0 ? 1 / stream.count : 0; }
+        if (most > 0.99) break;
+      }
+      expect(time() - first).toBeGreaterThan(braking === Infinity ? 1.3 : 0.35);
+      if (braking !== Infinity) expect(there).toBeGreaterThan(0.7); // the rest are just coming into the cube
+    }
+  });
+
+  it('leave the view at rest and in slow flight as it was', async () => {
+    const { stream, start, frame } = flying();
+    const from = () => stream.cells[(stream.count - 1) * CELL_STRIDE + 6];
+    await start();
+    expect(from()).toBe(1.5);
+    for (let i = 0; i < 1 / STEP; i++) await frame(0.5);
+    expect(from()).toBe(1.5);
+    for (let i = 0; i < 1 / STEP; i++) await frame(2.5);
+    expect(from()).toBe(1);
+    await frame(0); // braking brightens nothing at once
+    expect(from()).toBeLessThan(1.01);
+    for (let i = 0; i < 2 / STEP; i++) await frame(0);
+    expect(from()).toBe(1.5);
+    for (let i = 0; i < 1 / STEP; i++) await frame(2.5);
+    await start(); // a jump
+    expect(from()).toBe(1.5);
+  });
+});
+
 describe('directions on the sky', () => {
   it('agree with the real sky', () => {
     // Sagittarius A* lies towards the centre, and the void 60 degrees above the plane.

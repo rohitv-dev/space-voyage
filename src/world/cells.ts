@@ -1,11 +1,12 @@
 import type { Vec3 } from '../space/vec3';
+import { FADE_OUT, FADE_PACE, FAST_FADE } from './brightness';
 import { TRIES } from './worker';
 
 /** Numbers per object: place in its cell (0..1, three numbers), brightness, then four that depend on the kind. */
 export const STRIDE = 8;
 /**
  * Numbers per cell: its corner measured from the camera, what the places of its objects are shares of, how strongly it
- * shows, how far its objects are seen (they fade out at 1.5 to 2 times this), then two spare.
+ * shows, how far its objects are seen, where their fade out begins (as a multiple of that; it ends at 2), then one spare.
  */
 export const CELL_STRIDE = 8;
 /** Cells kept to each side of the camera's own, on every level. */
@@ -43,6 +44,14 @@ const REQUESTS = 2; // under way at once
 const APPEAR = 0.6; // seconds for a new cell to fade in
 /** Crossing more cells than this per second, a level fades out: nobody could follow its objects. */
 const TOO_FAST = 5;
+/** Braking, a level is filled from this many cells a second on, so that it is there by the time it shows. */
+const AHEAD = 2 * TOO_FAST;
+/** The share of the speed lost in a second from which the camera counts as braking. */
+const BRAKING = 0.2;
+/** A level comes back this much more slowly than it goes, over 1.5 seconds. */
+const RETURN = 3;
+/** How fast the start of the distance fade moves, in reaches a second: out for speed, and more gently back. */
+const WIDEN = 1, NARROW = 1 / 3;
 
 interface Slot { readonly level: number; x: number; y: number; z: number; state: 'empty' | 'wanted' | 'making' | 'full'; age: number }
 
@@ -64,7 +73,7 @@ export interface Found {
   /** Its STRIDE numbers. */
   readonly values: Float32Array;
   readonly id: Identity;
-  /** How far it is seen: they fade out at 1.5 to 2 times this. */
+  /** How far it is seen: at rest they fade out at 1.5 to 2 times this, in fast flight from nearer (fadeFrom). */
   readonly reach: number;
   /** From the origin of the frame, in its units, in 64 bits. */
   readonly at: Vec3;
@@ -78,6 +87,17 @@ export const speedGoal = (reach: number, speed: number): number => Math.min(1, M
 /** Moves a strength towards its goal, faster out than in. seconds: negative after a jump, and then it is there at once. */
 export const eased = (before: number, goal: number, seconds: number): number =>
   (seconds < 0 ? goal : before + Math.max(-seconds * 4, Math.min(seconds * 2, goal - before)));
+/** The strength of a level or of the blocks of a reach: as eased, but it comes back gently. */
+export const strengthOf = (before: number, reach: number, speed: number, seconds: number): number => {
+  const goal = speedGoal(reach, speed);
+  return eased(before, goal, goal > before && seconds > 0 ? seconds / RETURN : seconds);
+};
+/** Where the distance fade of objects seen this far begins, on its way from where it was: nearer the faster the camera. */
+export const fadeFrom = (before: number, reach: number, speed: number, seconds: number): number => {
+  const fast = Math.min(1, Math.max(0, (speed / reach - FADE_PACE[0]) / (FADE_PACE[1] - FADE_PACE[0])));
+  const goal = FADE_OUT[0] + (FAST_FADE - FADE_OUT[0]) * fast;
+  return seconds < 0 ? goal : before + Math.max(-seconds * WIDEN, Math.min(seconds * NARROW, goal - before));
+};
 
 /**
  * Objects in boxes, as the sprites draw them and find searches them: the cells of imagined objects, and the blocks of
@@ -189,6 +209,9 @@ export class CellStream extends ObjectStream {
   private readonly slots: Slot[] = [];
   private readonly corner: Vec3[];
   private readonly strength: number[];
+  private readonly from: number[];
+  /** As of the last update. */
+  private speed = 0;
   private under = 0;
   /** Counts updates, so that a settle still waiting can tell that it was overtaken. */
   private updates = 0;
@@ -211,16 +234,19 @@ export class CellStream extends ObjectStream {
     }
     this.corner = sizes.map(() => [NaN, NaN, NaN]);
     this.strength = sizes.map(() => 0);
+    this.from = sizes.map(() => FADE_OUT[0]);
   }
 
   /** at: the camera in frame units. speed: units per second. seconds: since the last frame, or negative after a jump. */
   update(at: Vec3, speed: number, seconds: number): void {
     this.updates++;
     this.whole = eased(this.whole, this.goal, seconds);
+    const braking = seconds > 0 && this.speed - speed > BRAKING * speed * seconds;
+    this.speed = speed;
     this.sizes.forEach((size, level) => {
-      const goal = speedGoal(size, speed);
-      this.strength[level] = eased(this.strength[level], goal, seconds);
-      if (goal > 0) this.follow(level, size, at);
+      this.strength[level] = strengthOf(this.strength[level], size, speed, seconds);
+      this.from[level] = fadeFrom(this.from[level], size, speed, seconds);
+      if (speedGoal(size, speed) > 0 || (braking && speed < size * AHEAD)) this.follow(level, size, at);
     });
     this.slots.forEach((slot, i) => {
       if (slot.state === 'full') slot.age = seconds < 0 ? APPEAR : Math.min(APPEAR, slot.age + seconds);
@@ -234,6 +260,7 @@ export class CellStream extends ObjectStream {
       this.cells[o + 1] = slot.y * size - at[1];
       this.cells[o + 2] = slot.z * size - at[2];
       this.cells[o + 3] = this.cells[o + 5] = size;
+      this.cells[o + 6] = this.from[slot.level];
     });
     this.request();
   }

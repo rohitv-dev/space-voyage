@@ -143,7 +143,7 @@ describe('one rule of brightness', () => {
 
   it('is the same in the star shader as here', () => {
     expect(numbers(/min\(([\d.]+) \* pow\(one\.w \/ \(d \* d\), ([\d.]+)\), ([\d.]+)\)/)).toEqual([GLOW.scale, GLOW.power, GLOW.most]);
-    expect(numbers(/smoothstep\(([\d.]+), ([\d.]+), d \/ size\)/)).toEqual([...FADE_OUT]);
+    expect(numbers(/smoothstep\(fadeFrom, ([\d.]+), d \/ size\)/)).toEqual([FADE_OUT[1]]); // where it begins comes with the cell
     expect(numbers(/var tint = mix\(vec3f\(([\d.]+), ([\d.]+), ([\d.]+)\), vec3f\(([\d.]+), ([\d.]+), ([\d.]+)\), smoothstep\(([\d.]+), ([\d.]+), heat\)/))
       .toEqual([...TINT.orange, ...TINT.white, ...TINT.toWhite]);
     expect(numbers(/tint = mix\(tint, vec3f\(([\d.]+), ([\d.]+), ([\d.]+)\), smoothstep\(([\d.]+), ([\d.]+), heat\)/)).toEqual([...TINT.blue, ...TINT.toBlue]);

@@ -74,6 +74,12 @@ export const widthOf = (light: number, still = 1): number =>
 export const WIDEST_REACH = POINT.reach * widthOf(GLOW.most);
 /** A star fades out from the first to the second of these many reaches. */
 export const FADE_OUT = [1.5, 2] as const;
+/**
+ * In fast flight the fade of the sprites begins this near instead, so that nothing pops into sight on the way: all the way
+ * from FADE_PACE[1] reaches a second, not at all up to FADE_PACE[0].
+ */
+export const FAST_FADE = 1;
+export const FADE_PACE = [0.5, 2] as const;
 
 /** The colours of starlight by heat: orange, warming to near white, then blue. The pairs are heats to blend between. */
 export const TINT = {

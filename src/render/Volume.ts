@@ -42,7 +42,7 @@ export interface Ray {
 
 /**
  * A volume traced at a small size, rebuilt from past frames, and shown over the scene. trace gives the light of a ray
- * and how much of what lies behind shows through, and writes volumeDepth (volume.wgsl.ts).
+ * and how much of what lies behind shows through, and writes volumeDepth (volume.wgsl.ts). lines: as in accumulateLayer.
  */
 export class Volume {
   private readonly eye = new Eye();
@@ -66,7 +66,7 @@ export class Volume {
 
   constructor(
     private readonly renderer: WebGPURenderer, private readonly camera: Camera, private readonly name: string,
-    trace: (ray: Ray) => Node<'vec4'>, private readonly large = volumePictures(),
+    trace: (ray: Ray) => Node<'vec4'>, private readonly large = volumePictures(), lines = false,
   ) {
     const [direct, motion] = this.small, { scale, size } = camera;
     // Where each ray starts within its step. Blue noise, as the formula of rayJitter shows as slanted lines in a smooth glow.
@@ -94,7 +94,7 @@ export class Volume {
       }).Else(() => {
         textureStore(this.large[target], uvec2(globalId.xy), accumulateLayer({
           layer: texture(direct), motion: texture(motion), history: old, historySampler: sampler(old),
-          pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: 0, turned, traced: this.traced, trust: 2.5, uncovered,
+          pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: 0, turned, traced: this.traced, trust: 2.5, uncovered, lines: Number(lines),
         }));
       });
     })().computeKernel([8, 8]));

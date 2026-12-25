@@ -1,6 +1,7 @@
-import { Data3DTexture } from 'three/webgpu';
+import { Data3DTexture, Texture } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { arrivalAt } from '../src/flight/flyTo';
+import type { Lens } from '../src/render/blackhole/lightTable';
 import { Camera } from '../src/render/Camera';
 import { JetLayer } from '../src/render/jet/JetLayer';
 import type { Moment, Visited } from '../src/render/Layer';
@@ -80,7 +81,7 @@ describe('the Crab\'s cloud', () => {
   it('is never drawn beside a jet, not even one near enough to see', () => {
     const camera = new Camera();
     camera.size.value.set(1920, 1080);
-    const layer = new JetLayer({} as never, camera, quasar, quasarJet, new Data3DTexture(), volumePictures());
+    const layer = new JetLayer({} as never, camera, quasar, quasarJet, { table: new Texture(), noise: new Data3DTexture() } as unknown as Lens, volumePictures());
     const hole = { ...crab, position: off(20000), radius: 1e10, wind: undefined, jet: { ...quasarJet, length: 5000 }, blackHole: { ...quasar.blackHole } };
     const visit = { place: crab, hole, stars: { key: 'g:test' }, share: 1, kind: 'galaxy' } as unknown as Visited;
     const at = (position: Position) => {

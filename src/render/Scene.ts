@@ -53,11 +53,15 @@ export class Scene {
     this.bodies = new BodiesLayer(renderer, this.camera, this.lens.noise);
     this.bare = new BareHoleLayer(renderer, this.camera, this.lens, space, this.web, this.trail, this.wind);
     this.field = new FieldLayer(renderer, this.camera, this.lens);
-    const jet = new JetLayer(renderer, this.camera, quasar, quasarJet, this.lens.noise, shared);
+    const jet = new JetLayer(renderer, this.camera, quasar, quasarJet, this.lens, shared);
     this.rings = new RingsLayer(renderer, this.camera, this.lens.noise, saturn, daphnis);
     // Given once all are made. Bodies asks for lensed as it updates, so bare has to stand before it in layers.
     this.bodies.relight = (place) => this.rings.lightOf(place);
     this.bodies.lensed = () => this.bare.lensed;
+    // And each asks what bends the view after those that bend it have updated.
+    this.hole.ahead = () => [this.bare.front];
+    jet.ahead = () => [this.bare.front, this.hole.front];
+    this.bodies.ahead = () => this.bare.front ?? this.hole.front;
     this.layers = [this.web, this.galaxy, this.trail, this.wind, new StarLayer(renderer, this.camera, space), this.bare, this.field, this.hole, jet, this.bodies, this.rings];
     this.finish = new Finish(renderer);
   }

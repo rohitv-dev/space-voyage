@@ -31,13 +31,13 @@ fn galaxyShows(radius: f32) -> f32 { return smoothstep(1.5, 5.0, radius); }
 // The dimming behind a void is copied as kept in tests/void.test.ts: change both together.
 export const placeGalaxy = wgslFn(/* wgsl */ `
 fn placeCellGalaxy(
-  way: vec3f, moved: vec3f, one: vec4f, two: vec4f, size: f32, shows: f32, density: f32,
+  way: vec3f, moved: vec3f, one: vec4f, two: vec4f, size: f32, shows: f32, fadeFrom: f32, density: f32,
   right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, screen: vec2f, clearness: f32, perSecond: f32,
   voidDepth: f32, voidRadius: f32, voidWay: vec3f, veil: f32,
 ) -> vec4f {
   let nothing = vec4f(0.0);
   let d = length(way);
-  var presence = shows * (1.0 - smoothstep(1.5, 2.0, d / size));
+  var presence = shows * (1.0 - smoothstep(fadeFrom, 2.0, d / size));
   let ahead = dot(way, forward);
   if (presence <= 0.0 || ahead <= 0.02 * d) { return nothing; }
 

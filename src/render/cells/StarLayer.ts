@@ -15,12 +15,12 @@ const range = (value: readonly number[]) => value.map(float).join(', ');
 // Its light, width and streak are copied in tests/realStars.test.ts and tests/lightsSetup.ts (glow, lightsNear): change them together.
 export const placeStar = wgslFn(/* wgsl */ `
 fn placeCellStar(
-  way: vec3f, moved: vec3f, one: vec4f, two: vec4f, size: f32, shows: f32, density: f32,
+  way: vec3f, moved: vec3f, one: vec4f, two: vec4f, size: f32, shows: f32, fadeFrom: f32, density: f32,
   right: vec3f, up: vec3f, forward: vec3f, scale: vec2f, screen: vec2f,
 ) -> vec4f {
   let nothing = vec4f(0.0);
   let d = length(way);
-  let edge = 1.0 - smoothstep(${range(FADE_OUT)}, d / size);
+  let edge = 1.0 - smoothstep(fadeFrom, ${float(FADE_OUT[1])}, d / size);
   if (edge <= 0.0) { return nothing; }
   let s = streakOf(way, moved, Lookout(right, up, forward, scale, screen), 0.35 * screen.y);
   if (!s.seen) { return nothing; }

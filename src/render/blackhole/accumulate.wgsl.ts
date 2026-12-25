@@ -39,11 +39,12 @@ fn sampleHistory(history: texture_2d<f32>, s: sampler, uv: vec2f, size: vec2f) -
  * trust: 1 for quick gas. Higher keeps more of the past, for things that never change by themselves.
  * uncovered: how much of this frame to take where something that hid this spot has moved off, 0 to 1.
  * frame: frames since the last reset. truth: 1 to average everything, for reference renders of a still view.
+ * lines: 1 for thin bright lines on nothing, all see-through (a jet), which would otherwise trail copies of themselves.
  */
 export const accumulateLayer = wgslFn(/* wgsl */ `
 fn accumulateLayer(
   layer: texture_2d<f32>, motion: texture_2d<f32>, history: texture_2d<f32>, historySampler: sampler,
-  pixel: vec2f, offset: vec2f, frame: f32, truth: f32, turned: vec2f, traced: vec2f, trust: f32, uncovered: f32,
+  pixel: vec2f, offset: vec2f, frame: f32, truth: f32, turned: vec2f, traced: vec2f, trust: f32, uncovered: f32, lines: f32,
 ) -> vec4f {
   let small = vec2i(traced);
   let size = vec2f(textureDimensions(history));
@@ -63,8 +64,8 @@ fn accumulateLayer(
     soft += c * e; softWeights += e;
     sum += c * w; weights += w; nearest = max(nearest, w);
     mean += c; square += c * c;
-    // Follow the most solid nearby gas, so soft edges move with the disc.
-    let solid = (1.0 - c.a + 1e-3) * (w + 0.02);
+    // Follow the most solid nearby gas, so soft edges move with the disc. Lines hide nothing: follow the brightest.
+    let solid = select(1.0 - c.a + 1e-3, max(c.r, max(c.g, c.b)) + 1e-6, lines > 0.5) * (w + 0.02);
     if (solid > best) {
       let moved = textureLoad(motion, at, 0).xy;
       if (moved.x < 8.0) { best = solid; shift = moved; }
@@ -97,7 +98,8 @@ fn accumulateLayer(
     fresh = 1.0 / (1.0 + min(ages.x, ages.y));
     patience *= mix(4.0, 1.0, smoothstep(0.0, 0.4, length(shift * size)));
     // In grain, one frame of all dark samples would pull the past down at once, and leave specks that fade only slowly.
-    pull = mix(0.2, 1.0, speed);
+    // Lines take it at once, as what a line has left behind would show as a copy of it.
+    pull = select(mix(0.2, 1.0, speed), 1.0, lines > 0.5);
   }
   fresh = max(fresh, uncovered);
   let within = clamp(past, mean - spread, mean + spread);

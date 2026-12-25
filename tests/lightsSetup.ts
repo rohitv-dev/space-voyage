@@ -47,8 +47,8 @@ export async function starsOf(space: Space, level: number, count: number): Promi
 export const nameOf = ({ id }: Found) => (id.from === 'cells' ? `${id.level}:${id.x}:${id.y}:${id.z}:${id.index}` : `${id.key}`);
 // glow and lightsNear copy placeCellStar (render/cells/StarLayer.ts) and CellSprites.hide: change them together.
 /** The light of a point as both the sprite and the body should give it. d in light-years. */
-export const glow = (luminosity: number, d: number, size: number) => {
-  const t = Math.min(1, Math.max(0, (d / size - 1.5) / 0.5));
+export const glow = (luminosity: number, d: number, size: number, from = 1.5) => {
+  const t = Math.min(1, Math.max(0, (d / size - from) / (2 - from)));
   return Math.min(0.13 * (luminosity / (d * d)) ** 0.75, 40) * (1 - t * t * (3 - 2 * t));
 };
 
@@ -89,7 +89,7 @@ export function lightsNear(voyage: Voyage, spot: Position): Light[] {
       // In 32 bits, step by step, as the shader works it out.
       const way = [0, 1, 2].map((i) => Math.fround(cells[o + i] + Math.fround(data[start + i] * size))) as unknown as Vec3;
       const number = start / STRIDE, kept = 1 - (hidden.get(number) ?? 0), d = length(way);
-      const light = glow(data[start + 3], d, size) * shows * kept;
+      const light = glow(data[start + 3], d, size, cells[o + 6]) * shows * kept;
       const sharp = widthOf(light);
       if ((light * 0.5) / (sharp * sharp) < 0.0015) continue;
       const corner = [0, 1, 2].map((i) => Math.round((cells[o + i] + space.starsAt[i]) / size));

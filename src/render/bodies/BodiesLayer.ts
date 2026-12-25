@@ -9,6 +9,7 @@ import { axesAbout } from '../../world/directions';
 import { seededRandom } from '../../world/random';
 import { UP, type Body, type Place, type Storm, type Surface } from '../../world/types';
 import { cameraRay, type Camera, directions, turnDirections } from '../Camera';
+import { inShadow, type FrontLens } from '../frontLens';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
 import { ease, type Detail } from '../quality';
 import { earth } from './earth.wgsl';
@@ -70,6 +71,8 @@ export class BodiesLayer implements Layer {
   relight: (place: Place) => Vec3 | undefined = () => undefined;
   /** The star that the bent sky beside a small black hole draws now, which is not drawn here too. */
   lensed: () => Place | undefined = () => undefined;
+  /** The hole or neutron star in front, if one bends the view (frontLens.ts). */
+  ahead: () => FrontLens | undefined = () => undefined;
 
   constructor(private readonly renderer: WebGPURenderer, private readonly camera: Camera, clouds: Data3DTexture) {
     const noise = texture3D(clouds), { aim, toward, sun, colour, seed, ball, rings } = this, { scale, size, pixelAngle } = camera;
@@ -131,7 +134,10 @@ export class BodiesLayer implements Layer {
     const lens = { scale: [scale.value.x, scale.value.y], size: [size.value.x, size.value.y], density: this.density } as const;
     const shares = new Map(visited.map((one) => [one.place, one.share])), lensed = this.lensed();
     if (lensed) shares.set(lensed, 0);
-    this.shown = visibleBodies(places, pose, lens, shares);
+    const front = this.ahead();
+    // A point far behind a hole is not seen in its shadow. It is not bent, though.
+    this.shown = visibleBodies(places, pose, lens, shares)
+      .filter((one) => !front || one.discBox || !inShadow(front, pose.position, one.place.position));
     if (!this.shown.length) return 'rest';
     // Bodies are drawn furthest first, so one that covers hides none in front of it.
     return this.shown.some((one) => one.covers) ? 'cover' : 'show';

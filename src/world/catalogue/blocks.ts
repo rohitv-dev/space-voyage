@@ -1,6 +1,6 @@
 import type { Vec3 } from '../../space/vec3';
 import { FADE_OUT } from '../brightness';
-import { CELL_STRIDE, eased, ObjectStream, speedGoal, STRIDE, type Found, type Identity } from '../cells';
+import { CELL_STRIDE, fadeFrom, ObjectStream, strengthOf, STRIDE, type Found, type Identity } from '../cells';
 
 /** Most objects in one block. */
 export const BLOCK = 256;
@@ -84,6 +84,7 @@ export class CatalogueBlocks extends ObjectStream {
   private readonly sorted: Uint32Array;
   private readonly blocks: readonly Block[];
   private readonly strength: number[];
+  private readonly from: number[];
   /** The number of each object, by its key. */
   private readonly numbers = new Map<number | string, number>();
   /** Whether any block shows. */
@@ -96,6 +97,7 @@ export class CatalogueBlocks extends ObjectStream {
     this.sorted = order;
     this.blocks = blocks;
     this.strength = reaches.map(() => 0);
+    this.from = reaches.map(() => FADE_OUT[0]);
     const { at, origin, brightness, keys } = objects;
     blocks.forEach(({ from, to }, b) => {
       const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
@@ -122,7 +124,10 @@ export class CatalogueBlocks extends ObjectStream {
 
   /** As a level of cells does: the faster the camera, the fewer of the small reaches show. */
   update(at: Vec3, speed: number, seconds: number): void {
-    this.reaches.forEach((reach, level) => { this.strength[level] = eased(this.strength[level], speedGoal(reach, speed), seconds); });
+    this.reaches.forEach((reach, level) => {
+      this.strength[level] = strengthOf(this.strength[level], reach, speed, seconds);
+      this.from[level] = fadeFrom(this.from[level], reach, speed, seconds);
+    });
     this.showing = false;
     for (let b = 0; b < this.count; b++) {
       const { level } = this.blocks[b], reach = this.reaches[level], o = b * CELL_STRIDE;
@@ -137,6 +142,7 @@ export class CatalogueBlocks extends ObjectStream {
       this.cells[o + 3] = this.widths[b];
       this.cells[o + 4] = shows;
       this.cells[o + 5] = reach;
+      this.cells[o + 6] = this.from[level];
       if (shows) this.showing = true;
     }
   }
