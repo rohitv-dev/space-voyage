@@ -66,6 +66,9 @@ const fed = (solarMasses: number): BlackHole => ({
 export const starSeed = (id: Extract<Identity, { from: 'cells' }>): number =>
   mixSeed(WORLD_SEED, id.level, id.x, id.y, id.z, id.index, ...letters(id.of ?? ''));
 
+/** Whether an imagined star has a black hole beside it. seed: starSeed's. */
+export const hasCompanion = (seed: number): boolean => seededRandom(mixSeed(seed, PAIR))() < SMALL_HOLES.pair.share;
+
 /**
  * The hole beside an imagined star, if it has one, and the star as it then is. The star stands, so that it stays where
  * its sprite is, and the hole goes round it. star: as starPlace makes it, at the middle of its system. seed: starSeed's.

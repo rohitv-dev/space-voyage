@@ -12,7 +12,7 @@ import { jetKnots, KNOTS, quasarJet, type Jet } from '../../world/quasar';
 import { nebulae, winds } from '../../world/handcrafted';
 import { runawayTrail } from '../../world/runaway';
 import { ADDED_LIGHT } from '../addedLight';
-import type { BlackHole, Place } from '../../world/types';
+import type { BlackHole, Nebulous, Place } from '../../world/types';
 import { cameraRay, type Camera } from '../Camera';
 import type { Lens } from '../blackhole/lightTable';
 import { compileQuadFor } from '../compileQuad';
@@ -175,7 +175,7 @@ export class JetLayer implements Layer {
   /** The volume that traces the jet taken. */
   private get traced(): Volume { return this.source.jet.precession ? this.helix! : this.volume; }
 
-  update({ pose, visited, clock }: Moment): Presence {
+  update({ pose, places, visited, clock }: Moment): Presence {
     const fromHole = ({ place }: Source) => scale(from(place, pose.position), place.radius / LIGHT_YEAR);
     let nearest = this.quasar, way = fromHole(nearest), apart = length(way);
     const { pixelAngle } = this.camera;
@@ -196,7 +196,8 @@ export class JetLayer implements Layer {
     // A pulsar's cloud and a nebula use the same pictures, so no jet shows beside one. The web round NGC 1275 is 40 kpc
     // across and counts as a nebula: it hides jets within about 20 Mpc of it.
     const clouded = winds.some((place) => windShare(place, pose.position, pixelAngle.value) > 0)
-      || nebulae.some((place) => nebulaShare(place, pose.position, pixelAngle.value) > 0);
+      || nebulae.some((place) => nebulaShare(place, pose.position, pixelAngle.value) > 0)
+      || places?.some((place) => place.nebula && place.origin === 'imagined' && nebulaShare(place as Nebulous, pose.position, pixelAngle.value) > 0);
     const presence = clouded ? 0 : smooth(...SHOWS, jet.length / apart / pixelAngle.value) * share * inside;
     this.jetShows = presence > 0;
     this.jetShare = presence;

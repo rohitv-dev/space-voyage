@@ -16,6 +16,7 @@ import type { Found } from '../world/cells';
 import type { Home } from '../world/home';
 import type { Destination, Place } from '../world/types';
 import { Carry } from './carry';
+import { ImaginedNebulae } from './ImaginedNebulae';
 import { LoneHoles } from './LoneHoles';
 import { lookedAt, type Sight } from './lookedAt';
 import { Pace } from './Pace';
@@ -41,7 +42,10 @@ const NEARBY = 3, GENTLE_START = 0.1, GENTLE = 3.5;
 
 /** An imagined object with no name yet: a galaxy as the cells hold it, or the cell of a lone hole. */
 /** itself: the galaxy is meant, not its black hole. */
-export type Imagined = { readonly galaxy: Found; readonly itself?: boolean } | { readonly home: Home; readonly cell: readonly [number, number, number] };
+export type Imagined = { readonly galaxy: Found; readonly itself?: boolean } | { readonly home: Home; readonly cell: readonly [number, number, number] }
+  | { readonly nebula: readonly [number, number, number] }
+  /** A star of the Milky Way. */
+  | { readonly star: Found };
 
 /** The game apart from its drawing: where the camera is, where it is going, and what is there. */
 export class Voyage {
@@ -64,6 +68,7 @@ export class Voyage {
   private readonly visits: Visits;
   private readonly pace: Pace;
   private readonly lone: LoneHoles;
+  private readonly clouds = new ImaginedNebulae();
   /** Seconds since the last look for something to visit. */
   private unlooked = 0;
   private readonly real = handcrafted.places();
@@ -78,7 +83,7 @@ export class Voyage {
   constructor(readonly space: Space, opening: View, beside: Place, time = 0) {
     this.visits = new Visits(this, space, this.real);
     this.lone = new LoneHoles(space);
-    this.pace = new Pace(this, space, this.real, this.visits, this.lone);
+    this.pace = new Pace(this, space, this.real, this.visits, this.lone, this.clouds);
     space.visited.length = 0;
     // Another game may have left them elsewhere.
     this.setTime(time);
@@ -89,9 +94,10 @@ export class Voyage {
 
   get visited(): readonly Visited[] { return this.visits.list; }
   get places(): readonly Place[] {
-    const visits = this.visits.list, lone = this.lone.place;
+    const visits = this.visits.list;
     const places = visits.length ? [...this.real, ...visits.flatMap((visit) => [visit.place, ...visit.within])] : this.real;
-    return lone ? [...places, lone] : places;
+    const near = [this.lone.place, this.clouds.place].filter((one) => !!one);
+    return near.length ? [...places, ...near] : places;
   }
   /** Those for the list of places, which keeps some secrets. */
   get listedPlaces(): readonly Place[] {
@@ -146,6 +152,7 @@ export class Voyage {
     }
     this.space.update(this.flight.position, seconds);
     this.lone.look(this.flight.position, this.speed, this.trip?.goal);
+    this.clouds.look(this.flight.position, this.trip?.goal);
     this.unlooked += seconds;
     if (!this.trip && this.unlooked >= LOOK_EVERY) {
       this.unlooked = 0;
@@ -251,6 +258,7 @@ export class Voyage {
     this.trip = this.ship = this.looked = this.light = undefined;
     const goal = this.visits.recall(destination);
     this.visits.arriveAt(goal);
+    if (goal.imaginedNebula) this.clouds.keep(goal);
     this.flight = arrivalAt(goal, this.flight);
     this.takeUp(goal);
   }
@@ -269,12 +277,15 @@ export class Voyage {
     this.light = undefined;
     this.flight = startFlight(view(goal), goal);
     this.visits.arriveAt(goal);
+    if (goal.imaginedNebula) this.clouds.keep(goal);
     this.takeUp(goal);
     return goal;
   }
 
-  /** As standBeside, for an imagined object that has no name yet: a galaxy's black hole, or a lone hole. */
+  /** As standBeside, for an imagined object that has no name yet: a galaxy's black hole, a lone hole, a nebula or a star. */
   standBesideImagined(one: Imagined, view: (place: Place) => View): Place {
+    if ('nebula' in one) return this.standBeside(this.clouds.recall(one.nebula)!, view);
+    if ('star' in one) return this.standBeside(this.visits.visit(one.star, 'star'), view);
     return 'galaxy' in one
       ? this.standBeside(this.visits.visit(one.galaxy, 'galaxy'), view, !one.itself)
       : this.standBeside(this.lone.recall(one.home, one.cell)!, view);
@@ -302,7 +313,8 @@ export class Voyage {
     const near = this.near;
     const { position, forward, up, fov } = this.flight;
     const offset = displacement(near.position, position), held = this.carry.holding?.name;
-    const made = near.unseen ? { lone: near.unseen.cell, ...this.visits.savedHome(near.unseen.key) } : this.visits.saved(near);
+    const made = near.unseen ? { lone: near.unseen.cell, ...this.visits.savedHome(near.unseen.key) }
+      : near.imaginedNebula ? { nebula: near.imaginedNebula } : this.visits.saved(near);
     return { near: near.name, offset, forward, up, fov, time: this.time, held, ...made };
   }
 
@@ -313,7 +325,9 @@ export class Voyage {
     let place = this.real.find((one) => one.name === near);
     const lone = spot.lone;
     const home = lone && this.visits.lookUpHome(spot);
-    const again = lone ? home && (() => this.lone.recall(home(), lone)) : this.visits.lookUp(spot);
+    const { nebula } = spot;
+    const again = nebula ? () => this.clouds.recall(nebula)
+      : lone ? home && (() => this.lone.recall(home(), lone)) : this.visits.lookUp(spot);
     if (!again) return false;
     // The world first: the position is measured from where the place was then.
     this.setTime(time);
@@ -324,6 +338,7 @@ export class Voyage {
     if (!position || place!.name !== near || !this.places.every(outside)) {
       this.visits.clear();
       this.lone.clear();
+      this.clouds.clear();
       this.setTime(before);
       return false;
     }

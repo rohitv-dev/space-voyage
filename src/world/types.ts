@@ -113,6 +113,8 @@ export interface Body {
     readonly shine: number; readonly heated?: number; readonly stretch?: number; readonly tip?: number;
     /** The colour of the heated face, blue-white if missing, and how strong bands of latitude are (a planet's). */
     readonly hot?: Vec3; readonly bands?: number;
+    /** With a tip: it touches its partner there, and its edge does not darken, or each would be outlined on the other. */
+    readonly joined?: true;
   };
   /** Rings, from inner to outer edge, in radii. */
   readonly rings?: readonly [number, number];
@@ -170,6 +172,8 @@ export interface Place {
   readonly wind?: Wind;
   /** A cloud of gas and dust with its middle at the position (nebula.ts). radius is its size. */
   readonly nebula?: Nebula;
+  /** An imagined nebula: the cell that it is made from (imaginedNebulae.ts). */
+  readonly imaginedNebula?: readonly [number, number, number];
   readonly body?: Body;
   /** How it moves, if it does while the game runs. */
   readonly orbit?: Orbiting;

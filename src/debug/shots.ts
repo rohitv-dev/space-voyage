@@ -162,7 +162,8 @@ export function basis(place?: Place): [Vec3, Vec3, Vec3] {
   const pole = place.body ? ECLIPTIC_POLE : place.axis;
   const { frame } = place.position;
   // Planets are measured from the side facing the Sun. Their frames sit in the Sun's. Galaxies from their own axis.
-  const out = place.body?.sun ? normalize(sub(scale(pole, dot(frame.origin, pole)), frame.origin)) : normalize(cross(pole, [1, 0, 0]));
+  // A star of a pair has its partner for a sun, in a frame of the same middle: it goes by its axis.
+  const out = place.body?.sun && dot(frame.origin, frame.origin) > 0 ? normalize(sub(scale(pole, dot(frame.origin, pole)), frame.origin)) : normalize(cross(pole, [1, 0, 0]));
   return [pole, out, cross(pole, out)];
 }
 

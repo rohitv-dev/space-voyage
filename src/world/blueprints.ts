@@ -159,3 +159,99 @@ export const RING_GALAXY: Blueprint<
     },
   },
 };
+
+/**
+ * An imagined nebula (imaginedNebulae.ts, which also says how one is drawn), in the manner of MyCn18, the Hourglass
+ * (NASA/ESA Hubble), M2-9 (ESA/Hubble) and the spiral round LL Pegasi (ESA/Hubble). One cell of space rolls it. size:
+ * light-years, small enough that it shows only from near. waist: the hourglass's, in sizes. flare: the slope of its
+ * walls far out. rings: how close the rings on them stand. slim: how wide the two long lobes are, as a factor. tilt,
+ * turn: which way its axis points, both 0..1.
+ */
+export const NEBULA: Blueprint<
+  'size' | 'waist' | 'flare' | 'rings' | 'slim' | 'tilt' | 'turn', 'hourglass' | 'two-lobes' | 'spiral-shell'
+> = {
+  salt: 0x6e62,
+  ranges: {
+    size: [0.25, 0.5], waist: [0.06, 0.1], flare: [0.4, 0.55], rings: [9, 12], slim: [0.85, 1.25], tilt: [0, 1], turn: [0, 1],
+  },
+  links: {},
+  variants: {
+    'hourglass': {
+      rarity: 'striking', sets: { size: [0.35, 0.5], waist: [0.06, 0.1], flare: [0.4, 0.55], rings: [9, 12], tilt: [0, 1], turn: [0, 1] },
+      about: 'Imagined: an hourglass nebula, two ringed cups of glowing gas from a dying star.',
+    },
+    'two-lobes': {
+      rarity: 'unusual', sets: { size: [0.3, 0.5], slim: [0.85, 1.25], tilt: [0, 1], turn: [0, 1] },
+      about: 'Imagined: a nebula of two long lobes of gas, thrown off by a dying star.',
+    },
+    'spiral-shell': {
+      rarity: 'unusual', sets: { size: [0.25, 0.4], tilt: [0, 1], turn: [0, 1] },
+      about: 'Imagined: a spiral of gas and dust, wound by an old star and its unseen companion.',
+    },
+  },
+};
+
+/**
+ * An imagined young star's disc (imaginedDiscs.ts), in the manner of HL Tau and TW Hydrae (ESO/ALMA) and PDS 70 (ESO).
+ * size: the disc's unit in au; it reaches about 1.2 of them. gap: where the outer ring begins, in units. rings: how many
+ * to a unit. orbit, angle: where a planet forms, in units and turns. tilt, turn: which way its axis points, both 0..1.
+ */
+export const YOUNG_DISC: Blueprint<
+  'size' | 'gap' | 'rings' | 'orbit' | 'angle' | 'tilt' | 'turn', 'ringed-disc' | 'wide-gap' | 'forming-planet'
+> = {
+  salt: 0x7964,
+  ranges: {
+    size: [50, 90], gap: [0.55, 0.65], rings: [4, 7], orbit: [0.28, 0.42], angle: [0, 1], tilt: [0, 1], turn: [0, 1],
+  },
+  links: {},
+  variants: {
+    'ringed-disc': {
+      rarity: 'unusual', sets: { size: [50, 90], rings: [4, 7], tilt: [0, 1], turn: [0, 1] },
+      about: 'Imagined: a young star in a disc of gas and dust, cut into rings by dark gaps.',
+    },
+    'wide-gap': {
+      rarity: 'unusual', sets: { size: [50, 90], gap: [0.55, 0.65], tilt: [0, 1], turn: [0, 1] },
+      about: 'Imagined: a young star with a small inner disc, a wide gap and a broad ring of dust.',
+    },
+    'forming-planet': {
+      rarity: 'striking', sets: { size: [60, 90], gap: [0.55, 0.65], orbit: [0.28, 0.42], angle: [0, 1], tilt: [0, 1], turn: [0, 1] },
+      about: 'Imagined: a young star with a ring of dust, and a planet still forming in the gap inside it.',
+    },
+  },
+};
+
+/**
+ * An imagined close pair of stars (imaginedPairs.ts), in the manner of ESO's artist's impressions of a "vampire" pair
+ * (eso1230) and of the touching pair VFTS 352 (eso1540), and of Hercules X-1. Lengths in the distance between the two.
+ * donor: the radius of the imagined star, which is drawn out. tip: how far it reaches towards its partner, in its
+ * radii. receiver: the radius of a small partner. ring: of the disc round it. partner: the radius of a large one, in the
+ * donor's. period: seconds of play to go round. phase: where it starts, tilt and turn: the orbit's pole, all 0..1.
+ */
+export const PAIRED_STARS: Blueprint<
+  'donor' | 'tip' | 'receiver' | 'ring' | 'partner' | 'period' | 'tilt' | 'turn' | 'phase', 'feeding-pair' | 'contact-pair' | 'disc-pair'
+> = {
+  salt: 0x7072,
+  ranges: {
+    donor: [0.34, 0.42], tip: [1.3, 1.45], receiver: [0.05, 0.09], ring: [0.22, 0.3], partner: [0.75, 0.95], period: [90, 180],
+    tilt: [0, 1], turn: [0, 1], phase: [0, 1],
+  },
+  links: {},
+  variants: {
+    'feeding-pair': {
+      rarity: 'unusual',
+      sets: { donor: [0.34, 0.42], tip: [1.3, 1.45], receiver: [0.05, 0.09], period: [90, 180], tilt: [0, 1], turn: [0, 1], phase: [0, 1] },
+      about: 'Imagined: a close pair of stars; one is drawn out, and its gas streams onto its small, hot partner.',
+    },
+    'contact-pair': {
+      rarity: 'unusual', sets: { tip: [1.4, 1.45], partner: [0.75, 0.95], period: [90, 180], tilt: [0, 1], turn: [0, 1], phase: [0, 1] },
+      about: 'Imagined: two stars so close that they are drawn out and touch.',
+    },
+    'disc-pair': {
+      rarity: 'striking',
+      sets: {
+        donor: [0.34, 0.42], tip: [1.3, 1.45], receiver: [0.05, 0.07], ring: [0.22, 0.3], period: [90, 180], tilt: [0, 1], turn: [0, 1], phase: [0, 1],
+      },
+      about: 'Imagined: a drawn-out star that feeds a disc of hot gas round its small partner.',
+    },
+  },
+};

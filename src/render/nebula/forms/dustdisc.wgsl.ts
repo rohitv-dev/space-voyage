@@ -4,6 +4,7 @@ import { parts } from '../parts.wgsl';
 /**
  * Form 'dustdisc' (world/pds70.ts): a thin flared disc of dust round the y axis, lit by the star in its middle, so that its
  * faces are brighter than its middle layer and its near side brightest: a small inner disc, a wide gap and a broad ring.
+ * matter.w above 0 cuts rings into it, so many radians a unit. A planet at the very middle is none (imaginedDiscs.ts).
  */
 export const dustdisc = wgsl(/* wgsl */ `
 fn nebulaDisc(
@@ -33,7 +34,12 @@ fn nebulaDisc(
   let ringlets = 1.0 + 0.55 * cos(rho * 88.0 + 5.0 * broad.w) * nebSeen(0.035, foot);
   let toC = max(dot(way.xz, born.xy) / max(length(born.xy), 1e-4), 0.0);
   let toC2 = toC * toC;
-  let rough = (0.35 + 1.5 * smoothstep(0.34, 0.66, clumps.x)) * ringlets * (1.0 + 0.9 * toC2 * toC2);
+  var rough = (0.35 + 1.5 * smoothstep(0.34, 0.66, clumps.x)) * ringlets * (1.0 + 0.9 * toC2 * toC2);
+  if (matter.w > 0.0) {
+    // Smooth rings and dark gaps, unevenly spaced.
+    let lane = smoothstep(-0.5, 0.2, cos(rho * matter.w + 1.5 * sin(0.6 * rho * matter.w)));
+    rough = (0.85 + 0.3 * clumps.x) * mix(1.0, 0.06 + 1.4 * lane, nebSeen(3.1415927 / matter.w, foot));
+  }
   // In the gap: the wakes the two planets wind behind and ahead of them.
   let angle = atan2(way.z, way.x);
   var wake = 0.0;
@@ -43,6 +49,7 @@ fn nebulaDisc(
   for (var i = 0; i < 2; i++) {
     let at = planets[i];
     let orbit = length(at);
+    if (orbit == 0.0) { continue; }
     let turned = fract((angle - atan2(at.y, at.x) + 7.0 * (rho - orbit)) / 6.2831853 + 0.5) - 0.5;
     let across = turned * 6.2831853 * rho / 0.035;
     wake += exp(-across * across) * exp(-abs(rho - orbit) / 0.14);
@@ -68,7 +75,7 @@ fn nebulaBorn(eye: vec3f, ray: vec3f, pixel: f32, matter: vec4f, born: vec4f, di
   var light = vec3f(0.0);
   let lean = select(ray.y, 1e-4, abs(ray.y) < 1e-4);
   let along = -eye.y / lean;
-  if (along > 0.0) {
+  if (along > 0.0 && born.z > 0.0) {
     let away = length((eye + ray * along).xz - born.xy) / born.z;
     // Seen smaller than a pixel, it is spread over one.
     let wide = max(1.0, pixel * along / born.z);
@@ -79,6 +86,7 @@ fn nebulaBorn(eye: vec3f, ray: vec3f, pixel: f32, matter: vec4f, born: vec4f, di
   let spots = array<vec2f, 2>(matter.yz, born.xy);
   for (var i = 0; i < 2; i++) {
     let at = vec3f(spots[i].x, 0.0, spots[i].y);
+    if (dot(at, at) == 0.0) { continue; }
     let far = max(dot(at - eye, ray), 0.0);
     let miss = length(eye + ray * far - at);
     let width = clamp(2.0 * pixel * far, 1e-5, 0.006);

@@ -29,6 +29,8 @@ export interface NebulaShape {
    */
   readonly halo: { readonly radius: number; readonly light: number; readonly core: number; readonly shine: number };
   readonly seed: number;
+  /** The radius of a star at x = 1 that the gas lies round, in sizes: what is in front of it is seen (form 'stream'). */
+  readonly solid?: number;
   /** As a point from far off: its colour and, as a star's, its brightness and reach (Body.glow). */
   readonly far: NonNullable<Body['glow']> & { readonly colour: Tint };
 }

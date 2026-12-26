@@ -29,7 +29,11 @@ fn nebulaShells(
     let patches = smoothstep(0.38, 0.62, lumps.w);
     let tints = array<vec3f, 4>(first, second, third, fourth);
     let lights = vec4f(more.y * 0.16, 0.12, 0.085, 0.052);
-    for (var k = 0; k < 4; k++) {
+    // Where they are only a belt (more.x small, as the imagined spiral's), the rest is leapt over: it costs as much.
+    let slope = more.x + 0.2;
+    let clear = select(0.0, abs(p.y) * sqrt(max(1.0 - slope * slope, 0.0)) - slope * length(p.xz), slope < 0.9);
+    if (clear > 0.0) { nebAdd(&gas, vec3f(0.0), 0.0, clear, 0.02); }
+    for (var k = 0; k < 4 && clear <= 0.0; k++) {
       let size = radii[k];
       let turn = fract(turn0 + 0.04 * f32(k));
       let radius = size * (1.0 + grow[k] * (turn - 0.5) + 0.1 * (lumps.x - 0.5) + 0.03 * (fine.x - 0.5));

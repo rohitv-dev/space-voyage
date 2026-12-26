@@ -1,11 +1,12 @@
-import { MathUtils, Vector3, Vector4, type Data3DTexture, type WebGPURenderer, type Node } from 'three/webgpu';
+import { MathUtils, Vector3, Vector4, type Data3DTexture, type RenderTarget, type WebGPURenderer, type Node } from 'three/webgpu';
 import { sampler, texture, texture3D, uniform } from 'three/tsl';
 import { dot, length, type Vec3 } from '../../space/vec3';
 import { NEBULA_FORMS, nebulaAxes, type NebulaShape } from '../../world/nebula';
 import { seededRandom } from '../../world/random';
 import type { Nebulous } from '../../world/types';
+import type { HidingDisc } from '../bodies/visible';
 import type { Camera } from '../Camera';
-import type { Moment, Presence } from '../Layer';
+import type { Layer, Moment, Presence, RunPass } from '../Layer';
 import type { Detail } from '../quality';
 import { from } from '../view';
 import { Volume, type volumePictures } from '../Volume';
@@ -31,11 +32,22 @@ const CHEAPER: Partial<Record<NebulaShape['form'], readonly [within: number, out
 export class NebulaLayer extends VolumeLayer {
   protected readonly volume: Volume;
   private readonly shape = {
-    form: uniform(0), bound: uniform(1), seed: uniform(new Vector3()), halo: uniform(new Vector4(1, 0, 1, 0)),
+    form: uniform(0), bound: uniform(1), solid: uniform(0), seed: uniform(new Vector3()), halo: uniform(new Vector4(1, 0, 1, 0)),
     n0: uniform(new Vector4()), n1: uniform(new Vector4()), n2: uniform(new Vector4()), n3: uniform(new Vector4()),
     t0: uniform(new Vector3()), t1: uniform(new Vector3()), t2: uniform(new Vector3()), t3: uniform(new Vector3()), t4: uniform(new Vector3()),
   };
   private place!: Nebulous;
+  private showing = false;
+  /**
+   * Gas round a solid ball (NebulaShape.solid) is drawn over the bodies, or all of it in front of that star would be
+   * hidden. Its rays end at the ball, so what lies behind it stays behind it.
+   */
+  readonly overBodies: Layer = {
+    resize: () => {},
+    prepare: () => Promise.resolve(),
+    update: () => (this.showing && this.place.nebula.solid ? 'show' : 'rest'),
+    draw: (target, pass) => super.draw(target, pass),
+  };
 
   constructor(
     renderer: WebGPURenderer, private readonly camera: Camera, clouds: Data3DTexture, pictures: ReturnType<typeof volumePictures>,
@@ -51,6 +63,9 @@ export class NebulaLayer extends VolumeLayer {
   }
 
   override resize(most: number): void { super.resize(most * SHARE); }
+  // The star's disc must not stop the rays that pass in front of it.
+  override hideBehind(disc: HidingDisc | undefined): void { super.hideBehind(this.place.nebula.solid ? undefined : disc); }
+  override draw(target: RenderTarget, pass: RunPass): void { if (!this.place.nebula.solid) super.draw(target, pass); }
   override setDetail({ share, steps }: Detail): void { super.setDetail({ share: share * SHARE, steps }); }
 
   /** Takes the shape of another nebula. Only numbers change, so nothing is compiled. */
@@ -59,16 +74,20 @@ export class NebulaLayer extends VolumeLayer {
     const { form, bound, numbers, tints, halo, seed } = place.nebula, shape = this.shape, random = seededRandom(seed);
     shape.form.value = NEBULA_FORMS.indexOf(form);
     shape.bound.value = bound;
+    shape.solid.value = place.nebula.solid ?? 0;
     shape.seed.value.set(random(), random(), random());
     shape.halo.value.set(halo.radius, halo.light, halo.core, halo.shine);
     [shape.n0, shape.n1, shape.n2, shape.n3].forEach((into, i) => into.value.set(...numbers[i]));
     [shape.t0, shape.t1, shape.t2, shape.t3, shape.t4].forEach((into, i) => into.value.set(...tints[i]));
   }
 
-  update({ pose }: Moment): Presence {
+  update({ pose, places, visited }: Moment): Presence {
     const inSizes = (place: Nebulous) => from(place, pose.position);
     let nearest = this.places[0], way = inSizes(nearest);
-    for (const other of this.places.slice(1)) {
+    // Imagined ones, young stars' discs too, come and go with the places. Distances are in sizes, so the one that looks
+    // largest is taken.
+    const imagined = places.filter((one): one is Nebulous => !!one.nebula && one.origin === 'imagined');
+    for (const other of [...this.places.slice(1), ...imagined]) {
       const its = inSizes(other);
       if (length(its) < length(way)) { nearest = other; way = its; }
     }
@@ -78,7 +97,10 @@ export class NebulaLayer extends VolumeLayer {
     this.volume.scale(within + (outside - within) * MathUtils.smoothstep(length(way) / this.place.nebula.bound, 0.7, 1.2));
     // The thin rungs of two cones would trail copies of themselves, as a jet would.
     this.volume.lines.value = Number(this.place.nebula.form === 'bicone');
-    const presence = nebulaShare(nearest, pose.position, this.camera.pixelAngle.value);
+    // A star's disc comes with the visit of its star, which may begin when it is already large enough to show.
+    const arrived = visited.find((visit) => visit.within?.includes(nearest))?.share ?? 1;
+    const presence = arrived * nebulaShare(nearest, pose.position, this.camera.pixelAngle.value);
+    this.showing = presence > 0;
     if (!presence) { this.volume.reset(); return 'rest'; }
     // Turning axes carry the past frames with them, so gas that goes round stays sharp.
     const axes = nebulaAxes(nearest.nebula, nearest.position), [x, y, z] = axes;

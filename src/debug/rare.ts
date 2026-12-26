@@ -3,7 +3,7 @@ import type { Imagined } from '../game/Voyage';
 import { displacement } from '../space/frames';
 import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { scale, type Vec3 } from '../space/vec3';
-import { GALAXY_HOLE, LONE_HOLE, RING_GALAXY } from '../world/blueprints';
+import { GALAXY_HOLE, LONE_HOLE, NEBULA, PAIRED_STARS, RING_GALAXY, YOUNG_DISC } from '../world/blueprints';
 import { fillCells, STRIDE, type Found } from '../world/cells';
 import { cook } from '../world/cells.worker';
 import type { GalaxyShape } from '../world/galaxyShape';
@@ -12,8 +12,11 @@ import { holeOf } from '../world/holes';
 import { homeKey, milkyWayHome } from '../world/home';
 import { galaxyAxis, galaxyShape } from '../world/imagined';
 import { ringCodeOf, ringIdOf } from '../world/imaginedRings';
+import { youngRoll } from '../world/imaginedDiscs';
+import { pairRoll } from '../world/imaginedPairs';
 import { loneIn, loneRoll, SMALL_HOLES } from '../world/imaginedHoles';
-import { galaxyRecipe } from '../world/space';
+import { NEBULAE, nebulaIn } from '../world/imaginedNebulae';
+import { galaxyRecipe, starRecipe } from '../world/space';
 import type { Place } from '../world/types';
 
 /** How many cells out to look. Far more than the rarest needs. */
@@ -83,11 +86,43 @@ function loneWith(id: string, taken: (at: Vec3) => boolean): Imagined | undefine
   return undefined;
 }
 
+/** An imagined nebula near the Sun of this variant. */
+function nebulaWith(id: string): Imagined | undefined {
+  const from = scale(displacement(milkyWay.position, sun.position), 1 / LIGHT_YEAR);
+  for (const ring of rings(from.map((n) => Math.floor(n / NEBULAE.cell)) as unknown as Vec3)) {
+    for (const cell of ring) if (nebulaIn(cell)?.rolled.id === id) return { nebula: cell };
+  }
+  return undefined;
+}
+
+/** An imagined star of the Milky Way with this roll, some way off from the Sun towards the centre. */
+function starWith(id: string, rolled: (star: Found) => string | undefined): Imagined | undefined {
+  const source = cook(starRecipe), level = 2, size = source.sizes[level];
+  // Beyond where a disc or a pair would be known.
+  const from = scale(displacement(milkyWay.position, sun.position), (1 - 1000 / 26670) / LIGHT_YEAR);
+  for (const ring of rings(from.map((n) => Math.floor(n / size)) as unknown as Vec3)) {
+    for (const [x, y, z] of ring) {
+      const data = fillCells(source, [{ level, x, y, z }]);
+      for (let index = 0; index < source.capacity; index++) {
+        const values = data.slice(index * STRIDE, (index + 1) * STRIDE);
+        if (!values[3]) break;
+        const at: Vec3 = [(x + values[0]) * size, (y + values[1]) * size, (z + values[2]) * size];
+        const star: Found = { id: { from: 'cells', level, x, y, z, index }, at, reach: size, values, offset: at, distance: Math.hypot(...at) };
+        if (rolled(star) === id) return { star };
+      }
+    }
+  }
+  return undefined;
+}
+
 /** Each blueprint's variants and how to find one. A new blueprint adds a line. */
 const FINDERS = [
   { blueprint: GALAXY_HOLE, find: galaxyWith },
   { blueprint: LONE_HOLE, find: loneWith },
   { blueprint: RING_GALAXY, find: ringWith },
+  { blueprint: NEBULA, find: nebulaWith },
+  { blueprint: YOUNG_DISC, find: (id: string) => starWith(id, (star) => youngRoll(milkyWayHome, star)?.id) },
+  { blueprint: PAIRED_STARS, find: (id: string) => starWith(id, (star) => pairRoll(milkyWayHome, star)?.id) },
 ] as const;
 
 export const RARE_IDS: readonly string[] = FINDERS.flatMap(({ blueprint }) => Object.keys(blueprint.variants));

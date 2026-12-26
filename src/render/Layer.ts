@@ -22,6 +22,8 @@ export interface Visited extends StandIn {
   readonly found: Found;
   readonly place: Place;
   readonly kind: 'star' | 'galaxy';
+  /** The places inside it. */
+  readonly within?: readonly Place[];
   /** A galaxy's black hole, if it is one that is drawn. */
   readonly hole?: Place;
   /** A galaxy's: what its own stars are made from. */

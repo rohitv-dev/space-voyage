@@ -3,7 +3,8 @@ import { parts } from '../parts.wgsl';
 
 /**
  * Form 'bicone' (world/redRectangle.ts): the thin walls of two cones along the y axis, brighter along rings, which seen
- * from the side are rungs; a dark flared ring of dust in the equator, and a glow above and below it.
+ * from the side are rungs; a dark flared ring of dust in the equator, and a glow above and below it. core.w above 0
+ * ends the walls there with a bright rim, as cups.
  */
 export const bicone = wgsl(/* wgsl */ `
 fn nebulaBicone(
@@ -43,14 +44,20 @@ fn nebulaBicone(
     let rung = mix(0.3, exp(-off * off) * (0.4 + 1.4 * smoothstep(0.3, 0.7, each.x)), seen) * smoothstep(0.04, 0.12, along)
       * mix(1.0, 0.2, smoothstep(-0.15, 0.35, facing)) * (1.0 - smoothstep(0.65, 1.0, along + 0.3 * (streak.z - 0.5)));
     // Where the ray only grazes the wall it shines along its whole length: the two arms of the X.
-    let edge = 1.0 + 11.0 * exp(-facing * facing / 0.035);
+    let edge = 1.0 + select(11.0, 5.0, core.w > 0.0) * exp(-facing * facing / 0.035);
     let torn = (0.55 + 0.9 * smoothstep(0.32, 0.68, streak.x)) * (1.0 + 0.8 * (grain.x - 0.5) * nebSeen(0.06, foot));
     // The arms reach on beyond the last rung.
-    let ends = 1.0 - smoothstep(0.8, 1.25, along + 0.3 * (streak.z - 0.5));
+    var ends = 1.0 - smoothstep(0.8, 1.25, along + 0.3 * (streak.z - 0.5));
+    var rim = 1.0;
+    if (core.w > 0.0) {
+      let below = (along - core.w + 0.035 + 0.04 * (streak.z - 0.5)) / 0.028;
+      ends = 1.0 - smoothstep(1.0, 1.9, below);
+      rim = 1.0 + 3.5 * exp(-below * below);
+    }
     let w = (1.0 - smoothstep(0.2 * h, reach, abs(d))) * ends * (1.0 - smoothstep(1.2, 1.3, a));
     let far = mix(mid, outer, smoothstep(0.2, 0.8, along));
     let colour = mix(middle, far, smoothstep(0.04, 0.32, length(q)));
-    let glow = wall.w * (lit * (0.14 + cone.w * rung) + 0.13 * sqrt(lit) * (edge - 1.0)) * torn * w / h * 0.04;
+    let glow = wall.w * (lit * (0.14 + cone.w * rung) + 0.13 * sqrt(lit) * (edge - 1.0)) * torn * rim * w / h * 0.04;
     nebAdd(&gas, colour * glow, 0.25 * w, 0.0, 0.6 * h);
   } else {
     // The slant grows outwards, so the way to the wall is taken short.
@@ -58,7 +65,7 @@ fn nebulaBicone(
   }
 
   // Thin gas filling the cones, in upright curtains, which joins the arms and the rungs into one body.
-  if (d < 0.0 && a < 1.0) {
+  if (d < 0.0 && a < select(1.0, core.w, core.w > 0.0)) {
     let curtain = textureSampleLevel(noise, s, vec3f(p.x * 2.6, p.y * 0.45, p.z * 2.6) + seed.yxz, 0.0);
     let thin = (0.2 + 1.8 * smoothstep(0.4, 0.68, curtain.x)) * (1.0 - smoothstep(0.55, 1.0, a)) * smoothstep(0.0, 0.05, -d);
     let tint = mix(middle * 0.8, mid, smoothstep(0.08, 0.45, a));

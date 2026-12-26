@@ -59,7 +59,8 @@ fn teardrop(eye: vec3f, ray: vec3f, axis: vec3f, tip: f32) -> vec4f {
 
 /**
  * A white dwarf: a smooth ball with none of a star's grains. See Body.dwarf for light (shine and heated) and stretch.
- * sun: the way to the star that heats it, along which it is also drawn out, or to a point if tip is above 1.
+ * sun: the way to the star that heats it, along which it is also drawn out, or to a point if tip is above 1. With a tip,
+ * stretch 1 says that it touches another there.
  */
 export const dwarf = wgslFn(/* wgsl */ `
 fn dwarfLight(
@@ -70,12 +71,15 @@ fn dwarfLight(
   var normal: vec3f;
   var cover: f32;
   var pointed = 0.0; // towards the tip, if it has one
+  var join = 0.0; // near a tip that touches another
   if (tip > 1.0) {
     let eye = -toward * ball.x;
     let drop = teardrop(eye, ray, sun, tip);
     normal = drop.xyz;
     cover = clamp(0.5 - drop.w / (pixelAngle * ball.x), 0.0, 1.0);
-    pointed = smoothstep(1.0 / tip, tip, dot(eye + ray * max(-dot(eye, ray) - 1.0, 0.0), sun));
+    let out = dot(eye + ray * max(-dot(eye, ray) - 1.0, 0.0), sun);
+    pointed = smoothstep(1.0 / tip, tip, out);
+    join = stretch * smoothstep(0.1, 0.7, out);
   } else {
     // The ray is met where the drawn-out ball is a round one.
     let pull = 1.0 / (1.0 + stretch) - 1.0;
@@ -94,6 +98,6 @@ fn dwarfLight(
   let seen = 1.0 - smoothstep(0.02, 0.07, pixelAngle * ball.x);
   let bands = 1.0 + hot.w * 0.6 * seen * sin(normal.y * 13.0 + 1.8 * sin(normal.y * 29.0));
   // The edge is a little dimmer.
-  let surface = tint * (0.3 + 0.7 * facing) * (light.x + light.y * heat) * bands * ${wgslNumber(STARLIGHT)};
+  let surface = tint * (0.3 + 0.7 * max(facing, join)) * (light.x + light.y * heat) * bands * ${wgslNumber(STARLIGHT)};
   return vec4f(mix(glow, surface, cover), cover) * ball.z;
 }`, [common, starLooks, teardrop]);

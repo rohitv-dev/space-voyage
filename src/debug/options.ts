@@ -81,8 +81,8 @@ export function readOptions(address: string): Options {
   const beside = query.get('beside'), rare = query.get('rare');
   if (rare !== null && !RARE_IDS.includes(rare)) throw new Error(`Unknown rare "${rare}". Known: ${RARE_IDS.join(', ')}`);
   const view = (place: Place) => {
-    // A galaxy or its black hole is seen as a flight to it ends, above its disc and in the middle.
-    const usual = place.galaxy || place.blackHole
+    // A galaxy, its black hole or a rare thing is seen as a flight to it ends.
+    const usual = place.galaxy || place.blackHole || rare !== null
       ? { ...shot, distance: place.arrival.distance, elevation: (place.arrival.elevation * 180) / Math.PI, round: 0, yaw: 0, pitch: 0, ...sideOf(place) }
       : shot;
     return viewFromShot({ ...usual, ...adjusted, place, look: undefined, toward: undefined });

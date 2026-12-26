@@ -103,7 +103,8 @@ fn nebulaLobes(
   // Blue light scattered by the gas round the waist, in streaks and jets that run out from the middle. Its pattern goes
   // by the direction alone, broad enough to be found by the steps.
   // The hollow of the lobes and the sky over the poles have none, and are leapt over.
-  let waist = 1.0 - smoothstep(0.3, 0.95, abs(dir.y));
+  // As bright as the debris, up to Eta Carinae's: a nebula without debris has none of these either.
+  let waist = (1.0 - smoothstep(0.3, 0.95, abs(dir.y))) * min(more.w / 0.034, 1.0);
   if (r - radius > 0.03 && waist > 0.0 && r < 1.25) {
     let broadly = textureSampleLevel(noise, s, dir * 0.8 + seed.yxz, 0.0);
     let rays = textureSampleLevel(noise, s, dir * 3.0 + seed.xzy, 0.0);

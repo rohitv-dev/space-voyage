@@ -87,6 +87,7 @@ export class Pace {
     private readonly real: readonly Place[],
     private readonly visits: Visits,
     private readonly lone: { readonly place?: Place },
+    private readonly cloud: { readonly place?: Place },
   ) {}
 
   /**
@@ -168,7 +169,9 @@ export class Pace {
   private slowed(pace: number, wide?: boolean, stopping = false): number {
     const { position } = this.ship.flight;
     // A lone hole counts only close by, where its room is small.
-    const lone = this.lone.place, open = lone ? Math.min(pace, room(lone, position)) : pace;
+    // An imagined nebula likewise.
+    let open = pace;
+    for (const one of [this.lone.place, this.cloud.place]) if (one) open = Math.min(open, room(one, position));
     return this.visits.list.reduce((least, { place, within, paced, kind }) => [place, ...within].reduce((low, one) => {
       let own = room(one, position);
       if (kind === 'galaxy') own = this.counted(own, length(displacement(place.position, position)), place, place.radius, wide, stopping);

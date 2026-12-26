@@ -36,11 +36,17 @@ export function starGlow(colour: Vec3, { luminosity, reach }: NonNullable<Body['
   return scale(colour, light * (1 - smooth(...FADE_OUT, years / reach)));
 }
 
+/** An imagined star's radius in metres, from its numbers in its cell. */
+export const starRadius = (values: ArrayLike<number>): number => {
+  const heat = values[4], own = values[5];
+  return 7e8 * (0.6 + 1.6 * own + 2 * heat * heat);
+};
+
 /** Turns an imagined star into a place that can be visited. */
 export function starPlace(at: Position, found: Found): Place {
   const [, , , luminosity, heat, own] = found.values;
   return {
-    name: imaginedName('star', found), origin: 'imagined', position: starFrame(at), radius: 7e8 * (0.6 + 1.6 * own + 2 * heat * heat), closest: 1.3,
+    name: imaginedName('star', found), origin: 'imagined', position: starFrame(at), radius: starRadius(found.values), closest: 1.3,
     arrival: { distance: 6, elevation: 0.1 }, body: { kind: 'star', colour: starTint(heat), seed: Math.floor(own * 1e6), glow: { luminosity, reach: found.reach } },
   };
 }

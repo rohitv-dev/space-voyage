@@ -17,7 +17,7 @@ import { askable, type Thread } from './worker';
 
 export { WORLD_SEED };
 /** Goes up when the rules for imagined stars or galaxies change, which changes them as a new seed would. */
-export const RULES = 3;
+export const RULES = 5;
 
 const centre = milkyWay.position;
 export const starRecipe = milkyWayHome.recipe;

@@ -11,7 +11,9 @@ import { DRAWN, holeOf, holePlace } from '../world/holes';
 import { galaxyPlace, starPlace } from '../world/imagined';
 import { milkyWayFrame, universe } from '../world/handcrafted';
 import { homeKey, homeOf, milkyWayHome, type Home } from '../world/home';
+import { youngDisc, youngRoll } from '../world/imaginedDiscs';
 import { companionOf, starSeed } from '../world/imaginedHoles';
+import { pairedStars, pairRoll } from '../world/imaginedPairs';
 import { nearest, room } from '../world/nearest';
 import { orbitTo } from '../world/orbiting';
 import { imaginedPlanets } from '../world/planets';
@@ -249,6 +251,14 @@ export class Visits {
     // Some imagined stars of a galaxy have a black hole beside them.
     const pair = found.id.from === 'cells' && kind === 'star' && own.place.galaxy ? companionOf(starSeed(found.id), place) : undefined;
     place = pair?.star ?? place;
+    // A few are young, with a disc.
+    const rolled = imagined && kind === 'star' ? youngRoll(own, found) : undefined;
+    const young = rolled && found.id.from === 'cells' ? youngDisc(place, rolled, starSeed(found.id)) : undefined;
+    place = young?.star ?? place;
+    // A few are one of a close pair.
+    const paired = imagined && kind === 'star' ? pairRoll(own, found) : undefined;
+    const two = paired && found.id.from === 'cells' ? pairedStars(place, paired, starSeed(found.id)) : undefined;
+    place = two?.star ?? place;
     let frame = place.position.frame;
     while (frame.parent !== parent) frame = frame.parent!;
     const forgetBeyond = kind === 'galaxy' ? 60 * place.radius : Math.max(5, STAR_FAR * found.reach) * LIGHT_YEAR;
@@ -263,8 +273,9 @@ export class Visits {
     else if (imagined) {
       visit.livesIn = own;
       visit.host = host?.host;
-      // A hole takes the place of its planets, so that none is in its way.
-      visit.within = pair ? [visit.hole = pair.hole] : this.planetsOf(place, found);
+      // A hole takes the place of its planets, so that none is in its way; so do a young star's disc and a partner.
+      visit.within = pair ? [visit.hole = pair.hole] : young?.within ?? two?.within ?? this.planetsOf(place, found);
+      for (const { orbit } of two?.within ?? []) if (orbit) orbitTo(orbit, this.ship.clock.time);
       if (pair) orbitTo(pair.hole.orbit!, this.ship.clock.time);
     }
     this.list.push(visit);

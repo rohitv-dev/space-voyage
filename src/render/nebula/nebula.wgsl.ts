@@ -20,12 +20,12 @@ const below = (form: (typeof NEBULA_FORMS)[number]) => NEBULA_FORMS.indexOf(form
  * Follows one ray through a nebula (world/nebula.ts). eye and ray are in its axes, lengths in its sizes, y the axis of
  * symmetry. pixel: the angle one covers, in radians. form: its number in NEBULA_FORMS, whose numbers and tints these are.
  * Empty space is leapt over. The number of steps is bounded: when they run short, they grow longer. Returns light, and
- * how much of what lies behind shows through.
+ * how much of what lies behind shows through. solid above 0: a ball of that radius at x = 1, which the ray ends at.
  */
 export const traceNebula = wgslFn(/* wgsl */ `
 fn traceNebula(
   noise: texture_3d<f32>, s: sampler, ends: texture_2d<f32>, knots: texture_2d<f32>, balls: texture_2d<f32>,
-  eye: vec3f, ray: vec3f, pixel: f32, jitter: f32, maxSteps: f32, hidden: vec4f,
+  eye: vec3f, ray: vec3f, pixel: f32, jitter: f32, maxSteps: f32, hidden: vec4f, solid: f32,
   form: f32, bound: f32, seed: vec3f, halo: vec4f, n0: vec4f, n1: vec4f, n2: vec4f, n3: vec4f,
   t0: vec3f, t1: vec3f, t2: vec3f, t3: vec3f, t4: vec3f,
 ) -> vec4f {
@@ -42,7 +42,13 @@ fn traceNebula(
   var depth = vec2f(0.0);
   let inside = under > 0.0 && -b + sqrt(under) > 0.0;
   if (inside) {
-    let end = -b + sqrt(under);
+    var end = -b + sqrt(under);
+    if (solid > 0.0) {
+      let off = eye - vec3f(1.0, 0.0, 0.0);
+      let near = dot(off, ray);
+      let meets = near * near - dot(off, off) + solid * solid;
+      if (meets > 0.0 && -near - sqrt(meets) > 0.0) { end = min(end, -near - sqrt(meets)); }
+    }
     var t = max(-b - sqrt(under), 0.0);
     var steps = 0.0;
     var fresh = true;

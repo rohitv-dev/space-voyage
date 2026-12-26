@@ -6,7 +6,7 @@ import { discsOf } from '../src/render/blackhole/BlackHoleLayer';
 import { dot } from '../src/space/vec3';
 import { placeGalaxy } from '../src/render/cells/web.wgsl';
 import { seededRandom } from '../src/world/random';
-import { CHANCE, GALAXY_HOLE, LONE_HOLE, RING_GALAXY, roll, type Blueprint } from '../src/world/blueprints';
+import { CHANCE, GALAXY_HOLE, LONE_HOLE, NEBULA, PAIRED_STARS, RING_GALAXY, roll, YOUNG_DISC, type Blueprint } from '../src/world/blueprints';
 import { VOLUME_FROM } from '../src/world/galaxyShape';
 import { galaxyShape } from '../src/world/imagined';
 import { RING_CODE, RING_IDS, RING_STEPS, ringCodeOf, ringIdOf, ringShape, ringValues } from '../src/world/imaginedRings';
@@ -31,7 +31,7 @@ function correlation(a: readonly number[], b: readonly number[]): number {
 
 describe('blueprints', () => {
   it('roll unusual ones in the shares planned, always the same, with every value in its range', () => {
-    for (const blueprint of [GALAXY_HOLE, LONE_HOLE, RING_GALAXY] as Blueprint<string>[]) {
+    for (const blueprint of [GALAXY_HOLE, LONE_HOLE, RING_GALAXY, NEBULA, YOUNG_DISC, PAIRED_STARS] as Blueprint<string>[]) {
       const count = { unusual: 0, striking: 0 };
       for (let i = 0; i < MANY; i++) {
         const given = blueprint === GALAXY_HOLE ? 10 ** (5 + (i % 7)) : 5 + (i % 16);
@@ -126,7 +126,7 @@ describe('blueprints', () => {
     }
   });
 
-  it.each(RARE_IDS.filter((id) => !(RING_IDS as string[]).includes(id)))('finds one for rare=%s and starts beside it, to be drawn', async (id) => {
+  it.each(RARE_IDS.filter((id) => !(RING_IDS as string[]).includes(id) && !(id in NEBULA.variants) && !(id in YOUNG_DISC.variants) && !(id in PAIRED_STARS.variants)))('finds one for rare=%s and starts beside it, to be drawn', async (id) => {
     const voyage = new Voyage(new Space(cells, undefined, fixedHomes), viewFromShot(shots.earth), earth);
     const place = voyage.standBesideImagined(findRare(id), () => viewFromShot(shots.earth));
     await voyage.settle();
