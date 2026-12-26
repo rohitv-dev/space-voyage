@@ -47,7 +47,7 @@ With the mouse alone:
 
 The buttons at the bottom do the rest: Fly there or Stop, Forward (hold it), Slower and Faster, Light speed, Destinations, Mute and Help.
 
-A quiet line tells how long light from where you are takes to reach home, and a faint marker points back to the Sun. Light speed flies straight ahead at exactly the speed of light, in real time, until you press any key or click the view.
+A quiet line tells how long light from where you are takes to reach home, and a faint marker points back to the Sun. Light speed flies straight ahead at exactly the speed of light, in real time, until you press any key or click the view. The minus and plus buttons beside it, or the - and + keys, multiply it by ten at a time, up to 1,000 trillion times light speed, where distant galaxies are a minute or so away.
 
 Sound is on from your first click, tap or key, as browsers require; the Mute button or V turns it off, and that is remembered. Space is silent: the sounds and music are our own, made in the browser.
 
@@ -65,12 +65,14 @@ With the keyboard:
 | Shift | Fly faster |
 | F | Fly to what you look at, or stop |
 | B | Fly to the black hole of the galaxy you are in or have just reached |
-| X | Fly at the speed of light where you look. Any key or a click on the view stops |
+| X | Fly at light speed where you look. Any other key or a click on the view stops |
+| - / + | At light speed: ten times slower or faster, up to 1,000 trillion times it |
 | L | Show or hide the magnetic field, beside a neutron star |
 | Esc | Stop an automatic flight, close the help, or clear the selection |
 | J | Journal: the places you have been to, and hints to find more |
 | T | Photo mode: hold the moment, look around, zoom, and save a picture |
 | N | Planets: a map and list, near a star that has them. Click one to fly there |
+| K | Bookmarks: the places you kept with the Bookmark button, to fly back to one |
 | V | Sound on or off |
 | H | Show or hide the help |
 | G | Change quality |

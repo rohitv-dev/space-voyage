@@ -4,7 +4,7 @@ import { LightTravel, obstacle } from '../src/home/light';
 import { nearestThing } from '../src/home/nearest';
 import {
   apparentMagnitude, clockText, duration, Faintness, GALAXY_FAINT, LIGHT, markerSpot, markOpacity, MILKY_WAY_MAGNITUDE,
-  SUN_FAINT, SUN_MAGNITUDE, tooFaint, travelText,
+  multipleText, SUN_FAINT, SUN_MAGNITUDE, tooFaint, TOP_EXPONENT, travelText,
 } from '../src/home/numbers';
 import { placeMark } from '../src/home/View';
 import { displacement, move } from '../src/space/frames';
@@ -163,6 +163,63 @@ describe('light speed', () => {
     expect(obstacle(at, [1, 0, 0], [moon]).metres).toBe(Infinity);
     expect(obstacle(at, [0, 1, 0], [moon]).metres).toBe(Infinity);
     expect(obstacle(at, [-1, 0, 0], [moon]).metres).toBeCloseTo(moon.radius * (3 - moon.closest), 0);
+  });
+
+  const key = (typed: string, code: string) => keyAction({ code, key: typed, repeat: false, ctrlKey: false, metaKey: false, altKey: false });
+
+  it('has keys for its multiple, by what they type', () => {
+    expect([key('-', 'Minus'), key('=', 'Equal'), key('+', 'BracketRight')]).toEqual(['lightSlower', 'lightFaster', 'lightFaster']);
+  });
+
+  it('tells the multiple readably', () => {
+    expect([1, 0.4, 10000, 1e6, 1e9, 1e12, 1e15].map(multipleText))
+      .toEqual(['1', '0.4', '10,000', '1 million', '1 billion', '1 trillion', '1,000 trillion']);
+  });
+
+  it('says how far the nearest thing is as a distance above light speed', () => {
+    expect(travelText(4.2 * LIGHT_YEAR, 'star', 10 * LIGHT))
+      .toBe('Nothing here will seem to move for about 2.7 days. The nearest star is 4.2 light-years away.');
+  });
+
+  it('keeps the chosen multiple within its ends, and reaches it smoothly', async () => {
+    const voyage = await begin(shots['moon-low'], moon);
+    voyage.stepLight(-1);
+    expect(voyage.lightExponent).toBe(0);
+    voyage.stepLight(99);
+    expect(voyage.lightExponent).toBe(TOP_EXPONENT);
+    const travel = new LightTravel(move(quasar.position, [MEGAPARSEC, 0, 0]), [1, 0, 0]);
+    let position = move(quasar.position, [MEGAPARSEC, 0, 0]), velocity = [0, 0, 0] as readonly number[];
+    ({ position, velocity } = travel.step(position, step, [], 6));
+    expect(velocity[0]!).toBeLessThan(2 * LIGHT);
+    for (let i = 0; i < 300; i++) ({ position } = travel.step(position, step, [], 6));
+    const from = position;
+    for (let i = 0; i < 60; i++) ({ position } = travel.step(position, step, [], 6));
+    expect(length(displacement(from, position)) / (60 * step * 1e6 * LIGHT)).toBeCloseTo(1, 5);
+  });
+
+  it('goes through nothing solid, however long the step', async () => {
+    const voyage = await begin(shots['moon-low'], moon);
+    const away = normalize(displacement(earth.position, moon.position));
+    const from = move(moon.position, scale(away, 3000 * LIGHT_YEAR));
+    const travel = new LightTravel(from, scale(away, -1));
+    let position = from, stopped;
+    // At 10^12 times light speed, a frame covers hundreds of light-years.
+    for (let i = 0; i < 6000 && !stopped; i++) {
+      ({ position, stopped } = travel.step(position, step, voyage.places, 12));
+      expect(length(displacement(position, moon.position))).toBeGreaterThan(moon.radius * moon.closest - 2);
+    }
+    expect(stopped).toBe(moon);
+    expect(length(displacement(position, moon.position))).toBeCloseTo(moon.radius * moon.closest, -2);
+  });
+
+  it('crosses from among the planets to among the galaxies in one step', () => {
+    const travel = new LightTravel(earth.position, [0, 1, 0]);
+    let position = earth.position;
+    for (let i = 0; i < 400; i++) ({ position } = travel.step(position, step, [], 12));
+    const before = position;
+    ({ position } = travel.step(position, 1e6, [], 12));
+    expect(position.frame.parent).toBeNull();
+    expect(length(displacement(before, position)) / (1e18 * LIGHT)).toBeCloseTo(1, 6);
   });
 
   it('knows the nearest thing', async () => {

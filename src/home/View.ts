@@ -1,7 +1,9 @@
 /** The clock home, the travel line and the Sun's marker on the page. */
 import type { Pose } from '../render/view';
 import { displacement } from '../space/frames';
+import { LIGHT_YEAR, MEGAPARSEC } from '../space/units';
 import { length } from '../space/vec3';
+import { speedGoal } from '../world/cells';
 import { earth, milkyWay, sun } from '../world/handcrafted';
 import type { Space } from '../world/space';
 import type { Place } from '../world/types';
@@ -11,6 +13,7 @@ import { nearestThing } from './nearest';
 import { clockText, Faintness, IN_SYSTEM, markerSpot, markOpacity, travelText } from './numbers';
 
 const LOOK_EVERY = 500; // milliseconds between looks for the nearest thing
+const LOOK_SOONEST = 100; // and when the speed has changed, as every frame while it ramps
 const INSET = 36, GAP = 8, DOT = 5; // pixels
 
 export interface Seen {
@@ -19,6 +22,8 @@ export interface Seen {
   readonly space: Space;
   /** Flying at light speed. */
   readonly light: boolean;
+  /** Metres a second. */
+  readonly speed: number;
   /** Nothing is shown, as during a jump. */
   readonly off: boolean;
   /** The line above the bar can be read. */
@@ -35,6 +40,8 @@ export class HomeView {
   private readonly mark: HTMLElement;
   private readonly name: HTMLElement;
   private looked = -Infinity;
+  /** The speed the travel line was made for. */
+  private lookedSpeed = 0;
   private rects: readonly Rect[] = [];
   private measured = -Infinity;
   /** Of the marker, measured when its name changes: measuring every frame lays the page out. */
@@ -50,7 +57,7 @@ export class HomeView {
   }
 
   /** Call it every frame. Returns what is to be said once. */
-  frame(now: number, { flight, places, space, light, off, canSay, avoid }: Seen): string | undefined {
+  frame(now: number, { flight, places, space, light, speed, off, canSay, avoid }: Seen): string | undefined {
     this.words.hidden = off;
     if (off) {
       this.mark.hidden = true;
@@ -60,10 +67,15 @@ export class HomeView {
     if (!light) {
       write(this.travel, '');
       this.looked = -Infinity;
-    } else if (now - this.looked >= LOOK_EVERY) {
+    } else if (now - this.looked >= LOOK_EVERY
+      || (now - this.looked >= LOOK_SOONEST && Math.abs(speed - this.lookedSpeed) > 0.1 * this.lookedSpeed)) {
       this.looked = now;
-      const { metres, noun } = nearestThing(space, places, flight.position);
-      write(this.travel, travelText(metres, noun));
+      this.lookedSpeed = speed;
+      // So fast that the nearer stars or galaxies are not made, the nearest thing is not known.
+      const unknown = (space.starsInReach && speedGoal(space.stars.sizes[0]!, speed / LIGHT_YEAR) < 1)
+        || speedGoal(space.galaxies.sizes[0]!, speed / MEGAPARSEC) < 1;
+      const nearest = unknown ? undefined : nearestThing(space, places, flight.position);
+      write(this.travel, nearest ? travelText(nearest.metres, nearest.noun, speed) : '');
     }
 
     const way = displacement(flight.position, sun.position), metres = length(way);

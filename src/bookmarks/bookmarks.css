@@ -1,0 +1,48 @@
+/* At the top right, under the journal's button, and looking like it. */
+#bookmarks-bar { position: fixed; top: 100px; right: 24px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 260px; font: 14px/1.4 system-ui, sans-serif; color: #cfc8bf; pointer-events: none; }
+#bookmarks-bar[hidden], #bookmarks-bar [hidden] { display: none; }
+#bookmarks-bar button { min-height: 44px; padding: 5px 10px; background: rgb(8 8 10 / 0.6); border: 1px solid rgb(207 200 191 / 0.15); color: inherit; font: inherit; cursor: pointer; opacity: 0.7; pointer-events: auto; }
+#bookmarks-bar button:hover, #bookmarks-bar button:focus-visible { opacity: 1; }
+#bookmarks-bar button[aria-pressed='true'] { border-color: rgb(207 200 191 / 0.55); opacity: 0.9; }
+#bookmarks-bar kbd { margin-left: 6px; font: 12px/1 system-ui, sans-serif; opacity: 0.7; }
+#bookmarks-bar p { width: 100%; margin: 2px 0 0; font-size: 13px; text-align: right; text-shadow: 0 0 6px #000, 0 0 3px #000; }
+#bookmarks-bar p:empty { margin: 0; }
+
+/* The journal's line makes way. */
+body #journal-line { top: 150px; }
+body:has(#bookmarks-bar p:not(:empty)) #journal-line { top: 196px; }
+
+/* Shown by the class "open". */
+#bookmarks { position: fixed; top: 24px; right: 24px; display: flex; flex-direction: column; box-sizing: border-box; width: 344px; max-width: calc(100vw - 48px); max-height: calc(100vh - 160px); padding: 8px 8px 10px; background: rgb(8 8 10 / 0.85); border: 1px solid rgb(207 200 191 / 0.15); color: #cfc8bf; font: 14px/1.4 system-ui, sans-serif; outline: none; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s, visibility 0s 0.3s; }
+#bookmarks.open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.3s; }
+#bookmarks h2 { margin: 0 8px 4px; font-size: 15px; font-weight: 400; }
+#bookmarks .rows { min-height: 0; overflow-y: auto; }
+#bookmarks .row { display: flex; gap: 4px; }
+#bookmarks button { min-height: 44px; padding: 4px 8px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+#bookmarks button:hover { background: rgb(207 200 191 / 0.06); }
+#bookmarks button:focus-visible { outline: 1px solid rgb(207 200 191 / 0.55); outline-offset: -1px; }
+#bookmarks .go { display: flex; flex: 1; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; text-align: left; }
+#bookmarks .distance { font-size: 12px; opacity: 0.7; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#bookmarks .remove { flex: none; font-size: 12px; opacity: 0.55; }
+#bookmarks .remove:hover, #bookmarks .remove:focus-visible { opacity: 1; }
+#bookmarks .note { margin: 6px 8px 0; font-size: 12px; opacity: 0.75; }
+#bookmarks .note:empty { margin: 0; }
+
+/* The marks, inside #sights and so like its own. A click on one selects it. */
+#sights .bookmark .ring, #sights .bookmark .words { pointer-events: auto; cursor: pointer; }
+/* Room for a finger. */
+#sights .bookmark .ring::after { content: ''; position: absolute; inset: -11px; border-radius: 50%; }
+#sights .bookmark.chosen .ring { border-color: #cfc8bf; }
+#sights .bookmark.chosen .words { padding: 6px 8px; background: rgb(8 8 10 / 0.8); }
+
+/* The open panel takes the place of what is under it. */
+body:has(#bookmarks.open) :is(#bookmarks-bar, #journal-button, #journal-line, #heart, #start, #home, #system-button) { visibility: hidden; }
+/* The other panels, the help, the veil and the words that cover the game come first. */
+body:has(#destinations.open, #help:not([hidden]), #system-map.open, #veil.on, #message:not([hidden])) :is(#bookmarks, #bookmarks-bar) { visibility: hidden; }
+/* Not the panel: opening it closes the journal, and it could not take the keyboard while hidden. */
+body:has(#journal.open) #bookmarks-bar { visibility: hidden; }
+
+/* The clock home, which lies at the top of a phone, goes under the buttons. */
+@media (max-width: 700px) { body:has(#bookmarks.open) :is(#label, #sights) { visibility: hidden; } body #home-words { top: 176px; } body:has(#bookmarks-bar p:not(:empty)) #home-words { visibility: hidden; } }
+@media (max-width: 500px) { #bookmarks-bar { right: 8px; } #bookmarks { right: 8px; max-width: calc(100vw - 16px); max-height: calc(100vh - 200px); } #bookmarks-bar kbd { display: none; } }
+@media (prefers-reduced-motion: reduce) { #bookmarks, #bookmarks.open { transition: none; } }

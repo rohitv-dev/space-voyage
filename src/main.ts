@@ -56,6 +56,7 @@ async function start(): Promise<void> {
   const loading = Promise.all([loadCatalogue(), loadStars(options.stars, 11).catch(failed)]);
   loading.catch(() => {}); // thrown where it is awaited, below
   let photo: Photo | undefined;
+  let bookmarks: { frame(now: number): void } | undefined;
   const still = new Still();
   const { renderer, gpuName } = await createRenderer(element<HTMLCanvasElement>('canvas'), () => {
     window.voyageError = message.lost();
@@ -191,6 +192,7 @@ async function start(): Promise<void> {
     if (wanted.length) for (const copy of wanted.splice(0)) copy();
     notice.hidden = options.clean || !space.stuck;
     controls.frame(now);
+    bookmarks?.frame(now);
     const flyingTo = voyage.trip?.goal, place = name();
     if (!place.empty) around = undefined;
     else if (!around || now - lookedAround >= 500) {
@@ -271,6 +273,12 @@ async function start(): Promise<void> {
       paused: () => !!photo?.open,
       found: () => sound?.chime(),
     })).catch((error: unknown) => console.warn(error));
+    // Bookmarks, loaded apart as the journal is. None with the text hidden.
+    if (!options.clean && !message.stopped) {
+      void import('./bookmarks').then(({ startBookmarks }) => {
+        bookmarks = startBookmarks({ voyage, busy: () => jump.busy || message.stopped });
+      }).catch((error: unknown) => console.warn(error));
+    }
     const save = () => store.save(voyage.spot);
     setInterval(save, SAVE_EVERY);
     addEventListener('pagehide', save);

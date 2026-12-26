@@ -3,7 +3,7 @@ import { flightView, startFlight, stepFlight, turnView, type Axes, type Flight, 
 import { angleBetween, arrivalAt, planTrip, SETTLED, stepFlyTo, swingView, takeOver, trueMotion, type Trip } from '../flight/flyTo';
 import type { View } from '../render/view';
 import { LightTravel, obstacle } from '../home/light';
-import { LIGHT } from '../home/numbers';
+import { LIGHT, TOP_EXPONENT } from '../home/numbers';
 import { displacement, move, rebase } from '../space/frames';
 import { cross, length, normalize, scale, type Vec3 } from '../space/vec3';
 import { handcrafted } from '../world/handcrafted';
@@ -54,6 +54,8 @@ export class Voyage {
   trip?: Trip;
   /** Set while the ship flies at the speed of light. */
   private light?: LightTravel;
+  /** The power of ten times light speed that was last chosen: light speed goes at it, and it is kept for next time. */
+  lightExponent = 0;
   /** The movement asked for at the last step: light speed is ended only by a new press, not by one held since before. */
   private moved: Vec3 = [0, 0, 0];
   /** What light speed last came to rest before, or could not start for. Read and cleared by whoever tells of it. */
@@ -163,8 +165,11 @@ export class Voyage {
 
   get atLightSpeed(): boolean { return !!this.light; }
 
+  /** Chooses ten times more of light speed, or ten times less. */
+  stepLight(by: number): void { this.lightExponent = Math.min(TOP_EXPONENT, Math.max(0, this.lightExponent + by)); }
+
   /**
-   * Sets off at the speed of light the way the camera looks, ending any flight. False if something solid is right there,
+   * Sets off at the speed of light, and on to the chosen multiple of it, the way the camera looks, ending any flight. False if something solid is right there,
    * which stoppedShort then names.
    */
   startLight(): boolean {
@@ -180,9 +185,9 @@ export class Voyage {
     return true;
   }
 
-  /** One frame at the speed of light. */
+  /** One frame at light speed. */
   private shine(seconds: number): void {
-    const { position, velocity, stopped } = this.light!.step(this.flight.position, seconds, this.places);
+    const { position, velocity, stopped } = this.light!.step(this.flight.position, seconds, this.places, this.lightExponent);
     this.flight = { ...this.flight, position, velocity };
     if (!stopped) return;
     this.stoppedShort = stopped;
@@ -313,9 +318,27 @@ export class Voyage {
     const near = this.near;
     const { position, forward, up, fov } = this.flight;
     const offset = displacement(near.position, position), held = this.carry.holding?.name;
-    const made = near.unseen ? { lone: near.unseen.cell, ...this.visits.savedHome(near.unseen.key) }
-      : near.imaginedNebula ? { nebula: near.imaginedNebula } : this.visits.saved(near);
-    return { near: near.name, offset, forward, up, fov, time: this.time, held, ...made };
+    return { near: near.name, offset, forward, up, fov, time: this.time, held, ...this.madeFrom(near) };
+  }
+
+  /** What a place is made from, to make it again. Nothing for one that is always there. */
+  madeFrom(place: Place): Pick<Spot, 'imagined' | 'real' | 'galaxy' | 'home' | 'lone' | 'nebula'> {
+    return place.unseen ? { lone: place.unseen.cell, ...this.visits.savedHome(place.unseen.key) }
+      : place.imaginedNebula ? { nebula: place.imaginedNebula } : this.visits.saved(place);
+  }
+
+  /** The place that a saved spot is beside, made again if need be. undefined if it is not here. */
+  placeOf(spot: Spot): Place | undefined {
+    const place = this.lookUp(spot)?.() ?? this.real.find((one) => one.name === spot.near);
+    return place?.name === spot.near ? place : undefined;
+  }
+
+  /** As Visits.lookUp, for lone holes and nebulae too. */
+  private lookUp(spot: Spot): (() => Place | undefined) | undefined {
+    const { lone, nebula } = spot;
+    const home = lone && this.visits.lookUpHome(spot);
+    return nebula ? () => this.clouds.recall(nebula)
+      : lone ? home && (() => this.lone.recall(home(), lone)) : this.visits.lookUp(spot);
   }
 
   /** Comes back to a saved spot, at rest. False if it makes no sense here, and then nothing has changed. */
@@ -323,11 +346,7 @@ export class Voyage {
     const { near, offset, forward, up, fov, time, held } = spot;
     const before = this.time;
     let place = this.real.find((one) => one.name === near);
-    const lone = spot.lone;
-    const home = lone && this.visits.lookUpHome(spot);
-    const { nebula } = spot;
-    const again = nebula ? () => this.clouds.recall(nebula)
-      : lone ? home && (() => this.lone.recall(home(), lone)) : this.visits.lookUp(spot);
+    const again = this.lookUp(spot);
     if (!again) return false;
     // The world first: the position is measured from where the place was then.
     this.setTime(time);

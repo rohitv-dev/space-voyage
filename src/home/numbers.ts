@@ -1,6 +1,7 @@
 /** The clock, the travel line and the Sun's faintness, as numbers and words. Nothing here knows of the page. */
 import { onScreen, type Aim } from '../render/view';
 import { DEGREE, LIGHT_YEAR, PARSEC } from '../space/units';
+import { distanceText } from '../ui/words';
 import { dot, type Vec3 } from '../space/vec3';
 
 /** Metres a second. */
@@ -33,14 +34,32 @@ const HOME = 0.1;
 export const clockText = (metres: number): string =>
   (metres / LIGHT < HOME ? 'You are home' : `Light from here reaches home in ${duration(metres / LIGHT)}`);
 
+/**
+ * The most that light speed can be multiplied by, as a power of ten. At 10^15 the ship passes 32 million light-years a
+ * second: the next galaxies in under a second, 3C 273 in about a minute. A tenth of that would take a quarter of an
+ * hour to it, and ten times that would cross everything there is to see in no time.
+ */
+export const TOP_EXPONENT = 15;
+
+/** Multiples of light speed in words: 10,000, 1 million, 1,000 trillion. Three digits that matter, two under 10. */
+export function multipleText(times: number): string {
+  const rounded = Number(times.toPrecision(times < 10 ? 2 : 3));
+  const [size, word] = ([[1e12, ' trillion'], [1e9, ' billion'], [1e6, ' million']] as const).find(([size]) => rounded >= size) ?? [1, ''];
+  return (rounded / size).toLocaleString('en-US') + word;
+}
+
 /** A thing that moves by less than a degree in this many seconds of light speed does not seem to move. */
 const STILL_AFTER = 5;
 
-/** What to say at light speed when nothing near will seem to move, or nothing. metres: to the nearest thing. */
-export function travelText(metres: number, noun: string): string {
-  const seconds = (metres * Math.sin(DEGREE)) / LIGHT;
+/**
+ * What to say at light speed when nothing near will seem to move, or nothing. metres: to the nearest thing. speed: of
+ * the ship, in metres a second. Above light speed the distance is told as a distance, not as light's time over it.
+ */
+export function travelText(metres: number, noun: string, speed = LIGHT): string {
+  const seconds = (metres * Math.sin(DEGREE)) / speed;
   if (!(seconds > STILL_AFTER) || !Number.isFinite(seconds)) return '';
-  return `Nothing here will seem to move for about ${duration(seconds)}. The nearest ${noun} is ${duration(metres / LIGHT)} away.`;
+  const away = speed > LIGHT * 1.001 ? distanceText(metres) : duration(metres / LIGHT);
+  return `Nothing here will seem to move for about ${duration(seconds)}. The nearest ${noun} is ${away} away.`;
 }
 
 /** The faintest the eye sees, as an apparent magnitude. */

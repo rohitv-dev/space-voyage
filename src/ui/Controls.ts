@@ -2,6 +2,7 @@ import type { FlightInput } from '../flight/flight';
 import { flightInput, LOOK, type HandInput } from '../flight/input';
 import { HeartOffer, type Heart } from '../game/heart';
 import type { Voyage } from '../game/Voyage';
+import { LIGHT } from '../home/numbers';
 import { HomeView } from '../home/View';
 import type { QualitySettings } from '../render/QualitySettings';
 import { sagittariusA, saturn } from '../world/handcrafted';
@@ -28,7 +29,7 @@ export const BENDING = 'Something unseen is bending the starlight here';
 /** The same by one that a little gas lights. */
 export const BENDING_LIT = 'A black hole with a little hot gas is bending the starlight here';
 /** What the words beside a marked object must not cover. */
-const COVERED = ['#bar [role=toolbar]', '#bar [role=status]:not(:empty)', '#start', '#help', '#label', '#heart', '#destinations', '#journal-button', '#journal', '#system-button', '#system-map', '#home-words'];
+const COVERED = ['#bar [role=toolbar]', '#bar [role=status]:not(:empty)', '#bar .light:not([hidden])', '#start', '#help', '#label', '#heart', '#destinations', '#journal-button', '#journal', '#system-button', '#system-map', '#home-words', '#bookmarks-bar .toggle', '#bookmarks-bar .list', '#bookmarks'];
 
 export interface Game {
   readonly voyage: Voyage;
@@ -50,7 +51,7 @@ export interface Game {
 }
 
 const element = (selector: string) => document.querySelector<HTMLElement>(selector)!;
-const avoid = () => COVERED.flatMap((selector) => {
+export const avoid = () => COVERED.flatMap((selector) => {
   const one = document.querySelector(selector);
   return one?.checkVisibility({ visibilityProperty: true }) ? [one.getBoundingClientRect()] : [];
 });
@@ -96,6 +97,8 @@ export class Controls {
         if (voyage.atLightSpeed) return voyage.stop();
         voyage.startLight();
       },
+      lightSlower: () => { if (voyage.atLightSpeed) voyage.stepLight(-1); },
+      lightFaster: () => { if (voyage.atLightSpeed) voyage.stepLight(1); },
       // The button: to what was clicked, or else to what is in the middle of the view.
       fly: () => {
         if (voyage.trip) return voyage.stop();
@@ -147,10 +150,11 @@ export class Controls {
     if (mayWelcome(game.visit, seen)) this.start.show();
     this.home = new HomeView(element('#home'));
     // Any key ends light speed, except in photo mode. Heard first, before a panel keeps it to itself. Its own key and
-    // button toggle it.
+    // button toggle it, those that change its multiple leave it on, and so does Shift, which types + on some keyboards.
     addEventListener('keydown', (event) => {
-      const own = keyAction(event) === 'light'
-        || (event.target === this.bar.lightButton && (event.code === 'Space' || event.key === 'Enter'));
+      const action = keyAction(event);
+      const own = action === 'light' || action === 'lightSlower' || action === 'lightFaster' || event.key === 'Shift'
+        || (this.bar.lightButtons.includes(event.target as HTMLElement) && (event.code === 'Space' || event.key === 'Enter'));
       this.keyEnded = !game.photographing() && voyage.atLightSpeed && !event.repeat && !own;
       if (this.keyEnded) voyage.stop();
     }, true);
@@ -194,12 +198,12 @@ export class Controls {
     this.magnetic = !!beside && beside.distance < SHOWN_WITHIN;
     this.bar.offerField(this.magnetic, this.game.field.on);
     this.bar.showSound(this.game.sound.on);
-    this.bar.showLight(voyage.atLightSpeed);
+    this.bar.showLight(voyage.atLightSpeed, voyage.lightExponent, voyage.speed / LIGHT);
     const short = voyage.stoppedShort;
     if (short) this.bar.say(`Stopped short of ${isDark(short) ? UNSEEN : short.name}`);
     voyage.stoppedShort = undefined;
     const said = this.home.frame(now, {
-      flight: voyage.flight, places: voyage.places, space: voyage.space, light: voyage.atLightSpeed, off,
+      flight: voyage.flight, places: voyage.places, space: voyage.space, light: voyage.atLightSpeed, speed: voyage.speed, off,
       canSay: !this.start.isUp, avoid,
     });
     if (said) this.bar.say(said);

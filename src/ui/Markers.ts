@@ -34,7 +34,7 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, 
 const focal = (fov: number, height: number) => height / 2 / halfTangent(fov);
 
 /** A ring round an object, and the words beside it. */
-class Mark {
+export class Mark {
   private readonly ring = make('div', 'ring');
   private readonly words = make('div', 'words');
   private readonly name = make('span', 'name');
@@ -43,6 +43,8 @@ class Mark {
   private readonly told = new Map<string, string>();
   private size = { width: 0, height: 0 };
   private measured = -Infinity;
+  /** Where the words were last put. */
+  at?: Rect;
 
   constructor(parent: HTMLElement, className: string, button?: HTMLElement) {
     this.words.append(this.name, this.detail, ...(button ? [button] : []));
@@ -84,6 +86,7 @@ class Mark {
       this.style(this.ring, 'transform', `translate(${(spot.x - radius).toFixed(1)}px, ${(spot.y - radius).toFixed(1)}px)`);
     }
     const at = placeWords({ ...spot, radius: large ? 0 : radius }, this.size, window, avoid());
+    this.at = { left: at.x, top: at.y, right: at.x + this.size.width, bottom: at.y + this.size.height };
     this.style(this.words, 'transform', `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`);
   }
 

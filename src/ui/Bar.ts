@@ -1,4 +1,5 @@
 import type { Hand } from '../flight/input';
+import { multipleText, TOP_EXPONENT } from '../home/numbers';
 import { Gestures, listenToPointer } from './pointer';
 import { onPress } from './press';
 import type { Speed } from './speed';
@@ -17,7 +18,7 @@ const ICONS = {
 };
 type Icon = keyof typeof ICONS;
 
-export interface BarActions { fly(): void; slower(): void; faster(): void; field(): void; light(): void; destinations(): void; sound(): void; help(): void }
+export interface BarActions { fly(): void; slower(): void; faster(): void; field(): void; light(): void; lightSlower(): void; lightFaster(): void; destinations(): void; sound(): void; help(): void }
 
 /** The buttons at the bottom, for playing with the mouse alone. */
 export class Bar {
@@ -36,6 +37,15 @@ export class Bar {
   /** Flying at the speed of light, or not. */
   readonly lightButton: HTMLElement;
   private shining = false;
+  /** Over the buttons while at light speed: how many times light speed, with a button on each side to change it. */
+  private readonly stepper = document.createElement('div');
+  private readonly multiple = document.createElement('span');
+  private readonly actual = document.createElement('small');
+  private readonly less: HTMLElement;
+  private readonly more: HTMLElement;
+  /** The buttons that are light speed's own. */
+  readonly lightButtons: readonly HTMLElement[];
+  private stepped = '';
   private readonly sound: HTMLElement;
   private heard = true;
   /** Forward held with the mouse, which looks round too, or from the keyboard. */
@@ -66,8 +76,18 @@ export class Bar {
     this.field.title = 'Show the magnetic field';
     this.field.hidden = true;
     this.lightButton = this.button('light', 'Light speed', actions.light, 'X');
-    this.lightButton.title = 'Fly at the speed of light';
+    this.lightButton.title = 'Fly at light speed, or many times it';
     this.lightButton.ariaPressed = 'false';
+    this.less = this.button('slower', 'Ten times slower', actions.lightSlower, '-');
+    this.more = this.button('faster', 'Ten times faster', actions.lightFaster, '+');
+    for (const one of [this.less, this.more]) one.querySelector('.word')!.remove();
+    this.lightButtons = [this.lightButton, this.less, this.more];
+    this.stepper.className = 'light';
+    this.stepper.hidden = true;
+    const words = document.createElement('p');
+    this.multiple.ariaLive = 'polite';
+    words.append(this.multiple, this.actual);
+    this.stepper.append(this.less, words, this.more);
     const destinations = this.button('destinations', 'Destinations', actions.destinations, 'M');
     this.sound = this.button('mute', 'Mute', actions.sound, 'V');
     this.helpButton = this.button('help', 'Help', actions.help, 'H');
@@ -76,13 +96,14 @@ export class Bar {
     // Or the press takes the keyboard from the open list, which closes it, and the click opens it again.
     destinations.addEventListener('mousedown', (event) => event.preventDefault());
     this.buttons.append(this.fly, forward, this.slower, this.pace, this.faster, this.lightButton, this.field, destinations, this.sound, this.helpButton);
-    element.replaceChildren(this.says, this.buttons);
+    element.replaceChildren(this.says, this.stepper, this.buttons);
     this.holdForward(forward);
     addEventListener('pointermove', () => this.wake());
     // A press on the faded bar only wakes it. The click of a finger's tap is aimed once the buttons are back.
     let unseen = false;
     addEventListener('pointerdown', (event) => {
-      unseen = this.buttons.classList.contains('faded') && !this.helpButton.contains(event.target as Node);
+      unseen = this.buttons.classList.contains('faded') && !this.helpButton.contains(event.target as Node)
+        && !this.stepper.contains(event.target as Node);
       this.wake();
     });
     element.addEventListener('click', (event) => {
@@ -132,8 +153,23 @@ export class Bar {
     if (offered) this.wake();
   }
 
-  /** Call it every frame: whether the ship is at light speed. */
-  showLight(on: boolean): void {
+  /**
+   * Call it every frame: whether the ship is at light speed, the power of ten times it that is chosen, and how many
+   * times light speed it really flies, which differs while it changes over or comes to rest.
+   */
+  showLight(on: boolean, exponent: number, times: number): void {
+    const chosen = 10 ** exponent;
+    const now = on && Math.abs(times / chosen - 1) > 0.005 ? `now ${multipleText(times)}×` : '';
+    const stepped = `${on} ${exponent} ${now}`;
+    if (stepped !== this.stepped) {
+      this.stepped = stepped;
+      this.stepper.hidden = !on;
+      const text = `${multipleText(chosen)}× light speed`;
+      if (this.multiple.textContent !== text) this.multiple.textContent = text;
+      this.actual.textContent = now;
+      this.less.ariaDisabled = String(exponent === 0);
+      this.more.ariaDisabled = String(exponent === TOP_EXPONENT);
+    }
     if (on === this.shining) return;
     this.shining = on;
     this.lightButton.ariaPressed = String(on);
