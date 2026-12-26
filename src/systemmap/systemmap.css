@@ -40,6 +40,8 @@
 
 /* The open panel takes the place of what is under it. The help and the list of places come before it. */
 body:has(#system-map.open) :is(#system-button, #start, #label) { visibility: hidden; }
+/* The map reaches under the buttons at the top right until the window is this wide. */
+@media (max-width: 1180px) { body:has(#system-map.open) :is(#heart, #journal-button, #journal-line) { visibility: hidden; } }
 body:has(#destinations.open, #help:not([hidden])) :is(#system-map, #system-button) { visibility: hidden; }
 body:has(#veil.on, #message:not([hidden])) :is(#system-map, #system-button) { visibility: hidden; }
 
@@ -53,7 +55,7 @@ body:has(#veil.on, #message:not([hidden])) :is(#system-map, #system-button) { vi
   #system-map figure { max-width: 360px; margin: 0 auto 8px; overflow: visible; }
   #system-map ul { overflow: visible; }
   #system-map svg { max-height: none; }
-  body:has(#system-map.open) :is(#sights, #heart, #journal-button, #journal-line) { visibility: hidden; }
+  body:has(#system-map.open) #sights { visibility: hidden; }
 }
 @media (max-width: 500px) { #system-button { left: 8px; } #system-map { top: 8px; left: 8px; max-width: calc(100vw - 16px); max-height: calc(100vh - 168px); max-height: calc(100dvh - 168px); } }
 @media (prefers-reduced-motion: reduce) { #system-button button, #system-map, #system-map.open { transition: none; } }

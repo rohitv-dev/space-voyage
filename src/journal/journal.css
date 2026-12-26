@@ -39,6 +39,6 @@ body:has(#veil.on, #message:not([hidden])) :is(#journal, #journal-button, #journ
 
 /* As the game's own narrow rules: there the open panel covers the label and the words beside objects. On a phone the
    buttons at the bottom can take two rows. */
-@media (max-width: 700px) { body:has(#journal.open) :is(#label, #sights) { visibility: hidden; } }
+@media (max-width: 700px) { body:has(#journal.open) :is(#label, #sights, #system-button) { visibility: hidden; } }
 @media (max-width: 500px) { #journal { right: 8px; max-width: calc(100vw - 16px); max-height: calc(100vh - 200px); } #journal-button, #journal-line { right: 8px; } }
 @media (prefers-reduced-motion: reduce) { #journal, #journal.open, #journal-button, #journal-line { transition: none; } }

@@ -83,6 +83,7 @@
       #help dd { margin: 0; }
       #help .settings { display: flex; flex-wrap: wrap; gap: 8px; }
       #help small { font-size: 12px; opacity: 0.8; }
+      #help a { color: inherit; }
 
       /* The buttons at the bottom, and the line above them. The ground is darker than the others', to be read over a bright planet. */
       #bar { anchor-name: --bar; position: fixed; bottom: 12px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; pointer-events: none; font: 14px/1.3 system-ui, sans-serif; }
@@ -132,7 +133,7 @@
       @media (max-width: 700px) { #heart .galaxy { display: none; } body:has(#help:not([hidden])) #label { visibility: hidden; } }
       @media (max-width: 680px) { #start { flex-direction: column; width: 340px; } body:has(#start:not([hidden])) #label { --low: 240px; } }
       @media (max-width: 620px) { #bar button { padding: 4px; } #bar button .word { display: none; } }
-      @media (max-width: 500px) { #heart { right: 8px; } #help { right: 8px; } #heart .long { display: none; } #heart .short { display: inline; } }
+      @media (max-width: 500px) { #heart { right: 8px; } #help { right: 8px; } #heart .long { display: none; } #heart .short { display: inline; } #help { max-height: calc(100vh - 176px); max-height: calc(100dvh - 176px); } }
       @media (max-width: 500px) { body:has(#destinations.open) :is(#label, #sights), body:has(#help:not([hidden])) #sights { visibility: hidden; } }
       /* At light speed its multiple stands over the buttons, and what is above them moves up. */
       @media (max-width: 1440px) { body:has(#bar .light:not([hidden])) #label { --low: 170px; } }
@@ -141,8 +142,21 @@
       @media (min-width: 701px) and (max-width: 960px) { body:has(#bar .light:not([hidden])) #home-words { bottom: 202px; } }
       /* Where the label is above the buttons, it also stays above their lines, however many there are. #bar comes before it in the page, as anchoring needs. */
       @supports (anchor-name: --bar) { @media (max-width: 1440px) { #label { bottom: max(var(--low), calc(anchor(--bar top, 0px) + 2px)); } } }
+      /* A phone on its side is short: the buttons take one row, and the label is wider, so that neither reaches the top. */
+      @media (max-width: 960px) and (max-height: 500px) { #bar button { padding: 4px; } #bar button .word { display: none; } #label { --low: 90px; } body:has(#bar .light:not([hidden])) #label { --low: 150px; } }
+      @media (min-width: 701px) and (max-width: 960px) and (max-height: 500px) { #label { width: 360px; } body #home-words, body:has(#bar .light:not([hidden])) #home-words { bottom: 108px; } }
+      /* Without a mouse there is likely no keyboard either. */
+      @media (hover: none) { #bar kbd, #heart kbd, #journal-button kbd, #system-button kbd, #bookmarks-bar kbd { display: none; } }
       @media (prefers-reduced-motion: reduce) { #start, #label, #destinations, #destinations.open, #heart, #heart.on, #bar [role=toolbar], #bar [role=toolbar] > *, #bar button > * { transition: none; } }
     </style>
+    <script>
+      // Not a module, so that it still runs if the game's own script does not load.
+      addEventListener('error', (event) => {
+        if (event.target.tagName !== 'SCRIPT') return;
+        const say = () => { document.getElementById('message').textContent = 'The game could not be loaded. Refresh to try again.'; };
+        if (document.readyState === 'loading') addEventListener('DOMContentLoaded', say); else say();
+      }, true);
+    </script>
   </head>
   <body>
     <canvas></canvas>
@@ -210,7 +224,7 @@
             <button id="performance" type="button">Show performance</button>
           </div>
           <p><small>Space is silent. The sounds and music are our own.</small></p>
-          <p><small>Places in the list are real, unless marked imagined. The stars and galaxies in between are real or imagined.<br>Data: HYG by David Nash (astronexus) and OpenNGC by Mattia Verga, CC BY-SA 4.0.</small></p>
+          <p><small>Places in the list are real, unless marked imagined. The stars and galaxies in between are real or imagined.<br>Data: HYG by David Nash (astronexus) and OpenNGC by Mattia Verga, converted and changed, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank">CC BY-SA 4.0</a>.<br><a href="catalogue/LICENSE.md" target="_blank">Sources and changes</a> · <a href="THIRD-PARTY-NOTICES.txt" target="_blank">Third-party notices</a></small></p>
         </details>
       </div>
     </div>
@@ -227,6 +241,7 @@
     <button id="heart" type="button" hidden></button>
     <p id="notice" role="status" hidden>New stars and galaxies could not be made. Refreshing the page may help.</p>
     <div id="message" role="alert">Preparing the voyage…</div>
+    <noscript><p style="position: fixed; inset: 0; z-index: 3; margin: 0; display: grid; place-items: center; padding: 2rem; background: #000; font: 1.1rem/1.6 system-ui, sans-serif; text-align: center;">Space Voyage needs JavaScript. Turn it on and refresh the page.</p></noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

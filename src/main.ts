@@ -65,7 +65,9 @@ async function start(): Promise<void> {
     for (const id of CONTROLS) element(id).hidden = true;
   }, options.unfiltered);
   const [catalogue, stars] = await loading;
-  const space = new Space(undefined, catalogue, fixedHomes), voyage = new Voyage(space, options.opening, options.beside, options.clock);
+  const space = new Space(undefined, catalogue, fixedHomes);
+  const newVoyage = () => new Voyage(space, options.opening, options.beside, options.clock);
+  let voyage = newVoyage();
   /** A listed place by its name, or a catalogue object. */
   const destination = (name: string) => voyage.places.find((place) => place.name === name) ?? space.catalogue!.byName(name);
   let { opening, beside } = options;
@@ -83,7 +85,14 @@ async function start(): Promise<void> {
   // An address with options of the game's, as every tool has, neither comes back to where the player was nor saves it.
   const asked = asksForAnything(location.search);
   const store = asked ? undefined : spotStore(() => sessionStorage);
-  const saved = store?.load(), restored = !!saved && voyage.restore(saved);
+  const saved = store?.load();
+  let restored = false;
+  try {
+    restored = !!saved && voyage.restore(saved);
+  } catch (error) {
+    console.warn(error);
+    voyage = newVoyage(); // the old one may be half changed
+  }
   if (saved && !restored) store!.forget();
   // The cells around the start are made while the shaders are.
   const settled = voyage.settle().catch(failed);

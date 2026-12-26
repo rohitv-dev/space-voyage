@@ -164,6 +164,13 @@ describe('keys', () => {
     for (const held of ['repeat', 'ctrlKey', 'metaKey', 'altKey']) expect(key('KeyF', { [held]: true })).toBeUndefined();
   });
 
+  it('answer to the letter typed, but not where the key flies or opens a panel', () => {
+    expect(key('Semicolon', { key: 'm' })).toBe('destinations'); // AZERTY
+    expect(key('KeyM', { key: ',' })).toBe('destinations'); // by place too
+    expect(key('KeyB', { key: 'x' })).toBe('blackHole'); // Dvorak: the place comes first
+    for (const code of ['KeyE', 'KeyN']) expect(key(code, { key: 'f' })).toBeUndefined();
+  });
+
   it('do nothing while the game cannot take them', () => {
     let ready = false, done = 0;
     const actions = guarded(() => ready, { fly: () => { done++; } });

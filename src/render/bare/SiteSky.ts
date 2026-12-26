@@ -44,7 +44,8 @@ const PASSES = 4;
 const SOFT = 6, SOFT_FACE = 960;
 /**
  * Seen from its middle, another galaxy fills the sky, and a view traced in one frame takes about 20 ms. So it is drawn a
- * square at a time, this many to a side, each whole with what lies behind it, so that a sky in use never shows half done.
+ * square at a time, this many to a side, into a picture of its own, and copied into its place with the last, so that a sky in
+ * use never shows half done.
  */
 const SPLIT = 2;
 
@@ -74,6 +75,8 @@ export class SiteSky {
   private readonly clusterLight = uniform(new Vector3());
   private readonly jitter = uniform(0.5);
   private readonly soft = new RenderTarget(SOFT_FACE, SOFT_FACE, { type: HalfFloatType, format: RGBAFormat, depthBuffer: false });
+  /** A view drawn in squares, until it is whole. */
+  private readonly part = new RenderTarget(FACE, FACE, { type: HalfFloatType, format: RGBAFormat, depthBuffer: false });
   private readonly emptyQuad: QuadMesh;
   private readonly softGalaxyQuad: QuadMesh;
   private readonly softShowQuad: QuadMesh;
@@ -84,6 +87,8 @@ export class SiteSky {
   readonly axes = [uniform(new Vector3()), uniform(new Vector3()), uniform(new Vector3())] as const;
   private readonly within = uniform(new Vector3());
   private readonly brightness = uniform(0);
+  /** As the galaxy is to show by now. A view takes it up as it begins, so that its squares match. */
+  private wanted = 0;
   private readonly givesWay = uniform(0);
   /**
    * The light round the hole is near it, so it shifts as the camera moves: it has small views of its own, from the
@@ -102,6 +107,7 @@ export class SiteSky {
   atOnce = false;
   /** A sky in use was resized, so it is drawn again at once. */
   resized = false;
+  private readonly place = new Vector2();
   private most = 1;
   private density = 1;
 
@@ -142,15 +148,23 @@ export class SiteSky {
 
   get waiting(): number { return this.queue.length; }
 
-  /** Draws every view again, one pass to a frame. */
-  redraw(): void { this.queue = this.all(); }
+  /**
+   * Draws every view again, one step to a frame. Where views are drawn in squares, one begun is finished first and the
+   * others follow it in turn, or a sky that changes every frame would only ever draw its first square.
+   */
+  redraw(): void {
+    const all = this.all(), [next] = this.queue;
+    if (next === undefined || this.squares === 1) { this.queue = all; return; }
+    const each = all.length / FACES.length, from = Math.ceil(next / each) * each;
+    this.queue = [...this.queue.slice(0, (each - (next % each)) % each), ...all.slice(from), ...all.slice(0, from)];
+  }
 
   /** Forgets the sky drawn, and starts on that of another site. */
   take(site: Site): void {
     this.site = site;
-    this.redraw();
+    this.queue = this.all();
     this.complete = this.resized = false;
-    this.brightness.value = 0; // set by look, which then counts as a change
+    this.wanted = 0; // set by look, which then counts as a change
   }
 
   // The galaxies' points are drawn for the screen's pixels. A sky in use is redrawn at once, as the change stalls anyway.
@@ -194,8 +208,8 @@ export class SiteSky {
     this.within.value.set(...seen.eye);
     this.givesWay.value = seen.givesWay;
     // Other galaxies visited dim it.
-    if (Math.abs(seen.brightness - this.brightness.value) <= 0.01 * seen.brightness) return;
-    this.brightness.value = seen.brightness;
+    if (Math.abs(seen.brightness - this.wanted) <= 0.01 * seen.brightness) return;
+    this.wanted = seen.brightness;
     this.redraw();
   }
 
@@ -285,8 +299,15 @@ export class SiteSky {
 
   /** Draws a pixel of everything, with autoClear off (BareHoleLayer.warm). */
   warm(): void {
-    const { renderer, atlas } = this;
+    const { renderer, atlas, part } = this;
     renderer.compute(this.meanNode);
+    // The picture for squares is made now, and copied once, over what is drawn next.
+    part.viewport.set(0, 0, 1, 1);
+    part.scissor.set(0, 0, 1, 1);
+    part.scissorTest = true;
+    renderer.setRenderTarget(part);
+    this.fillQuad.render(renderer);
+    renderer.copyTextureToTexture(part.texture, atlas.texture);
     atlas.viewport.set(0, 0, 1, 1);
     atlas.scissor.set(0, 0, 1, 1);
     atlas.scissorTest = true;
@@ -319,7 +340,8 @@ export class SiteSky {
    */
   private drawPass(n: number): void {
     const { renderer, camera, atlas, face, passes, squares } = this, each = passes * squares, i = Math.floor(n / each), { forward, right, up } = FACES[i];
-    const [x, y] = faceCorner(i);
+    const [left, top] = faceCorner(i), target = squares > 1 ? this.part : atlas, [x, y] = squares > 1 ? [0, 0] : [left, top];
+    if (n % each === 0) this.brightness.value = this.wanted;
     const softened = this.softened, lead = softened ? SOFT - 1 : 0, square = squares > 1 ? n % each : 0, k = squares > 1 ? 0 : n % each, m = k - lead;
     face.right.value.set(...right); face.up.value.set(...up); face.forward.value.set(...forward);
     face.corner.value.set(x, y);
@@ -340,18 +362,18 @@ export class SiteSky {
     camera.scale.value.set(FACE_SCALE, FACE_SCALE);
     camera.size.value.set(FACE, FACE);
     camera.pixelAngle.value = (2 * FACE_SCALE) / FACE;
-    atlas.viewport.set(x, y, FACE, FACE);
+    target.viewport.set(x, y, FACE, FACE);
     const side = squares > 1 ? FACE / SPLIT : FACE;
-    atlas.scissor.set(x + (square % SPLIT) * side, y + Math.floor(square / SPLIT) * side, side, side);
-    atlas.scissorTest = true;
-    renderer.setRenderTarget(atlas);
+    target.scissor.set(x + (square % SPLIT) * side, y + Math.floor(square / SPLIT) * side, side, side);
+    target.scissorTest = true;
+    renderer.setRenderTarget(target);
     if (m === 0) {
       this.fillQuad.render(renderer);
       // A point's light is counted per pixel, and these pixels span more sky than the screen's.
       this.web.resize(this.most, this.density * (kept.pixelAngle / camera.pixelAngle.value));
-      this.web.draw(atlas, (_, run) => run());
+      this.web.draw(target, (_, run) => run());
       this.web.resize(this.most, this.density);
-      renderer.setRenderTarget(atlas);
+      renderer.setRenderTarget(target);
       (softened ? this.softShowQuad : this.galaxyQuad).render(renderer);
       const { cluster } = this.site;
       if (cluster) {
@@ -367,5 +389,6 @@ export class SiteSky {
     camera.scale.value.copy(kept.scale);
     camera.size.value.copy(kept.size);
     camera.pixelAngle.value = kept.pixelAngle;
+    if (squares > 1 && square === squares - 1) renderer.copyTextureToTexture(this.part.texture, atlas.texture, null, this.place.set(left, top));
   }
 }

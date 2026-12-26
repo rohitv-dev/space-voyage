@@ -45,7 +45,7 @@ With the mouse alone:
 | Hold the right button | Fly forward, and move the mouse to steer |
 | Wheel | Fly faster or slower |
 
-The buttons at the bottom do the rest: Fly there or Stop, Forward (hold it), Slower and Faster, Light speed, Destinations, Mute and Help.
+The buttons at the bottom do the rest: Fly there or Stop, Forward (hold it), Slower and Faster, Light speed, Destinations, Photo, Mute and Help, and Field beside a neutron star. The buttons in the corners open the Journal, the Planets of a star that has them, and your bookmarks; Bookmark keeps the place you are at.
 
 A quiet line tells how long light from where you are takes to reach home, and a faint marker points back to the Sun. Light speed flies straight ahead at exactly the speed of light, in real time, until you press any key or click the view. The minus and plus buttons beside it, or the - and + keys, multiply it by ten at a time, up to 1,000 trillion times light speed, where distant galaxies are a minute or so away.
 
