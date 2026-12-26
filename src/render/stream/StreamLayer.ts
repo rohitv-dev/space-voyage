@@ -7,7 +7,7 @@ import { horizonRadiusMetres } from '../../physics/orbits';
 import { displacement } from '../../space/frames';
 import { smooth } from '../../space/smooth';
 import { KM } from '../../space/units';
-import { add, length, scale } from '../../space/vec3';
+import { add, dot, length, normalize, scale } from '../../space/vec3';
 import { streamPath } from '../../world/herculesX1';
 import { UP, type Place } from '../../world/types';
 import { cameraRay, type Camera } from '../Camera';
@@ -21,6 +21,8 @@ import { stream, STREAM_POINTS } from './stream.wgsl';
 const SHOWS = [8, 40] as const;
 /** It lands this far out on the disc, as a share of the disc's outer radius: about where the gas is last seen. */
 const LANDS = 0.7;
+/** The angle from the star's tip, as seen, over which it comes to its full light. */
+const ROOT = 0.08;
 
 /** The gas that falls from HZ Herculis onto the disc of its neutron star, added over both. */
 export class StreamLayer implements Layer {
@@ -64,11 +66,19 @@ export class StreamLayer implements Layer {
     const data = this.points.image.data as Float32Array;
     // Bent round the neutron star as its disc and sky are: each point is put where it is seen.
     const horizon = horizonRadiusMetres(neutron.solarMasses) / KM, eye = scale(ball, -1 / horizon);
+    // It gathers out of the star's tip, with no blunt end: over an angle as seen, since from near the neutron star the
+    // far half of the path is all but one point of the screen.
+    const seen = path.map(({ at }) => normalize(add(at, ball)));
+    const from = (i: number) => Math.acos(Math.min(1, dot(seen[0], seen[i])));
+    const gathers = Math.min(ROOT, 0.3 * from(path.length - 1));
+    // It only ever rises: a later point that lines up with the tip as seen is not dimmed again.
+    let risen = 0;
     path.forEach(({ at, width }, i) => {
+      risen = Math.max(risen, smooth(0, gathers, from(i)));
       const bent = bentPoint(eye, scale(at, 1 / horizon));
       data.set([...add(scale(bent.at, horizon), ball), width], 4 * i);
       // The second row: how much of its light is drawn.
-      data[4 * (STREAM_POINTS + i)] = bent.light;
+      data[4 * (STREAM_POINTS + i)] = bent.light * risen;
     });
     this.points.needsUpdate = true;
     // The ball as its bent light shows it, a little larger than it is.

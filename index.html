@@ -117,12 +117,12 @@
       #sights [hidden] { display: none; }
 
       /* In a narrow window the label moves above the buttons, and above the stacked first choice while that is up. */
-      @media (max-width: 1240px) { #label { bottom: 108px; } }
+      @media (max-width: 1440px) { #label { bottom: 108px; } }
       /* The open list and the help need the room. The buttons make way for the first choice, while that is in sight. */
       body:has(#destinations.open, #help:not([hidden])) :is(#start, #heart) { visibility: hidden; }
       body:has(#start:not([hidden])):not(:has(#destinations.open, #help:not([hidden]))) #bar { visibility: hidden; }
-      /* On a phone the buttons take two rows. */
-      @media (max-width: 500px) { #label { bottom: 140px; } }
+      /* In a narrower one the buttons take two rows. */
+      @media (max-width: 960px) { #label { bottom: 140px; } }
       @media (max-width: 700px) { #heart .galaxy { display: none; } body:has(#help:not([hidden])) #label { visibility: hidden; } }
       @media (max-width: 680px) { #start { flex-direction: column; width: 340px; } body:has(#start:not([hidden])) #label { bottom: 240px; } }
       @media (max-width: 620px) { #bar button { padding: 4px; } #bar button .word { display: none; } }
@@ -179,6 +179,7 @@
             <dt>Shift</dt><dd>Fly faster</dd>
             <dt>F</dt><dd>Fly to what you look at, or stop</dd>
             <dt>B</dt><dd>Fly to the black hole of the galaxy you are in or have just reached</dd>
+            <dt>X</dt><dd>Fly at the speed of light where you look. Any key or a click on the view stops</dd>
             <dt>L</dt><dd>Show or hide the magnetic field, beside a neutron star</dd>
             <dt>Esc</dt><dd>Stop an automatic flight, close the help, or clear the selection</dd>
             <dt>J</dt><dd>Journal: the places you have been to, and hints to find more</dd>
@@ -199,6 +200,10 @@
       </div>
     </div>
     <div id="sights" hidden></div>
+    <div id="home" hidden>
+      <div id="home-words"><p class="travel"></p><p class="clock"></p></div>
+      <div id="home-mark" aria-hidden="true" hidden><i></i><span></span></div>
+    </div>
     <div id="veil"></div>
     <pre id="overlay" hidden></pre>
     <div id="label"></div>

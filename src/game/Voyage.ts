@@ -2,6 +2,8 @@ import type { Moment, Visited } from '../render/Layer';
 import { flightView, startFlight, stepFlight, turnView, type Axes, type Flight, type FlightInput } from '../flight/flight';
 import { angleBetween, arrivalAt, planTrip, SETTLED, stepFlyTo, swingView, takeOver, trueMotion, type Trip } from '../flight/flyTo';
 import type { View } from '../render/view';
+import { LightTravel, obstacle } from '../home/light';
+import { LIGHT } from '../home/numbers';
 import { displacement, move, rebase } from '../space/frames';
 import { cross, length, normalize, scale, type Vec3 } from '../space/vec3';
 import { handcrafted } from '../world/handcrafted';
@@ -46,6 +48,12 @@ export class Voyage {
   flight: Flight;
   /** The automatic flight under way, if any. */
   trip?: Trip;
+  /** Set while the ship flies at the speed of light. */
+  private light?: LightTravel;
+  /** The movement asked for at the last step: light speed is ended only by a new press, not by one held since before. */
+  private moved: Vec3 = [0, 0, 0];
+  /** What light speed last came to rest before, or could not start for. Read and cleared by whoever tells of it. */
+  stoppedShort?: Place;
   /**
    * During a trip, the automatic flight as if nobody looked around. It alone decides the path and speed.
    * flight is what the player sees: the same, or this with a view of their own.
@@ -97,7 +105,7 @@ export class Voyage {
 
   /** How many times faster than really time runs at a place now. undefined where nothing moves. */
   faster(place: Place): number | undefined {
-    return ORBITS_MOVE && place.faster ? place.faster * this.share : undefined;
+    return ORBITS_MOVE && place.faster && !this.light ? place.faster * this.share : undefined;
   }
 
   /** Puts the world at a time of the clock. The camera stays where it is. */
@@ -115,15 +123,23 @@ export class Voyage {
    */
   get speed(): number {
     const speed = length(this.flight.velocity);
+    if (this.light) return speed;
     const around = this.trip ? room(this.near, this.flight.position) : this.pace.room;
     return speed < CRAWL * around ? 0 : speed;
   }
 
-  /** Moves on by one frame. Movement takes back control from an automatic flight. Turning only looks around. */
+  /**
+   * Moves on by one frame. Movement takes back control from an automatic flight, and a new press of it from light speed.
+   * Turning only looks around.
+   */
   step(input: FlightInput, seconds: number): void {
-    if (this.trip && input.move.some(Boolean)) this.stop();
-    this.moveWorld(seconds);
-    if (this.trip) this.fly(input.turn, seconds);
+    const pressed = input.move.some((value, axis) => value !== 0 && Math.sign(value) !== Math.sign(this.moved[axis]));
+    this.moved = input.move;
+    if ((this.trip && input.move.some(Boolean)) || (this.light && pressed)) this.stop();
+    // At light speed the planets' clock stands: in real time they would barely move, and the camera goes with none.
+    if (!this.light) this.moveWorld(seconds);
+    if (this.light) this.shine(seconds);
+    else if (this.trip) this.fly(input.turn, seconds);
     else {
       this.pace.updateRoom(seconds, !input.move.some(Boolean));
       this.flight = stepFlight(this.flight, this.gently(input, seconds), seconds, this.near, this.pace.room);
@@ -136,6 +152,34 @@ export class Voyage {
       this.visits.reach();
     }
     this.visits.handOver(seconds);
+  }
+
+  get atLightSpeed(): boolean { return !!this.light; }
+
+  /**
+   * Sets off at the speed of light the way the camera looks, ending any flight. False if something solid is right there,
+   * which stoppedShort then names.
+   */
+  startLight(): boolean {
+    if (this.trip) this.stop();
+    const { metres, place } = obstacle(this.flight.position, normalize(this.flight.forward), this.places);
+    if (metres < 1000) {
+      this.stoppedShort = place;
+      return false;
+    }
+    this.gentle = this.stoppedShort = undefined;
+    this.light = new LightTravel(this.flight.position, this.flight.forward);
+    this.flight = { ...this.flight, velocity: scale(this.light.direction, LIGHT), drive: [0, 0, 0], turning: 0 };
+    return true;
+  }
+
+  /** One frame at the speed of light. */
+  private shine(seconds: number): void {
+    const { position, velocity, stopped } = this.light!.step(this.flight.position, seconds, this.places);
+    this.flight = { ...this.flight, position, velocity };
+    if (!stopped) return;
+    this.stoppedShort = stopped;
+    this.stop();
   }
 
   /** The input with its movement weakened, while the ship is by a goal it has just flown to. */
@@ -190,6 +234,7 @@ export class Voyage {
 
   /** Starts an automatic flight from what the player sees. */
   flyTo(destination: Destination): void {
+    if (this.light) this.stop();
     // A view of the player's own turns to the new goal gently, not at the old flight's rate of turning.
     if (this.looked) this.flight = { ...this.flight, turning: 0 };
     this.flight = trueMotion(this.flight);
@@ -203,7 +248,7 @@ export class Voyage {
 
   /** Puts the camera where an automatic flight to the goal would end, at rest. The cells there are not made yet: see settle. */
   jumpTo(destination: Destination): void {
-    this.trip = this.ship = this.looked = undefined;
+    this.trip = this.ship = this.looked = this.light = undefined;
     const goal = this.visits.recall(destination);
     this.visits.arriveAt(goal);
     this.flight = arrivalAt(goal, this.flight);
@@ -221,6 +266,7 @@ export class Voyage {
       if (!its) throw new Error(`${goal.name} has no black hole that is drawn`);
       goal = its;
     }
+    this.light = undefined;
     this.flight = startFlight(view(goal), goal);
     this.visits.arriveAt(goal);
     this.takeUp(goal);
@@ -283,14 +329,20 @@ export class Voyage {
     }
     this.visits.arriveAt(place!);
     const right = normalize(cross(forward, up));
-    this.trip = this.ship = this.looked = undefined;
+    this.trip = this.ship = this.looked = this.light = undefined;
     this.flight = { position, velocity: [0, 0, 0], drive: [0, 0, 0], forward, right, up: cross(right, forward), fov, turning: 0 };
     this.takeUp(undefined, this.places.find((one) => one.name === held));
     return true;
   }
 
-  /** Ends an automatic flight, wherever it is. The view stays as it is. */
+  /** Ends an automatic flight or light speed, wherever it is. The view stays as it is. */
   stop(): void {
+    if (this.light) {
+      this.light = undefined;
+      this.flight = { ...this.flight, velocity: [0, 0, 0], drive: [0, 0, 0] };
+      this.takeUp();
+      return;
+    }
     const stopping = !!this.trip;
     if (this.trip && !this.trip.goal.empty) this.gentle = { goal: this.trip.goal, held: 0 };
     this.trip = this.ship = this.looked = undefined;

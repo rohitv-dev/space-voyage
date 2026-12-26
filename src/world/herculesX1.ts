@@ -92,14 +92,22 @@ export function herculesX1(position: Position, sight: Vec3): { readonly companio
 /**
  * The path of the falling gas, from the neutron star, in the unit of its arguments: a thin stream from the star's tip to
  * the disc at radius end. It starts straight at the neutron star, swings ahead of the star's way round it (the Coriolis
- * force: the gas keeps the turning it left with), and winds into the disc's plane, going round as the disc does. Its
- * points crowd towards both ends, where it curves. toStar: to the star's middle. normal: the orbit's pole. up: the
+ * force: the gas keeps the turning it left with), and winds into the disc's plane, going round as the disc does. Half
+ * of its points go to that last winding, which is short and curls hard. toStar: to the star's middle. normal: the orbit's pole. up: the
  * disc's. tip: from the star's middle.
  */
 export function streamPath(toStar: Vec3, normal: Vec3, up: Vec3, tip: number, end: number, points: number): { at: Vec3; width: number }[] {
   const s = normalize(toStar), ahead = normalize(cross(normal, s)), start = length(toStar) - tip;
+  // g runs from 0 at the tip to 1 at the disc, evenly in the distance's logarithm; mark counts the winding too, and gives the tip its share.
+  const mark = (g: number) => g + (end / start) ** (1 - g) + 1 - (end / start) ** g;
   return Array.from({ length: points }, (_, i) => {
-    const u = i / (points - 1), g = u * u * (3 - 2 * u), r = start * (end / start) ** g;
+    const want = mark(0) + (mark(1) - mark(0)) * (i / (points - 1));
+    let low = 0, high = 1;
+    for (let step = 0; step < 40; step++) {
+      const middle = (low + high) / 2;
+      if (mark(middle) < want) low = middle; else high = middle;
+    }
+    const g = (low + high) / 2, r = start * (end / start) ** g;
     const angle = (BEND * (1 - Math.exp(-4 * g))) / (1 - Math.exp(-4));
     const flat = add(scale(s, Math.cos(angle)), scale(ahead, Math.sin(angle)));
     const level = normalize(sub(flat, scale(up, dot(flat, up) * g ** 4)));

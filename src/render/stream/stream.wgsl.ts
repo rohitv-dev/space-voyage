@@ -2,7 +2,7 @@ import { wgslFn } from 'three/tsl';
 import { float } from '../wgslNumber';
 
 /** Points of the stream's path, from the star to the disc. */
-export const STREAM_POINTS = 32;
+export const STREAM_POINTS = 48;
 
 /**
  * The gas that falls from a star onto a disc: a soft thread along a path of points, with knots running down it. Its

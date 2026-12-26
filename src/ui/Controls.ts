@@ -2,6 +2,7 @@ import type { FlightInput } from '../flight/flight';
 import { flightInput, LOOK, type HandInput } from '../flight/input';
 import { HeartOffer, type Heart } from '../game/heart';
 import type { Voyage } from '../game/Voyage';
+import { HomeView } from '../home/View';
 import type { QualitySettings } from '../render/QualitySettings';
 import { sagittariusA, saturn } from '../world/handcrafted';
 import { neutronBeside, SHOWN_WITHIN } from '../world/magneticField';
@@ -11,8 +12,8 @@ import type { Destinations } from './Destinations';
 import { HeartButton } from './HeartButton';
 import { Help } from './help';
 import { Hints } from './hints';
-import { listenForKeys } from './keys';
-import { isDark } from '../game/lookedAt';
+import { keyAction, listenForKeys } from './keys';
+import { isDark, UNSEEN } from '../game/lookedAt';
 import { Markers } from './Markers';
 import { Gestures, listenToPointer } from './pointer';
 import { onPress } from './press';
@@ -21,13 +22,13 @@ import { Speed } from './speed';
 import { mayWelcome, newcomer, Start, type Visit } from './Start';
 
 /** Everything on screen that takes input, hidden together for tools and when nothing more can be drawn. */
-export const CONTROLS = ['#panels', '#label', '#destinations', '#heart', '#bar', '#sights'];
+export const CONTROLS = ['#panels', '#label', '#destinations', '#heart', '#bar', '#sights', '#home'];
 /** The line by a lone black hole, where the hints are. */
 export const BENDING = 'Something unseen is bending the starlight here';
 /** The same by one that a little gas lights. */
 export const BENDING_LIT = 'A black hole with a little hot gas is bending the starlight here';
 /** What the words beside a marked object must not cover. */
-const COVERED = ['#bar [role=toolbar]', '#bar [role=status]:not(:empty)', '#start', '#help', '#label', '#heart', '#destinations', '#journal-button', '#journal', '#system-button', '#system-map'];
+const COVERED = ['#bar [role=toolbar]', '#bar [role=status]:not(:empty)', '#start', '#help', '#label', '#heart', '#destinations', '#journal-button', '#journal', '#system-button', '#system-map', '#home-words'];
 
 export interface Game {
   readonly voyage: Voyage;
@@ -39,6 +40,8 @@ export interface Game {
   stopped(): boolean;
   /** A jump is going on. */
   jumping(): boolean;
+  /** Photo mode is open, and the keys are its own. */
+  photographing(): boolean;
   readonly visit: Visit;
   /** The field lines of neutron stars. */
   readonly field: { on: boolean };
@@ -68,6 +71,9 @@ export class Controls {
   private readonly start: Start;
   private readonly help: Help;
   private readonly hints: Hints;
+  private readonly home: HomeView;
+  /** The last key pressed ended light speed, so that it does nothing more as F or Esc. */
+  private keyEnded = false;
   /** Since the last frame: pixels the mouse turned the view by. */
   private turned = 0;
   /** The player is flying by hand. */
@@ -82,8 +88,13 @@ export class Controls {
     const flyToSelected = () => { if (this.markers.selected) voyage.flyTo(this.markers.selected); };
     const actions = guarded(ready, {
       flyOrStop: () => {
+        if (this.keyEnded) return;
         const goal = voyage.trip ? undefined : voyage.lookedAt();
         if (goal) voyage.flyTo(goal); else voyage.stop();
+      },
+      light: () => {
+        if (voyage.atLightSpeed) return voyage.stop();
+        voyage.startLight();
       },
       // The button: to what was clicked, or else to what is in the middle of the view.
       fly: () => {
@@ -117,6 +128,7 @@ export class Controls {
         // Stops a flight, else closes the help, else clears. With the keyboard in the help, it closes that first.
         // The list keeps its own Escape to itself.
         escape: () => {
+          if (this.keyEnded) return;
           if (!help.isOpen) this.start.close(); // the help is in front of it
           if (voyage.trip && !help.focused) voyage.stop(); else if (help.isOpen) help.close(); else this.markers.clear();
         },
@@ -133,6 +145,16 @@ export class Controls {
       saturn: () => voyage.flyTo(saturn), blackHole: () => voyage.flyTo(sagittariusA), look: () => {},
     }));
     if (mayWelcome(game.visit, seen)) this.start.show();
+    this.home = new HomeView(element('#home'));
+    // Any key ends light speed, except in photo mode. Heard first, before a panel keeps it to itself. Its own key and
+    // button toggle it.
+    addEventListener('keydown', (event) => {
+      const own = keyAction(event) === 'light'
+        || (event.target === this.bar.lightButton && (event.code === 'Space' || event.key === 'Enter'));
+      this.keyEnded = !game.photographing() && voyage.atLightSpeed && !event.repeat && !own;
+      if (this.keyEnded) voyage.stop();
+    }, true);
+    canvas.addEventListener('pointerdown', () => { if (voyage.atLightSpeed) voyage.stop(); });
     listenForKeys(all);
     this.heartButton = new HeartButton(element('#heart'), actions.blackHole);
     this.markers = new Markers(element('#sights'), canvas, voyage, actions.flyToSelected, avoid);
@@ -172,6 +194,15 @@ export class Controls {
     this.magnetic = !!beside && beside.distance < SHOWN_WITHIN;
     this.bar.offerField(this.magnetic, this.game.field.on);
     this.bar.showSound(this.game.sound.on);
+    this.bar.showLight(voyage.atLightSpeed);
+    const short = voyage.stoppedShort;
+    if (short) this.bar.say(`Stopped short of ${isDark(short) ? UNSEEN : short.name}`);
+    voyage.stoppedShort = undefined;
+    const said = this.home.frame(now, {
+      flight: voyage.flight, places: voyage.places, space: voyage.space, light: voyage.atLightSpeed, off,
+      canSay: !this.start.isUp, avoid,
+    });
+    if (said) this.bar.say(said);
     // Before the markers, which drop a selection as a flight starts.
     const unseen = off ? undefined : voyage.unseen;
     const hint = this.hints.frame(now, {

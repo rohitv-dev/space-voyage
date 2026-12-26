@@ -7,6 +7,8 @@ import { mapOf, planetType, shortName, type PlanetSystem } from './model';
 const SVG = 'http://www.w3.org/2000/svg';
 /** The radius of the outermost orbit, in the map's own units, of which it is 240 across. */
 const OUTER = 100;
+/** The ship is at a planet when this near it on the map, in its units. */
+const AT = 6;
 const HINT_STAYS = 9000; // milliseconds
 const HINTED = 'space-voyage-system-hint';
 
@@ -170,7 +172,7 @@ export class Panel {
 
     const orbits = draw('g'), marks = draw('g');
     const star = draw('circle', { class: 'star', r: 7, fill: paint(system.star.body!.colour) });
-    this.ship.replaceChildren(draw('path', { d: 'M0 -6L5 5L0 2L-5 5Z' }), draw('text'));
+    this.ship.replaceChildren(draw('circle', { r: 8 }), draw('path', { d: 'M0 -6L5 5L0 2L-5 5Z' }), draw('text'));
     this.ship.lastElementChild!.textContent = 'you';
 
     const rows = system.planets.map((place) => {
@@ -210,22 +212,29 @@ export class Panel {
 
   private update(system: PlanetSystem, ship: Position): void {
     const { planets, ship: own } = mapOf(system, ship);
+    // At a planet the arrow would cover it: a ring round it says the same.
+    const away = (one: { x: number; y: number }) => Math.hypot(one.x - own.x, one.y - own.y) * OUTER;
+    const nearest = planets.reduce((best, one) => (away(one) < away(best) ? one : best));
+    const at = away(nearest) < AT ? nearest : undefined;
     system.planets.forEach((place, i) => {
       const shown = this.shown.get(place.name)!, { x, y, radius } = planets[i];
       shown.place = place;
       shown.orbit.setAttribute('r', (radius * OUTER).toFixed(1));
       shown.mark.setAttribute('transform', `translate(${(x * OUTER).toFixed(1)} ${(y * OUTER).toFixed(1)})`);
       // The name goes inwards, so that it stays on the map.
-      shown.label.setAttribute('x', x > 0.3 ? '-7' : '7');
+      const gap = planets[i] === at ? 11 : 7;
+      shown.label.setAttribute('x', String(x > 0.3 ? -gap : gap));
       shown.label.setAttribute('text-anchor', x > 0.3 ? 'end' : 'start');
       write(shown.distance, distanceText(length(displacement(ship, place.position))));
     });
-    this.ship.setAttribute('transform', `translate(${(own.x * OUTER).toFixed(1)} ${(own.y * OUTER).toFixed(1)})`);
+    const mark = at ?? own;
+    this.ship.setAttribute('transform', `translate(${(mark.x * OUTER).toFixed(1)} ${(mark.y * OUTER).toFixed(1)})`);
+    this.ship.classList.toggle('at', !!at);
     this.ship.classList.toggle('outside', own.outside);
     // Its words stay on the map: above it in the lower half, and reaching inwards near the sides.
     const words = this.ship.lastElementChild!, side = Math.abs(own.x) > 0.6 ? Math.sign(own.x) : 0;
     words.setAttribute('x', String(5 * side));
-    words.setAttribute('y', own.y > 0 ? '-10' : '14');
+    words.setAttribute('y', own.y > 0 ? (at ? '-12' : '-10') : at ? '17' : '14');
     words.setAttribute('text-anchor', side > 0 ? 'end' : side < 0 ? 'start' : 'middle');
     write(words, own.outside ? 'you, further out' : 'you');
   }
@@ -239,6 +248,8 @@ export class Panel {
   }
 
   private keyDown(event: KeyboardEvent): void {
+    // Photo mode's key passes on to it, once the panel is out of the way.
+    if (event.code === 'KeyT' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) return this.close();
     event.stopPropagation();
     // A key still held from flying, such as W or Space, must not choose anything.
     if (event.repeat && !this.pressed.has(event.code)) {

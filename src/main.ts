@@ -146,7 +146,7 @@ async function start(): Promise<void> {
   const controls = new Controls({
     voyage, canvas: renderer.domElement, destinations, quality, showQuality, field: scene.field, sound: choice,
     visit: { asked, restored, clean: options.clean },
-    stopped: () => message.stopped, jumping: () => jump.busy,
+    stopped: () => message.stopped, jumping: () => jump.busy, photographing: () => !!photo?.open,
   });
   // Shown only now, since until here there is nothing to jump with.
   for (const id of CONTROLS) element(id).hidden = options.clean || message.stopped;

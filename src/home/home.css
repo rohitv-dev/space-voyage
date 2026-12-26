@@ -1,0 +1,19 @@
+/* The clock home at the bottom right, and the travel line over it. */
+#home-words { position: fixed; right: 24px; bottom: 20px; max-width: 250px; font: 13px/1.5 system-ui, sans-serif; text-align: right; text-shadow: 0 0 3px #000, 0 0 6px #000; pointer-events: none; }
+#home-words p { margin: 0; opacity: 0.7; font-variant-numeric: tabular-nums; text-wrap: balance; }
+#home-words p:empty { display: none; }
+#home-words .travel { margin-bottom: 4px; }
+#home-words[hidden], #home-mark[hidden], #home[hidden] { display: none; }
+
+#home-mark { position: fixed; top: 0; left: 0; display: flex; flex-direction: column; align-items: center; white-space: nowrap; color: #ffe2a8; font: 12px/1.4 system-ui, sans-serif; text-shadow: 0 0 6px #000; pointer-events: none; }
+#home-mark i { box-sizing: border-box; width: 10px; height: 10px; border: 1px solid currentColor; border-radius: 50%; background: currentColor; }
+#home-mark.hollow i { background: none; }
+
+/* As the label: above the buttons in a narrow window. On a phone at the top, under the buttons there. */
+@media (max-width: 1440px) { #home-words { bottom: 108px; } }
+@media (max-width: 960px) { #home-words { bottom: 140px; } }
+@media (max-width: 700px) { #home-words { top: 128px; bottom: auto; left: 8px; right: 8px; max-width: none; text-align: center; } }
+
+/* The open panels, the help, the veil and the words that cover the game come first. */
+body:has(#destinations.open, #help:not([hidden]), #journal.open, #system-map.open) #home,
+body:has(#veil.on, #message:not([hidden])) #home { visibility: hidden; }

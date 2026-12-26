@@ -45,7 +45,9 @@ With the mouse alone:
 | Hold the right button | Fly forward, and move the mouse to steer |
 | Wheel | Fly faster or slower |
 
-The buttons at the bottom do the rest: Fly there or Stop, Forward (hold it), Slower and Faster, Destinations, Mute and Help.
+The buttons at the bottom do the rest: Fly there or Stop, Forward (hold it), Slower and Faster, Light speed, Destinations, Mute and Help.
+
+A quiet line tells how long light from where you are takes to reach home, and a faint marker points back to the Sun. Light speed flies straight ahead at exactly the speed of light, in real time, until you press any key or click the view.
 
 Sound is on from your first click, tap or key, as browsers require; the Mute button or V turns it off, and that is remembered. Space is silent: the sounds and music are our own, made in the browser.
 
@@ -63,6 +65,7 @@ With the keyboard:
 | Shift | Fly faster |
 | F | Fly to what you look at, or stop |
 | B | Fly to the black hole of the galaxy you are in or have just reached |
+| X | Fly at the speed of light where you look. Any key or a click on the view stops |
 | L | Show or hide the magnetic field, beside a neutron star |
 | Esc | Stop an automatic flight, close the help, or clear the selection |
 | J | Journal: the places you have been to, and hints to find more |
