@@ -77,7 +77,7 @@ export class Scene {
     this.hole.ahead = () => [this.bare.front];
     jet.ahead = () => [this.bare.front, this.hole.front];
     this.bodies.ahead = () => this.bare.front ?? this.hole.front;
-    this.layers = [this.web, this.galaxy, this.trail, this.wind, new StarLayer(renderer, this.camera, space), this.nebula, new ClusterLayer(renderer, this.camera, omega), this.bare, this.field, this.hole, new PunchLayer(renderer, this.camera), jet, this.bodies, new StreamLayer(renderer, this.camera, fedNeutronStar), this.rings];
+    this.layers = [this.web, this.galaxy, this.trail, this.wind, new StarLayer(renderer, this.camera, space), this.nebula, new ClusterLayer(renderer, this.camera, omega), this.bare, this.field, this.hole, new PunchLayer(renderer, this.camera), jet, this.bodies, this.hole.overBodies, jet.overBodies, new StreamLayer(renderer, this.camera, fedNeutronStar), this.rings];
     this.finish = new Finish(renderer);
   }
 

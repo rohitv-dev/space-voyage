@@ -32,6 +32,11 @@ const SHOWS = [2, 10] as const;
 const SEEN = [6e7, 3e6] as const;
 /** Distances from the hole, in jet lengths, between which a jet takes on its strength from far off (Jet.shine). */
 const FROM_FAR = [0.03, 8] as const;
+/**
+ * Point and halo of the glare that marks a corkscrew's source while its disc is too small to see, and the radii of the
+ * disc in pixels between which the glare gives way to it.
+ */
+const SOURCE = { point: 5, halo: 0.12, gives: [3, 14] } as const;
 /** Steps for each step that the disc of a black hole gets. */
 const STEPS = 0.45;
 
@@ -89,6 +94,8 @@ export class JetLayer implements Layer {
   /** The lenses that may stand in front, the first one first (frontLens.ts). */
   ahead: () => readonly (FrontLens | undefined)[] = () => [];
   private jetShows = false;
+  /** How far the jet shows, 0..1. */
+  private jetShare = 0;
   private glares = false;
   private readonly quasar: Source;
   private source: Source;
@@ -192,6 +199,7 @@ export class JetLayer implements Layer {
       || nebulae.some((place) => nebulaShare(place, pose.position, pixelAngle.value) > 0);
     const presence = clouded ? 0 : smooth(...SHOWS, jet.length / apart / pixelAngle.value) * share * inside;
     this.jetShows = presence > 0;
+    this.jetShare = presence;
     if (this.jetShows) {
       const [x, y, z] = jet.axes;
       // By the distance in jet lengths, evenly in its logarithm, so that nothing jumps on the way in.
@@ -224,8 +232,36 @@ export class JetLayer implements Layer {
     this.star.value.set(dot(to, x), dot(to, y), dot(to, z), companion.radius / LIGHT_YEAR);
   }
 
+  /**
+   * The compact object of a corkscrew, which both jets leave: without a point there, they would meet at nothing seen.
+   * Whether it shows: not once its disc can be seen, nor behind the star beside it.
+   */
+  private lookForSource(pose: Moment['pose']): boolean {
+    const { place } = this.source, { companion } = place, pixel = this.camera.pixelAngle.value;
+    const way = scale(from(place, pose.position), place.radius / LIGHT_YEAR), apart = length(way);
+    const toward = scale(way, -1 / apart);
+    const disc = (place.blackHole.discOuter * place.radius) / LIGHT_YEAR / apart / pixel;
+    const [first, last] = SOURCE.gives;
+    // With its jet, so that it never comes or goes at once.
+    let seen = this.jetShare * (1 - smooth(0, 1, Math.log(disc / first) / Math.log(last / first)));
+    if (companion) {
+      const star = scale(displacement(pose.position, companion.position), 1 / LIGHT_YEAR), along = dot(star, toward);
+      const miss = Math.hypot(...star.map((v, i) => v - along * toward[i])) / (companion.radius / LIGHT_YEAR);
+      if (along > 0 && along < apart) seen *= smooth(0.97, 1.03, miss);
+    }
+    this.glares = seen > 0;
+    if (!this.glares) return false;
+    this.toward.value.set(...toward);
+    this.widths.value.set(2.6 * pixel, 22 * pixel);
+    this.strength.value.set(SOURCE.point * seen, SOURCE.halo * seen);
+    this.shadow.value = 0;
+    this.lens.set(lensFor(place, ...this.ahead()), toward, this.widths.value.x);
+    return true;
+  }
+
   /** The quasars' alone, the nearer of them: the other holes with jets are far fainter, and glare in BlackHoleLayer. */
   private lookForGlare(pose: Moment['pose']): void {
+    if (this.jetShows && this.source.jet.precession && this.lookForSource(pose)) return;
     const fromCore = ({ place }: Source) => scale(from(place, pose.position), place.radius / LIGHT_YEAR);
     const core = this.placed.filter((one) => one.glares)
       .reduce((best, one) => (length(fromCore(one)) < length(fromCore(best)) ? one : best), this.quasar);
@@ -251,7 +287,22 @@ export class JetLayer implements Layer {
     }
   }
 
+  /**
+   * A corkscrew is drawn after the bodies, or the star beside it would be painted over it even from behind; its shader
+   * hides what the star covers. This is that second place among the layers, to stand after them.
+   */
+  readonly overBodies: Layer = {
+    resize: () => {},
+    prepare: () => Promise.resolve(),
+    update: () => (this.source.jet.precession && (this.jetShows || this.glares) ? 'show' : 'rest'),
+    draw: (target, pass) => this.paint(target, pass),
+  };
+
   draw(target: RenderTarget, pass: RunPass): void {
+    if (!this.source.jet.precession) this.paint(target, pass);
+  }
+
+  private paint(target: RenderTarget, pass: RunPass): void {
     if (this.jetShows) this.traced.draw(target, pass);
     if (this.glares) pass('glare', () => { this.renderer.setRenderTarget(target); this.screen.render(this.renderer); });
   }

@@ -79,7 +79,7 @@ export function wasp12(sunAt: Position) {
   const star: Place = {
     name: 'WASP-12 A', origin: 'handcrafted', position, radius: WASP.suns * SOLAR_RADIUS, closest: 1.3, axis,
     arrival: { distance: 6, elevation: 0.2 }, speaksWithin: 0.2 * AU, listedWithin: 0, picksWithin: 3 * AU,
-    about: 'A star a little larger and hotter than the Sun. Its size and heat are measured, its surface imagined.',
+    about: 'A star much wider than the Sun, about 1.7 times across, and a little hotter. Its size and heat are measured, its surface imagined.',
     body: { kind: 'star', colour: [1, 0.9, 0.7], face: 0.3, seed: 1200, glow: { luminosity: luminosityOf(3.4), reach: 0.03 } },
   };
   const planet: Place = {

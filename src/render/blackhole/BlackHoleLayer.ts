@@ -4,6 +4,7 @@ import {
 } from 'three/webgpu';
 import { sampler, screenCoordinate, texture, uniform, vec4 } from 'three/tsl';
 import { horizonRadiusMetres } from '../../physics/orbits';
+import { displacement } from '../../space/frames';
 import { LIGHT_YEAR } from '../../space/units';
 import { inHorizons } from '../../world/neutronStars';
 import { dot, length, scale, type Vec3 } from '../../space/vec3';
@@ -119,6 +120,8 @@ export class BlackHoleLayer implements Layer {
   private readonly strength = uniform(new Vector2());
   private readonly tint = uniform(new Vector3(1, 1, 1));
   private near = false;
+  /** A small hole's disc with its star beyond it: drawn after the bodies, or the star would be painted over it. */
+  private inFrontOfStar = false;
   private glares = false;
   private readonly inFront = lensUniforms();
   /** Its own hole, while it bends the sky itself, as of the last update. */
@@ -195,6 +198,9 @@ export class BlackHoleLayer implements Layer {
     const presence = far > outer ? 0 : 1 - t * t * (3 - 2 * t);
     this.lookForGlare(near, position, pose.position, 1 - presence);
     this.near = far <= outer;
+    const { companion } = near.place;
+    this.inFrontOfStar = this.near && !!near.over && !!companion
+      && length(displacement(pose.position, companion.position)) > length(displacement(pose.position, near.place.position));
     const horizon = near.place.radius;
     this.front = !near.over && presence > 0 ? { hole: near.place, horizon, eye: position, presence, ball: 0, resolved: 0 } : undefined;
     this.pass.over.value = near.over ? (near.shrouded ? 2 : 1) : 0;
@@ -229,7 +235,19 @@ export class BlackHoleLayer implements Layer {
     this.tint.value.set(...galaxyLook!.glareTint);
   }
 
+  /** The second place among the layers, after the bodies, for a disc in front of its star. */
+  readonly overBodies: Layer = {
+    resize: () => {},
+    prepare: () => Promise.resolve(),
+    update: () => (this.inFrontOfStar ? 'show' : 'rest'),
+    draw: (target, pass) => this.paint(target, pass),
+  };
+
   draw(target: RenderTarget, pass: RunPass): void {
+    if (!this.inFrontOfStar) this.paint(target, pass);
+  }
+
+  private paint(target: RenderTarget, pass: RunPass): void {
     const glare = () => { if (this.glares) pass('hole glare', () => { this.renderer.setRenderTarget(target); this.glare.render(this.renderer); }); };
     if (!this.near) return glare();
     if (!this.hole.over) pass('stars', () => { this.stars.place(); this.stars.draw(); });

@@ -241,6 +241,15 @@ export const pages: readonly Page[] = [
     hint: 'A fuzzy spot in the southern sky that is far more than one star',
   },
   {
+    id: 'omega-centauri-hole', title: 'Omega Centauri black hole', chapter: 'Our galaxy', of: 'Omega Centauri black hole',
+    facts: [
+      'This is only a candidate: a black hole of at least 8,200 Suns that may sit in the middle of the cluster.',
+      'Many small black holes could move the stars there just as well.',
+      'What you see of it here is imagined.',
+    ],
+    hint: 'Deep in the middle of a great ball of stars, something may be hiding',
+  },
+  {
     id: 'eta-carinae', title: 'Eta Carinae', chapter: 'Our galaxy', of: 'Eta Carinae',
     facts: [
       'In the 1840s it flared until it was the second brightest star of the night sky.',
@@ -248,6 +257,24 @@ export const pages: readonly Page[] = [
       'At its heart are two very heavy stars that circle each other every five and a half years.',
     ],
     hint: 'Far in the southern sky a giant star wears two clouds of its own making',
+  },
+  {
+    id: 'eta-carinae-a', title: 'Eta Carinae A', chapter: 'Our galaxy', of: 'Eta Carinae A',
+    facts: [
+      'The larger of a pair of stars, about 100 times as heavy as the Sun.',
+      'It is usually taken to be the one that erupted in the 1840s. Why it did is disputed.',
+      'Its size is rough and its surface here is imagined.',
+    ],
+    hint: 'Deep between two clouds burns the greater of two giants',
+  },
+  {
+    id: 'eta-carinae-b', title: 'Eta Carinae B', chapter: 'Our galaxy', of: 'Eta Carinae B',
+    facts: [
+      'The hotter, smaller partner, which goes round the larger star every five and a half years.',
+      'It has never been seen directly: it is known by its effect on the light around it.',
+      'Its size is a guess and its look is imagined.',
+    ],
+    hint: 'A hidden partner circles the giant between two clouds',
   },
   {
     id: 'red-rectangle', title: 'Red Rectangle', chapter: 'Our galaxy', of: 'Red Rectangle',
@@ -259,6 +286,24 @@ export const pages: readonly Page[] = [
     hint: 'A small rusty ladder in the faint constellation of the Unicorn',
   },
   {
+    id: 'hd-44179', title: 'HD 44179', chapter: 'Our galaxy', of: 'HD 44179',
+    facts: [
+      'This dying star at the middle of the Red Rectangle is throwing off its outer layers.',
+      'It has a companion, and the two circle each other in about 320 days.',
+      'Its size is rough and its surface here is imagined.',
+    ],
+    hint: 'At the crossing of a rusty X, an old star is coming apart',
+  },
+  {
+    id: 'hd-44179-companion', title: 'HD 44179 companion', chapter: 'Our galaxy', of: 'HD 44179 companion',
+    facts: [
+      'Nobody has seen this star. It gives itself away by how the dying star moves.',
+      'It takes about 320 days to go round, inside a thick ring of dust.',
+      'Its look here is imagined.',
+    ],
+    hint: 'An unseen partner travels beside the old star inside the dark ring',
+  },
+  {
     id: 'apep', title: 'Apep', chapter: 'Our galaxy', of: 'Apep',
     facts: [
       'Two very hot, heavy stars here make dust only when they pass close, about once in 190 years.',
@@ -266,6 +311,33 @@ export const pages: readonly Page[] = [
       'How far off it is remains disputed: about 8,000 light-years, or nearly twice that.',
     ],
     hint: 'In the southern sky, a pinwheel of dust named for a serpent',
+  },
+  {
+    id: 'apep-a', title: 'Apep A', chapter: 'Our galaxy', of: 'Apep A',
+    facts: [
+      'A Wolf-Rayet star: very hot and heavy, blowing off its outer layers in a fierce wind.',
+      'Where its wind meets its partner\'s, dust can form.',
+      'Its size is rough and its surface here is imagined.',
+    ],
+    hint: 'Inside the shells of the serpent, one of two fierce stars',
+  },
+  {
+    id: 'apep-b', title: 'Apep B', chapter: 'Our galaxy', of: 'Apep B',
+    facts: [
+      'The second Wolf-Rayet star of the pair at the middle of the pinwheel.',
+      'The two pass close to each other about once in 190 years.',
+      'Its size is rough and its surface here is imagined.',
+    ],
+    hint: 'The serpent has two fiery heads: find the other one',
+  },
+  {
+    id: 'apep-companion', title: 'Apep companion', chapter: 'Our galaxy', of: 'Apep companion',
+    facts: [
+      'A supergiant third star, far out from the pair.',
+      'Its wind has cut the great hole through the shells of dust.',
+      'Its size is rough and its surface here is imagined.',
+    ],
+    hint: 'Look apart from the serpent\'s two heads for the one that tears its shells',
   },
   {
     id: 'pds-70', title: 'PDS 70', chapter: 'Our galaxy', of: 'PDS 70',
@@ -277,6 +349,33 @@ export const pages: readonly Page[] = [
     hint: 'A young star in the Centaur, with a ring round it and something growing inside',
   },
   {
+    id: 'pds-70-a', title: 'PDS 70 A', chapter: 'Our galaxy', of: 'PDS 70 A',
+    facts: [
+      'A young star, only a few million years old.',
+      'It is a little less heavy than our Sun.',
+      'Its size and heat are measured. Its surface here is imagined.',
+    ],
+    hint: 'At the middle of a ring in the Centaur burns a very young star',
+  },
+  {
+    id: 'pds-70-b', title: 'PDS 70 b', chapter: 'Our galaxy', of: 'PDS 70 b',
+    facts: [
+      'A planet still gathering gas, about twice as wide as Jupiter.',
+      'One trip round its young star takes it more than a century.',
+      'Its place and size are measured. Its face here is imagined.',
+    ],
+    hint: 'A newborn giant clears a path in the young star\'s dust',
+  },
+  {
+    id: 'pds-70-c', title: 'PDS 70 c', chapter: 'Our galaxy', of: 'PDS 70 c',
+    facts: [
+      'The outer of the two planets seen forming here, about twice as wide as Jupiter.',
+      'It has a small disc of its own, where moons may be forming.',
+      'Its place and size are measured. Its face here is imagined.',
+    ],
+    hint: 'Further out in the same young disc, a giant wears a disc of its own',
+  },
+  {
     id: 'wasp-12b', title: 'WASP-12b', chapter: 'Our galaxy', of: 'WASP-12b',
     facts: [
       'A planet wider than Jupiter that goes round its star in just 26 hours.',
@@ -284,6 +383,24 @@ export const pages: readonly Page[] = [
       'The stream and the ring it may feed come from computer models. Nobody has seen them.',
     ],
     hint: 'In the Charioteer, a giant world that its own star is slowly eating',
+  },
+  {
+    id: 'wasp-12', title: 'WASP-12', chapter: 'Our galaxy', of: 'WASP-12',
+    facts: [
+      'Here a star and a giant planet circle close together, about 1,400 light-years from the Sun.',
+      'The planet is losing gas. The orbit and sizes are measured.',
+      'The stream of gas and the ring are from computer models and have not been seen.',
+    ],
+    hint: 'A star and its doomed giant, seen together in the Charioteer',
+  },
+  {
+    id: 'wasp-12-a', title: 'WASP-12 A', chapter: 'Our galaxy', of: 'WASP-12 A',
+    facts: [
+      'A star much wider than the Sun, about 1.7 times across, and a little hotter.',
+      'Its planet, WASP-12b, is so close that it goes round in just 26 hours.',
+      'Its size and heat are measured. Its surface here is imagined.',
+    ],
+    hint: 'In the Charioteer, a yellow-white star that feeds on its own planet',
   },
   {
     id: 'pillars', title: 'Pillars of Creation', chapter: 'Our galaxy', of: 'Pillars of Creation',
@@ -302,6 +419,24 @@ export const pages: readonly Page[] = [
       'Seen from home, they take turns to pass in front of one another.',
     ],
     hint: 'Two tiny embers that whirl round each other in minutes',
+  },
+  {
+    id: 'ztf-j1539-hot', title: 'ZTF J1539+5027, the hot star', chapter: 'Our galaxy', of: 'ZTF J1539+5027, hot star',
+    facts: [
+      'The hotter of the two white dwarfs, about 48,900 degrees.',
+      'It holds about six tenths as much matter as the Sun, in a ball less than twice as wide as Earth.',
+      'Its surface here is imagined.',
+    ],
+    hint: 'The smaller and fiercer of two whirling embers',
+  },
+  {
+    id: 'ztf-j1539-cool', title: 'ZTF J1539+5027, the cool star', chapter: 'Our galaxy', of: 'ZTF J1539+5027, cool star',
+    facts: [
+      'The lighter white dwarf, about a fifth as heavy as the Sun, and yet the wider of the two.',
+      'The side that faces its partner is heated by it.',
+      'Its surface here is imagined.',
+    ],
+    hint: 'The larger and dimmer of two whirling embers',
   },
   {
     id: 'large-magellanic-cloud', title: 'Large Magellanic Cloud', chapter: 'Other galaxies', of: { kind: 'galaxy', key: 'ESO056-115' },
@@ -440,6 +575,15 @@ export const pages: readonly Page[] = [
     hint: 'In our own galaxy, look for two spirals of light winding out from one point',
   },
   {
+    id: 'ss-433-star', title: 'SS 433\'s star', chapter: 'Black holes', of: 'SS 433\'s star',
+    facts: [
+      'A white supergiant that goes round its dark partner about every 13 days.',
+      'Gas from it feeds the disc from which the two jets spring.',
+      'Its size and surface here are imagined.',
+    ],
+    hint: 'At the middle of the corkscrews, a white giant feeds them',
+  },
+  {
     id: 'hde-226868', title: 'HDE 226868', chapter: 'Black holes', of: 'HDE 226868',
     facts: [
       'This blue supergiant and a black hole circle each other every 5.6 days.',
@@ -471,6 +615,15 @@ export const pages: readonly Page[] = [
       'Its disk is warped and swings round every 35 days, at times hiding it from view.',
     ],
     hint: 'A tiny dead star is being fed: look for a disk round it and a drawn-out star beside it',
+  },
+  {
+    id: 'hz-herculis', title: 'HZ Herculis', chapter: 'Neutron stars', of: 'HZ Herculis',
+    facts: [
+      'This star goes round the neutron star Hercules X-1 every 1.7 days.',
+      'It is drawn out towards its partner and loses gas to it.',
+      'The side that faces the neutron star is heated by its X-rays. Its surface here is imagined.',
+    ],
+    hint: 'A drawn-out star with one hot face feeds a tiny neighbour',
   },
   {
     id: 'vela-pulsar', title: 'Vela pulsar', chapter: 'Neutron stars', of: 'Vela pulsar',
@@ -559,6 +712,15 @@ export const pages: readonly Page[] = [
       'No one has seen it as more than a dot. The close view here is imagined.',
     ],
     hint: 'A tiny red dot, very far off, that may hide a hole in a cocoon',
+  },
+  {
+    id: 'glimpse-17775-hole', title: 'The hole in GLIMPSE-17775', chapter: 'The edge', of: 'The hole in GLIMPSE-17775',
+    facts: [
+      'A black hole of about 5 million Suns may sit inside this red dot. Its mass is an estimate.',
+      'The idea of a hole inside a cocoon of gas is not proven.',
+      'The disc and all you see here are imagined.',
+    ],
+    hint: 'Inside the far red cocoon, seek what may be feeding',
   },
   {
     id: '3c-273-galaxy', title: 'The galaxy of 3C 273', chapter: 'The edge', of: 'The galaxy of 3C 273',

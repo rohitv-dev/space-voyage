@@ -7,11 +7,12 @@ import { horizonRadiusMetres } from '../../physics/orbits';
 import { displacement } from '../../space/frames';
 import { smooth } from '../../space/smooth';
 import { KM } from '../../space/units';
-import { length, scale } from '../../space/vec3';
+import { add, length, scale } from '../../space/vec3';
 import { streamPath } from '../../world/herculesX1';
 import { UP, type Place } from '../../world/types';
 import { cameraRay, type Camera } from '../Camera';
 import { ADDED_LIGHT } from '../addedLight';
+import { bentPoint } from '../frontLens';
 import { compileQuadFor } from '../compileQuad';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
 import { stream, STREAM_POINTS } from './stream.wgsl';
@@ -23,7 +24,7 @@ const LANDS = 0.7;
 
 /** The gas that falls from HZ Herculis onto the disc of its neutron star, added over both. */
 export class StreamLayer implements Layer {
-  private readonly points = new DataTexture(new Float32Array(STREAM_POINTS * 4), STREAM_POINTS, 1, RGBAFormat, FloatType);
+  private readonly points = new DataTexture(new Float32Array(STREAM_POINTS * 8), STREAM_POINTS, 2, RGBAFormat, FloatType);
   private readonly ball = uniform(new Vector4());
   private readonly star = uniform(new Vector4());
   private readonly time = uniform(0);
@@ -61,9 +62,17 @@ export class StreamLayer implements Layer {
     const end = (LANDS * fed.disc.discOuter * horizonRadiusMetres(neutron.solarMasses)) / KM;
     const path = streamPath(toStar, companion.axis ?? UP, fed.axes(seconds)[1], radius * companion.body!.dwarf!.tip!, end, STREAM_POINTS);
     const data = this.points.image.data as Float32Array;
-    path.forEach(({ at, width }, i) => data.set([at[0] + ball[0], at[1] + ball[1], at[2] + ball[2], width], 4 * i));
+    // Bent round the neutron star as its disc and sky are: each point is put where it is seen.
+    const horizon = horizonRadiusMetres(neutron.solarMasses) / KM, eye = scale(ball, -1 / horizon);
+    path.forEach(({ at, width }, i) => {
+      const bent = bentPoint(eye, scale(at, 1 / horizon));
+      data.set([...add(scale(bent.at, horizon), ball), width], 4 * i);
+      // The second row: how much of its light is drawn.
+      data[4 * (STREAM_POINTS + i)] = bent.light;
+    });
     this.points.needsUpdate = true;
-    this.ball.value.set(...ball, neutron.radius / KM);
+    // The ball as its bent light shows it, a little larger than it is.
+    this.ball.value.set(...ball, neutron.radius / KM / Math.sqrt(1 - (horizon * KM) / neutron.radius));
     this.star.value.set(...star, radius);
     this.time.value = seconds % (20 * Math.PI);
     return 'show';

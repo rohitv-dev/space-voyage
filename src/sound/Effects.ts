@@ -54,7 +54,7 @@ const NOISE = 11;
 /** Time constants in seconds. */
 const SWELL = 1.2, DRONE = 2, PULSE = 1, END = 0.3;
 /** Loudness. */
-const SWELL_LEVEL = 0.52, DRONE_LEVEL = 0.6, PULSE_LEVEL = 0.72;
+const SWELL_LEVEL = 0.22, DRONE_LEVEL = 0.6, PULSE_LEVEL = 0.72;
 
 /** The chime: its notes in hertz, an E and an A, and the seconds from one to the next. */
 const CHIME = [329.6, 440], AFTER = 0.35;
@@ -174,7 +174,7 @@ export class Effects {
     if (mood.flying && !session.flying) this.newFlight(session, from);
     session.flying = mood.flying;
     session.swell.to(mood.flying ? SWELL_LEVEL * (0.25 + 0.75 * speed) : 0, from, now, SWELL);
-    session.open.to(mood.flying ? 260 + 240 * speed : 260, from, now, SWELL);
+    session.open.to(mood.flying ? 260 + 140 * speed : 260, from, now, SWELL);
     session.drone.to(mood.near === 'blackHole' ? DRONE_LEVEL * closeness : 0, now, now, DRONE);
 
     const turn = mood.near === 'neutronStar' && closeness > 0 && mood.turn! > 0 ? mood.turn! : 0;

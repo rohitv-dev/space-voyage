@@ -36,11 +36,12 @@ fn traceHelix(
   let slope = dot(ray, pole);
   let meets = -dot(eye, pole) / select(slope, 1e-9, abs(slope) < 1e-9);
   if (meets > 0.0 && length(eye + ray * meets) < disc) { behind = meets; }
-  // And where it meets the star. By the cross product, which stays exact for a small ball far off.
+  // And where it meets the star, behind which nothing is. By the cross product, which stays exact for a small ball far off.
+  var covered = 1e30;
   let toStar = star.xyz - eye;
   let past = length(cross(toStar, ray));
   let ahead = dot(toStar, ray);
-  if (past < star.w && ahead > 0.0) { behind = min(behind, ahead - sqrt(star.w * star.w - past * past)); }
+  if (past < star.w && ahead > 0.0) { covered = ahead - sqrt(star.w * star.w - past * past); }
   var light = vec3f(0.0);
   var depth = vec2f(0.0);
   for (var one = 0; one < 2; one++) {
@@ -109,6 +110,7 @@ fn traceHelix(
         // Gas right round the camera thins out.
         gain *= mix(0.04, 1.0, smoothstep(0.0, 9.0 * w, t));
         if (t > behind) { gain *= 0.12; }
+        if (t > covered) { gain = 0.0; }
         light += gain * mix(vec3f(0.55, 0.68, 1.0), vec3f(1.0, 0.6, 0.45), smoothstep(0.15, 0.8, s));
         depth += vec2f(t, 1.0) * gain;
       }

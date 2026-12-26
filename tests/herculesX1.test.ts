@@ -42,7 +42,7 @@ describe('Hercules X-1', () => {
     expect(hours).toBeLessThan(6);
   });
 
-  it('sends a stream from the tip of its star, behind the star on its way, down into its disc', () => {
+  it('sends a stream from the tip of its star, ahead of its star on its way, round into its disc', () => {
     const toStar = displacement(her.position, star.position), up = her.fed!.axes(100)[1], normal = star.axis!;
     const tip = HER.tip * star.radius, end = 0.7 * her.fed!.disc.discOuter * horizonRadiusMetres(1.5);
     const path = streamPath(toStar, normal, up, tip, end, 32);
@@ -52,13 +52,17 @@ describe('Hercules X-1', () => {
     expect(dot(normalize(path[0].at), normalize(toStar))).toBeCloseTo(1, 9);
     expect(length(path[31].at)).toBeCloseTo(end, -1);
     expect(dot(normalize(path[31].at), up)).toBeCloseTo(0, 9);
-    // The star moves along normal x toStar, and the stream falls behind it.
+    // The star moves along normal x toStar, and the gas, which keeps that turning, runs ahead of it.
     const ahead = normalize([
       normal[1] * toStar[2] - normal[2] * toStar[1], normal[2] * toStar[0] - normal[0] * toStar[2], normal[0] * toStar[1] - normal[1] * toStar[0],
     ]);
-    expect(dot(normalize(path[10].at), ahead)).toBeLessThan(-0.5);
-    // A flight ends on that side, so that the stream is seen beside the star rather than behind the camera.
-    expect(dot(her.arrival.way!, ahead)).toBeGreaterThan(0);
+    expect(dot(normalize(path[15].at), ahead)).toBeGreaterThan(0.4);
+    // At the end it goes round the way the disc turns, more along the rim than straight in.
+    const last = sub(path[31].at, path[30].at), round = normalize(sub([0, 0, 0], path[31].at));
+    const along = normalize([up[1] * path[31].at[2] - up[2] * path[31].at[1], up[2] * path[31].at[0] - up[0] * path[31].at[2], up[0] * path[31].at[1] - up[1] * path[31].at[0]]);
+    expect(dot(normalize(last), along)).toBeGreaterThan(Math.abs(dot(normalize(last), round)));
+    // A flight ends on that side, so that the stream is seen crossing over beside the star.
+    expect(dot(her.arrival.way!, ahead)).toBeLessThan(0);
   });
 
   it('is a ball with its star in the sky, the clock at true speed close by', () => {

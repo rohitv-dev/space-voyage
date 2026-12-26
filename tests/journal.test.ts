@@ -12,7 +12,7 @@ import type { Store } from '../src/journal/store';
 import type { Entry } from '../src/journal/types';
 import { cross, normalize, type Vec3 } from '../src/space/vec3';
 import { readGalaxies, readStars } from '../src/world/catalogue/read';
-import { earth, milkyWay } from '../src/world/handcrafted';
+import { earth, handcrafted, milkyWay } from '../src/world/handcrafted';
 import { Space } from '../src/world/space';
 import { cachedCells } from './cachedCells';
 
@@ -111,6 +111,34 @@ describe('the pages', () => {
       return !place || !reached(page, place, voyage.flight, 16 / 9);
     });
     expect(missed.map((page) => page.id)).toEqual([]);
+  }, 60000);
+
+  it('are there for every place placed by hand, and filled by reaching it', () => {
+    const voyage = begin(), missed: string[] = [];
+    for (const goal of handcrafted.places()) {
+      voyage.jumpTo(goal);
+      const place = voyage.places.find((one) => one.name === goal.name)!;
+      const own = pages.filter((page) => isOf(page, place));
+      if (own.length !== 1 || !reached(own[0], place, voyage.flight, 16 / 9)) missed.push(goal.name);
+    }
+    expect(missed).toEqual([]);
+  }, 60000);
+
+  it('of a galaxy are filled by reaching the hole inside it', () => {
+    const voyage = begin(), { catalogue } = voyage.space, missed: string[] = [];
+    let holes = 0;
+    for (const page of pages) {
+      if (typeof page.of === 'string' || page.of.kind !== 'galaxy') continue;
+      voyage.jumpTo(catalogue!.byName(page.title)!);
+      const hole = voyage.visited.find((visit) => isOf(page, visit.place))?.hole;
+      if (!hole) continue;
+      holes++;
+      voyage.jumpTo(hole);
+      const galaxy = voyage.places.find((one) => isOf(page, one));
+      if (!galaxy || !reached(page, galaxy, voyage.flight, 16 / 9)) missed.push(page.id);
+    }
+    expect(holes).toBeGreaterThan(3);
+    expect(missed).toEqual([]);
   }, 60000);
 
   it('need their place on the screen, and in the picture for one taken unasked', () => {

@@ -7,7 +7,7 @@ export const STREAM_POINTS = 32;
 /**
  * The gas that falls from a star onto a disc: a soft thread along a path of points, with knots running down it. Its
  * light is that of the nearest piece alone, so that the joints do not show. points: place from the camera and width, in
- * km, the star's end first. ball, star: place from the camera and radius, of what hides it.
+ * km, the star's end first; in a second row, the share of each one's light. ball, star: place from the camera and radius, of what hides it.
  */
 export const stream = wgslFn(/* wgsl */ `
 fn gasStream(points: texture_2d<f32>, ray: vec3f, pixelAngle: f32, ball: vec4f, star: vec4f, time: f32, shows: f32) -> vec4f {
@@ -23,8 +23,11 @@ fn gasStream(points: texture_2d<f32>, ray: vec3f, pixelAngle: f32, ball: vec4f, 
   var light = vec3f(0.0);
   var most = 0.0;
   var a = textureLoad(points, vec2i(0, 0), 0);
+  var lit = textureLoad(points, vec2i(0, 1), 0).x;
   for (var i = 1; i < ${STREAM_POINTS}; i++) {
     let b = textureLoad(points, vec2i(i, 0), 0);
+    let near = lit;
+    lit = textureLoad(points, vec2i(i, 1), 0).x;
     // Across the ray, where the piece comes nearest to it.
     let start = a.xyz - ray * dot(a.xyz, ray);
     let way = b.xyz - a.xyz;
@@ -42,7 +45,7 @@ fn gasStream(points: texture_2d<f32>, ray: vec3f, pixelAngle: f32, ball: vec4f, 
     let body = exp(-off * off) * sqrt(wide / thick);
     let u = (f32(i - 1) + s) / ${float(STREAM_POINTS - 1)};
     let knots = 0.88 + 0.12 * sin(u * 55.0 - time * 1.8 + 2.0 * sin(u * 17.0 - time * 0.7));
-    let glow = body * knots;
+    let glow = body * knots * mix(near, lit, s);
     if (glow > most) {
       most = glow;
       // White where it leaves the star's hot tip, then blue.

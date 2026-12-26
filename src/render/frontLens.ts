@@ -7,7 +7,7 @@ import { uniform } from 'three/tsl';
 import { angleFromInfinity, closestApproach, impactFromView, pathFromImpact } from '../physics/schwarzschild';
 import { smooth } from '../space/smooth';
 import { displacement, type Position } from '../space/frames';
-import { dot, length, scale, type Vec3 } from '../space/vec3';
+import { cross, dot, length, normalize, scale, type Vec3 } from '../space/vec3';
 import type { Place } from '../world/types';
 
 /** The impact of the ray that just escapes a hole, in horizon radii. */
@@ -61,6 +61,43 @@ function skyAngle(seen: number, distance: number): number {
   const end = path.kind === 'scatter' && inbound ? 2 * angleFromInfinity(path, closestApproach(path.epsilon), 64) - here : here;
   const far = smooth(15, 30, b);
   return (Math.PI - end) * (1 - far) + weak * far;
+}
+
+/**
+ * Where a point near the hole is seen, both from the hole in its horizon radii, the camera at `eye`: moved out from the
+ * line through camera and hole, as light bent to first order would have it. Meant for points that pass a few radii off
+ * or more; the other, far fainter image is left out. A point in front of the hole hardly moves.
+ * light: the share of its light to draw. A point that passes right behind the hole would leap from one side of the ring
+ * to the other, so it fades out as it comes well within the ring's radius of the line.
+ */
+export function bentPoint(eye: Vec3, at: Vec3): { readonly at: Vec3; readonly light: number } {
+  const distance = length(eye), axis = scale(eye, -1 / distance), beyond = dot(at, axis);
+  const side: Vec3 = [at[0] - beyond * axis[0], at[1] - beyond * axis[1], at[2] - beyond * axis[2]];
+  const off = length(side), along = distance + beyond;
+  if (along <= 0) return { at, light: 1 };
+  // Straight behind the hole, any side will do.
+  const way = off > 1e-9 * distance ? scale(side, 1 / off)
+    : normalize(cross(axis, Math.abs(axis[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
+  // The shift at the point's distance of the ray that is seen `seen` off the line there: its bending, summed up to it.
+  const shift = (seen: number): number => {
+    const b = Math.max((seen * distance) / Math.hypot(seen, along), 2.6);
+    return Math.max(0, Math.hypot(beyond, b) / b - (b * b - beyond * distance) / (b * Math.hypot(distance, b)));
+  };
+  /** How far off the line a point that is `offset` off it is seen. */
+  const image = (offset: number): number => {
+    let low = offset, high = offset + 3 + Math.sqrt((2 * Math.max(beyond, 0) * along) / distance);
+    for (let i = 0; i < 40; i++) {
+      const middle = (low + high) / 2;
+      if (middle - shift(middle) < offset) low = middle;
+      else high = middle;
+    }
+    return (low + high) / 2;
+  };
+  const seen = image(off);
+  // In from nothing over the first few radii behind, where the ring is still within the ball's outline.
+  const behind = smooth(0, 6, beyond);
+  const light = behind > 0 ? 1 - behind * (1 - smooth(0.05, 0.5, off / image(0))) : 1;
+  return { at: [beyond * axis[0] + seen * way[0], beyond * axis[1] + seen * way[1], beyond * axis[2] + seen * way[2]], light };
 }
 
 /** An image of a distant point: the way it is seen, and how bright it is there for the camera's spikes, 1 unlensed. */
