@@ -2,7 +2,8 @@ import {
   CustomBlending, MeshBasicNodeMaterial, OneFactor, QuadMesh, Vector2, Vector3, ZeroFactor, type Node, type RenderTarget,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { sampler, screenCoordinate, texture, uniform, vec4 } from 'three/tsl';
+import { screenCoordinate, texture, uniform, vec4 } from 'three/tsl';
+import { tableSampler } from '../floatTables';
 import { horizonRadiusMetres } from '../../physics/orbits';
 import { displacement } from '../../space/frames';
 import { LIGHT_YEAR } from '../../space/units';
@@ -148,7 +149,7 @@ export class BlackHoleLayer implements Layer {
     const ray = cameraRay({ screen: screenCoordinate.xy.div(camera.size), ...camera.now, scale: camera.scale });
     const lut = texture(lens.table);
     const light = coreGlare({
-      lut, lutSampler: sampler(lut), ray, toward: this.toward, right, up, widths: this.widths, strength: this.strength,
+      lut, lutSampler: tableSampler(lut), ray, toward: this.toward, right, up, widths: this.widths, strength: this.strength,
       hole: uniform(0), eye: this.inFront.eye, front: this.inFront.front,
       near: this.inFront.near, far: this.inFront.far, pixelAngle: camera.pixelAngle,
     }) as unknown as Node<'vec4'>;

@@ -162,17 +162,17 @@ export const RING_GALAXY: Blueprint<
 
 /**
  * An imagined nebula (imaginedNebulae.ts, which also says how one is drawn), in the manner of MyCn18, the Hourglass
- * (NASA/ESA Hubble), M2-9 (ESA/Hubble) and the spiral round LL Pegasi (ESA/Hubble). One cell of space rolls it. size:
+ * (NASA/ESA Hubble), Mz 3 and Hubble 5 (NASA/ESA Hubble) and the spiral round LL Pegasi (ESA/Hubble). One cell of space rolls it. size:
  * light-years, small enough that it shows only from near. waist: the hourglass's, in sizes. flare: the slope of its
- * walls far out. rings: how close the rings on them stand. slim: how wide the two long lobes are, as a factor. tilt,
- * turn: which way its axis points, both 0..1.
+ * walls far out. rings: how close the rings on them stand. spread: the two lobes' shape, from round (0) to broad
+ * butterfly wings (1). tilt, turn: which way its axis points, both 0..1.
  */
 export const NEBULA: Blueprint<
-  'size' | 'waist' | 'flare' | 'rings' | 'slim' | 'tilt' | 'turn', 'hourglass' | 'two-lobes' | 'spiral-shell'
+  'size' | 'waist' | 'flare' | 'rings' | 'spread' | 'tilt' | 'turn', 'hourglass' | 'two-lobes' | 'spiral-shell'
 > = {
   salt: 0x6e62,
   ranges: {
-    size: [0.25, 0.5], waist: [0.06, 0.1], flare: [0.4, 0.55], rings: [9, 12], slim: [0.85, 1.25], tilt: [0, 1], turn: [0, 1],
+    size: [0.25, 0.5], waist: [0.06, 0.1], flare: [0.4, 0.55], rings: [9, 12], spread: [0, 1], tilt: [0, 1], turn: [0, 1],
   },
   links: {},
   variants: {
@@ -181,8 +181,8 @@ export const NEBULA: Blueprint<
       about: 'Imagined: an hourglass nebula, two ringed cups of glowing gas from a dying star.',
     },
     'two-lobes': {
-      rarity: 'unusual', sets: { size: [0.3, 0.5], slim: [0.85, 1.25], tilt: [0, 1], turn: [0, 1] },
-      about: 'Imagined: a nebula of two long lobes of gas, thrown off by a dying star.',
+      rarity: 'unusual', sets: { size: [0.3, 0.5], spread: [0, 1], tilt: [0, 1], turn: [0, 1] },
+      about: 'Imagined: a nebula of two wide lobes of gas, thrown off by a dying star.',
     },
     'spiral-shell': {
       rarity: 'unusual', sets: { size: [0.25, 0.4], tilt: [0, 1], turn: [0, 1] },

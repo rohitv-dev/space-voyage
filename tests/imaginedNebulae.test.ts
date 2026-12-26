@@ -52,6 +52,16 @@ describe('the imagined nebulae', () => {
     }
   });
 
+  it('never make the two lobes thin, whatever they roll', () => {
+    for (let spread = 0; spread <= 1; spread += 0.125) {
+      const { shape } = nebulaShape({ id: 'two-lobes', about: '', values: { size: 0.4, spread } as never }, 1);
+      // The radius at each latitude, as far aside and as far along the axis.
+      const points = [...shape.numbers[0], ...shape.numbers[1]].map((radius, i) => [radius * Math.cos((i * Math.PI) / 14), radius * Math.sin((i * Math.PI) / 14)]);
+      const [aside, along] = [0, 1].map((part) => Math.max(...points.map((point) => point[part])));
+      expect(2 * aside).toBeGreaterThan(0.95 * along);
+    }
+  });
+
   it.each(Object.keys(NEBULA.variants))('are stood beside by rare=%s, saved, and fade in from nothing', async (id) => {
     const start = () => new Voyage(new Space(cells, undefined, fixedHomes), viewFromShot(shots.earth), earth);
     const voyage = start();

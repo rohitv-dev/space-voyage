@@ -3,6 +3,7 @@ import {
   Vector4, type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
 import { sampler, screenCoordinate, texture, texture3D, uniform } from 'three/tsl';
+import { tableSampler } from '../floatTables';
 import { displacement } from '../../space/frames';
 import { LIGHT_YEAR } from '../../space/units';
 import { dot, length, scale, type Vec3 } from '../../space/vec3';
@@ -133,7 +134,7 @@ export class JetLayer implements Layer {
     const ray = cameraRay({ screen: screenCoordinate.xy.div(camera.size), ...camera.now, scale: camera.scale });
     const lut = texture(table);
     material.outputNode = coreGlare({
-      lut, lutSampler: sampler(lut), ray, toward: this.toward, right: camera.now.right, up: camera.now.up, widths: this.widths,
+      lut, lutSampler: tableSampler(lut), ray, toward: this.toward, right: camera.now.right, up: camera.now.up, widths: this.widths,
       strength: this.strength, hole: this.shadow, eye: this.lens.eye, front: this.lens.front,
       near: this.lens.near, far: this.lens.far, pixelAngle: camera.pixelAngle,
     }) as unknown as Node<'vec4'>;
@@ -208,6 +209,9 @@ export class JetLayer implements Layer {
       this.shape.value.w = jet.strength * (1 + ((jet.shine ?? 1) - 1) * away);
       const { precession } = jet;
       if (precession) this.swing(nearest, precession, clock);
+      // As the cylinder traceJet keeps to. A corkscrew has none so simple.
+      const size = this.shape.value.x, wide = this.shape.value.y * size * 9 + this.shape.value.z * 8;
+      this.volume.within([{ at: [0, 0, 0], radius: Math.hypot(1.15 * size, wide) }]);
       this.traced.look(pose, jet.axes, [dot(way, x), dot(way, y), dot(way, z)] as Vec3, presence);
       const lens = lensFor(nearest.place, ...this.ahead());
       if (lens) {

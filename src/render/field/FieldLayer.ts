@@ -2,7 +2,8 @@ import {
   BufferGeometry, CustomBlending, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicNodeMaterial, OneFactor, OrthographicCamera, Uint32BufferAttribute,
   Vector3, Vector4, ZeroFactor, type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
-import { attribute, Fn, length, sampler, texture, uniform, varying, varyingProperty } from 'three/tsl';
+import { attribute, Fn, length, texture, uniform, varying, varyingProperty } from 'three/tsl';
+import { tableSampler } from '../floatTables';
 import { displacement } from '../../space/frames';
 import { horizonRadiusMetres } from '../../physics/orbits';
 import { scale } from '../../space/vec3';
@@ -79,7 +80,7 @@ export class FieldLayer implements Layer {
     const shows = varyingProperty('float', 'fieldShows');
     material.vertexNode = Fn(() => {
       const corner = (fieldCorner({
-        lut, s: sampler(lut), point, before: attribute<'vec3'>('before', 'vec3'), after: attribute<'vec3'>('after', 'vec3'),
+        lut, s: tableSampler(lut), point, before: attribute<'vec3'>('before', 'vec3'), after: attribute<'vec3'>('after', 'vec3'),
         side: look.x, eye: this.eye, ball: this.ball, pole: this.pole, spin: this.spin, right, up, forward, scale: view, size,
         half: this.half,
       }) as unknown as Node<'vec4'>).toVar();

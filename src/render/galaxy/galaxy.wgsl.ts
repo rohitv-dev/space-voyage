@@ -72,9 +72,11 @@ fn fittingNoise(noise: texture_3d<f32>, s: sampler, p: vec3f, finest: f32) -> ve
   let level = clamp(log2(finest), 0.0, 9.0);
   let whole = floor(level);
   let a = textureSampleLevel(noise, s, p * exp2(whole) + 0.37 * whole, 0.0);
-  let b = textureSampleLevel(noise, s, p * exp2(whole + 1.0) + 0.37 * (whole + 1.0), 0.0);
-  // Blending two patterns flattens both, so stretch the result again.
   let t = level - whole;
+  // From afar the level is whole, and the second pattern has no share: it is not read.
+  var b = a;
+  if (t > 0.0) { b = textureSampleLevel(noise, s, p * exp2(whole + 1.0) + 0.37 * (whole + 1.0), 0.0); }
+  // Blending two patterns flattens both, so stretch the result again.
   return (mix(a, b, t) - 0.5) / sqrt(t * t + (1.0 - t) * (1.0 - t)) + 0.5;
 }
 
@@ -377,6 +379,8 @@ fn matterAt(noise: texture_3d<f32>, s: sampler, p: vec3f, apart: f32, top: f32, 
   let ringNear = shape.ringDust + shape.ringYoung > 0.0 && above <= 9.0 && r > shape.ringRadius - 4.0 * shape.ringWidth - 0.1 && r < shape.ringRadius + shape.ringFade.w * shape.ringWidth + 0.1;
   let wheeled = shape.hoopA.w + shape.hoopB.w > 0.0;
   if ((height > 9.0 || r > 30.0 * shape.disc) && !ringNear && !(wheeled && height <= 9.0)) { return m; }
+  // Past the disc's edge of a galaxy with nothing that reaches further, all the rest comes to nothing.
+  if (rim <= 0.0 && !ragged && !wheeled && shape.ringDust + shape.ringYoung <= 0.0 && shape.cloud.w <= 0.0 && (shape.narrowLanes <= 0.0 || r >= 0.95)) { return m; }
 
   let wound = log(max(r, 0.02) / 0.1) * shape.winding;
   let n = noiseAt(noise, s, p, apart, wound, shape);

@@ -1,6 +1,7 @@
 import { wgsl } from 'three/tsl';
 import { TABLE_LOG_RANGE } from '../../physics/schwarzschild';
 import { TABLE_HEIGHT, TABLE_WIDTH } from '../../physics/table';
+import { tableSample } from '../floatTables';
 
 /** Light bending in shaders. Lengths are in horizon radii; u = 1/r. */
 export const lensing = wgsl(/* wgsl */ `
@@ -25,13 +26,13 @@ fn lightPath(lut: texture_2d<f32>, s: sampler, b: f32) -> LightPath {
 fn pathFromLog(lut: texture_2d<f32>, s: sampler, scatter: bool, l: f32) -> LightPath {
   let w = min(1.0, sqrt(l / ${TABLE_LOG_RANGE}));
   let column = (w * ${TABLE_WIDTH / 2 - 1}.0 + 0.5 + select(${TABLE_WIDTH / 2}.0, 0.0, scatter)) / ${TABLE_WIDTH}.0;
-  let row = textureSampleLevel(lut, s, vec2f(column, 0.5), 0.0);
+  let row = tableSample(lut, s, vec2f(column, 0.5));
   return LightPath(scatter, column, row.y, row.w);
 }
 
 fn angleAt(lut: texture_2d<f32>, s: sampler, path: LightPath, u: f32) -> f32 {
   let t = select(u, 1.0 - sqrt(max(0.0, 1.0 - u / path.apsis)), path.scatter);
-  return textureSampleLevel(lut, s, vec2f(path.column, tableRow(t)), 0.0).x;
+  return tableSample(lut, s, vec2f(path.column, tableRow(t))).x;
 }
 
 // Angle at the camera itself. Seen side-on, the camera is at the path's closest approach, where the
@@ -42,12 +43,12 @@ fn angleAtCamera(lut: texture_2d<f32>, s: sampler, path: LightPath, u: f32, cosV
   let cotView = cosView / sinView;
   let q = max(path.apsis * (1.0 - path.apsis) + (1.0 - path.apsis) * u - u * u, 1e-4);
   let t = 1.0 - sqrt(u * u * (1.0 - u) * cotView * cotView / (q * path.apsis));
-  return textureSampleLevel(lut, s, vec2f(path.column, tableRow(t)), 0.0).x;
+  return tableSample(lut, s, vec2f(path.column, tableRow(t))).x;
 }
 
 fn radiusAt(lut: texture_2d<f32>, s: sampler, path: LightPath, angle: f32) -> f32 {
   let a = select(angle, 2.0 * path.end - angle, path.scatter && angle > path.end);
-  return textureSampleLevel(lut, s, vec2f(path.column, tableRow(a / path.end)), 0.0).z;
+  return tableSample(lut, s, vec2f(path.column, tableRow(a / path.end))).z;
 }
 
 /** A camera ray, split into its plane around the hole. Angles theta are measured from the camera. */
@@ -103,4 +104,4 @@ fn rayEnd(ray: Ray) -> f32 {
 }
 
 fn rayDirection(ray: Ray, theta: f32) -> vec3f { return cos(theta) * ray.outward + sin(theta) * ray.across; }
-`);
+`, [tableSample]);

@@ -11,6 +11,7 @@ import { Volume } from '../Volume';
 import type { HidingDisc } from '../bodies/visible';
 import type { Detail } from '../quality';
 import { traceGalaxy } from './galaxy.wgsl';
+import { galaxyBalls } from './balls';
 import { nucleusUniforms } from './nucleus';
 import { seeGalaxy } from './seen';
 import { shapeUniforms } from './shapeUniforms';
@@ -58,12 +59,14 @@ export class GalaxyLayer implements Layer {
     // Everything is turned to the galaxy's own axes here, so the shader never needs to.
     const { x, y, z } = axesOf(best), way = from(best, pose.position);
     const seen = seeGalaxy(this.shape, best, [dot(way, x), dot(way, y), dot(way, z)], visited, pose.position, space.givesWay(best));
-    this.volume.look(pose, [x, y, z], seen.eye, presence);
     this.brightness.value = seen.brightness;
     this.givesWay.value = seen.givesWay;
     // A small hole nearby must not put out the light round the one at the centre.
     const holes = sitesOf(visited).filter((site) => !site.trail && !site.companion && !site.cluster && site.galaxy === best);
     this.nucleus.set(nearestSite(holes, pose.position, Infinity)?.site, pose.position, [x, y, z]);
+    // The haze of a nucleus has no edge.
+    this.volume.within(this.nucleus.core.value.w > 0 ? undefined : galaxyBalls(best.galaxy!, seen.eye));
+    this.volume.look(pose, [x, y, z], seen.eye, presence);
     return 'show';
   }
 

@@ -10,7 +10,12 @@ import { runnerImport } from 'vite';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const { module } = await runnerImport('/tools/shader-capture.ts', { root, configFile: false, logLevel: 'error' });
-const shaders = await module.captureShaders();
+// With and without 'float32-filterable', which many phones lack: some shaders differ (render/floatTables.ts).
+const shaders = [];
+for (const filtered of [true, false]) {
+  const card = filtered ? '' : ' (unfiltered floats)';
+  for (const shader of await module.captureShaders(filtered)) shaders.push({ ...shader, step: shader.step + card });
+}
 
 /** Every function written by hand in WGSL, and its file. All must turn up, or some shader was not checked. */
 const written = new Map();

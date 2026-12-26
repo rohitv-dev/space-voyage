@@ -2,6 +2,7 @@ import { CustomBlending, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFacto
 import {
   Fn, globalId, sampler, screenCoordinate, texture, texture3D, textureLoad, textureStore, uniform, uvec2, vec2,
 } from 'three/tsl';
+import { tableSampler } from '../floatTables';
 import { lightCrossingSeconds } from '../../physics/orbits';
 import type { BlackHole } from '../../world/types';
 import { cameraRay, screenOf, type Camera, type Eye } from '../Camera';
@@ -58,7 +59,7 @@ export class BlackHolePass {
     const lut = texture(lens.table), noise = texture3D(lens.noise);
     const { scale, size, pixelAngle } = camera, { now, before } = view;
     const shared = {
-      lut, lutSampler: sampler(lut), noise, soft: texture3D(softenNoise(lens.noise)), noiseSampler: sampler(noise),
+      lut, lutSampler: tableSampler(lut), noise, soft: texture3D(softenNoise(lens.noise)), noiseSampler: sampler(noise),
       eye: eye.now, disc: this.disc, look: this.look, ball: this.ball,
     };
     const aim = { right: now.right, up: now.up, forward: now.forward, scale };

@@ -18,6 +18,8 @@ await withGame(async (open) => {
     const asked = Date.now();
     const page = await open(view === 'start' ? '' : view);
     const ready = Date.now() - asked;
+    // The plain address is timed only while the panel is shown (main.ts).
+    if (view === 'start') await page.keyboard.press('KeyP');
     await page.waitForTimeout(2500);
     await page.evaluate(() => {
       window.voyage.reset();

@@ -128,6 +128,6 @@ The tools need Chrome. Sheets and comparisons also need ImageMagick, and timings
 - **Timings:** another program on the graphics card spoils them. So does a lightly loaded card, which lowers its clock, so trust `sweep.mjs` and not the overlay.
 - **Invalid pixels:** the glow spreads one invalid pixel into a large black box. Never take the square root of something that rounding can make negative.
 - **WGSL:** `from` and `where` are reserved words.
-- **WebGPU only:** `device.ts` creates the device itself, because Three.js would silently fall back to WebGL.
+- **WebGPU only:** `device.ts` creates the device itself, because Three.js would silently fall back to WebGL. It asks for `float32-filterable` but runs without it: then `render/floatTables.ts` has the shaders blend the light table and the lens map themselves. `?unfiltered` in the address makes the device without it.
 - **Speed of imagined things:** cells, like everything, are measured from the camera in 64 bits. Only the small result may go to the graphics card.
 - **Reference images** are not in Git and must never reach the build.

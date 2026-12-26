@@ -28,7 +28,8 @@ function stub(members: Record<PropertyKey, unknown> = {}): any {
   });
 }
 
-export async function captureShaders(): Promise<Shader[]> {
+/** filtered: whether the card has 'float32-filterable'. */
+export async function captureShaders(filtered = true): Promise<Shader[]> {
   const shaders: Shader[] = [];
   let step = 'start';
 
@@ -45,7 +46,7 @@ export async function captureShaders(): Promise<Shader[]> {
 
   const device = stub({
     // What device.ts asks a real card for: Three writes other code for a card without them.
-    features: new Set(['core-features-and-limits', 'float32-filterable', 'timestamp-query']),
+    features: new Set(['core-features-and-limits', 'timestamp-query', ...(filtered ? ['float32-filterable'] : [])]),
     limits: { maxStorageBuffersPerShaderStage: 8, maxTextureDimension2D: 8192, minUniformBufferOffsetAlignment: 256 },
     lost: new Promise(() => {}),
     createShaderModule: ({ label, code }: { label: string; code: string }) => {

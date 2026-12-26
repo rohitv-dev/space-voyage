@@ -29,7 +29,7 @@ const mix3 = (a: Vec3, b: Vec3, t: number): Vec3 => [mix(a[0], b[0], t), mix(a[1
 function fitting(p: Vec3, finest: number): number[] {
   const level = Math.min(9, Math.max(0, Math.log2(finest))), whole = Math.floor(level), t = level - whole;
   const one = (l: number) => sample(p[0] * 2 ** l + 0.37 * l, p[1] * 2 ** l + 0.37 * l, p[2] * 2 ** l + 0.37 * l);
-  const a = one(whole), b = one(whole + 1);
+  const a = one(whole), b = t > 0 ? one(whole + 1) : a;
   return a.map((v, i) => (mix(v, b[i], t) - 0.5) / Math.sqrt(t * t + (1 - t) * (1 - t)) + 0.5);
 }
 
@@ -279,6 +279,10 @@ function matter(p: Vec3, apart: number, top: number, g: GalaxyShape, outward: nu
     && r < shape.ringRadius + shape.ringFade[3] * shape.ringWidth + 0.1;
   const wheeled = shape.hoopA[3] + shape.hoopB[3] > 0;
   if ((height > 9 || r > 30 * shape.disc) && !ringNear && !(wheeled && height <= 9)) return { light: ball.map((c) => c * merged) as unknown as Vec3, dust: [0, 0, 0] };
+
+  if (rim <= 0 && !ragged && !wheeled && shape.ringDust + shape.ringYoung <= 0 && shape.cloud[3] <= 0 && (shape.narrowLanes <= 0 || r >= 0.95)) {
+    return { light: ball.map((c) => c * merged) as unknown as Vec3, dust: [0, 0, 0] };
+  }
 
   const wound = Math.log(Math.max(r, 0.02) / 0.1) * shape.winding;
   const n = noiseAt(p, apart, wound, shape);

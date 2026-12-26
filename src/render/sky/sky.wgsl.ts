@@ -1,6 +1,7 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { GALACTIC_POLE } from '../../world/directions';
 import { lensing } from '../blackhole/lensing.wgsl';
+import { tableSample } from '../floatTables';
 
 /** Entries in the lens map. */
 export const LENS_SIZE = 1024;
@@ -111,9 +112,9 @@ fn placeStar(
   var seen = angle;
   var radial = 1.0;
   if (bends) {
-    seen = truth + textureSampleLevel(lens, lensSampler, vec2f(row, 0.5), 0.0).x;
-    let before = textureSampleLevel(lens, lensSampler, vec2f(row - step, 0.5), 0.0).x;
-    let after = textureSampleLevel(lens, lensSampler, vec2f(row + step, 0.5), 0.0).x;
+    seen = truth + tableSample(lens, lensSampler, vec2f(row, 0.5)).x;
+    let before = tableSample(lens, lensSampler, vec2f(row - step, 0.5)).x;
+    let after = tableSample(lens, lensSampler, vec2f(row + step, 0.5)).x;
     let range = 2.0 * step * asinh(3.14159265 / lensScale(rc)) * sqrt(truth * truth + lensScale(rc) * lensScale(rc));
     radial = clamp(1.0 + (after - before) / (2.0 * range), 0.0, 4.0);
   }
@@ -152,6 +153,6 @@ fn placeStar(
   let slope = vec2f(dot(tangent, right), dot(tangent, up)) - vec2f(dot(ray, right), dot(ray, up)) / z * dot(tangent, forward);
   starLight = vec4f(tint * flux * 0.5 / (along * across), atan2(slope.y, slope.x));
   return vec4f(spot, along, across);
-}`, [lensMap, galaxy, starLook]);
+}`, [lensMap, galaxy, starLook, tableSample]);
 
 export const readStarLight = wgslFn('fn readStarLight() -> vec4f { return starLight; }', [starLook]);

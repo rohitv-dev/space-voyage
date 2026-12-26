@@ -10,6 +10,7 @@ import { stream } from './forms/stream.wgsl';
 import { towers } from './forms/towers.wgsl';
 import { threads } from './forms/threads.wgsl';
 import { blister } from './forms/blister.wgsl';
+import { wings } from './forms/wings.wgsl';
 import { parts } from './parts.wgsl';
 
 /** The bounds between which a form's number lies. */
@@ -67,7 +68,8 @@ fn traceNebula(
       else if (form < ${below('stream')}) { gas = nebulaStream(noise, s, p, n0, n1, n2, t0, t1, t2, t3, seed); }
       else if (form < ${below('towers')}) { gas = nebulaTowers(noise, s, ends, balls, p, pixel * t, n0, t0, t1, t2, t3, seed); }
       else if (form < ${below('threads')}) { gas = nebulaHaze(noise, s, p, n0, t2, seed); }
-      else { gas = nebulaBlister(noise, s, p, ray, pixel * t, n0, t0, t1, t2, t3, seed); }
+      else if (form < ${below('blister')}) { gas = nebulaBlister(noise, s, p, ray, pixel * t, n0, t0, t1, t2, t3, seed); }
+      else { gas = nebulaWings(noise, s, p, ray, pixel * t, n0, n1, n2, n3, t0, t1, t2, t3, seed); }
       // A ray that grazes a part must not spend all its steps beside it and never see what is behind.
       if (gas.gap > 0.0) {
         t += max(max(gas.gap, 0.5 * gas.fine), 0.7 * rest);
@@ -115,4 +117,4 @@ fn traceNebula(
     light += vec3f(1.0, 0.92, 0.84) * (halo.w * shine * smoothstep(-halo.z, halo.z, -b) * (0.6 + 0.4 * through));
   }
   return vec4f(light, through);
-}`, [parts, lobes, bicone, shells, cocoon, dustdisc, stream, towers, threads, blister, volumeDepth]);
+}`, [parts, lobes, bicone, shells, cocoon, dustdisc, stream, towers, threads, blister, wings, volumeDepth]);

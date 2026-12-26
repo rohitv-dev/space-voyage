@@ -38,13 +38,15 @@ export interface Options {
   readonly jet2: boolean;
   /** Adds places that are only suggestions, such as the Orion Nebula. */
   readonly extras: boolean;
+  /** Runs as on a card that cannot filter 32-bit floats, as many phones cannot (render/floatTables.ts). */
+  readonly unfiltered: boolean;
   readonly quality: FixedQuality;
 }
 
 /** Every name that the game reads from the address. Nothing else can be asked for below. */
 const NAMES = [
   'shot', 'distance', 'elevation', 'round', 'yaw', 'pitch', 'fov', 'stars', 'clean', 'repeat', 'frames', 'move', 'truth', 'time',
-  'width', 'height', 'scale', 'steps', 'ground', 'beside', 'hole', 'rare', 'clock', 'turning', 'field', 'jet2', 'extras',
+  'width', 'height', 'scale', 'steps', 'ground', 'beside', 'hole', 'rare', 'clock', 'turning', 'field', 'jet2', 'extras', 'unfiltered',
 ] as const;
 type Name = (typeof NAMES)[number];
 
@@ -104,6 +106,7 @@ export function readOptions(address: string): Options {
     field: query.has('field'),
     jet2: query.has('jet2'),
     extras: query.has('extras'),
+    unfiltered: query.has('unfiltered'),
     quality: {
       fixed: (['clean', 'repeat', 'frames', 'scale', 'steps', 'ground'] as const).some((name) => query.has(name)),
       width: number('width'), height: number('height'), scale: number('scale'), steps: number('steps'), ground: number('ground'),

@@ -62,7 +62,7 @@ async function start(): Promise<void> {
     photo?.close();
     // Nothing chosen from here may move the place that is saved for the refresh.
     for (const id of CONTROLS) element(id).hidden = true;
-  });
+  }, options.unfiltered);
   const [catalogue, stars] = await loading;
   const space = new Space(undefined, catalogue, fixedHomes), voyage = new Voyage(space, options.opening, options.beside, options.clock);
   /** A listed place by its name, or a catalogue object. */
@@ -92,8 +92,13 @@ async function start(): Promise<void> {
   const overlay = new Overlay(renderer, element('#overlay'), gpuName);
   const label = new Label(element('#label'));
   const destinations = new Destinations(element('#destinations'), (place) => voyage.flyTo(place), (place) => void jump.to(place), space.catalogue);
-  const render = (moment: Moment) => scene.render(moment,
-    (name, run) => overlay.pass(name, () => { for (let i = 0; i < options.repeat; i++) run(); }));
+  const panel = element('#overlay');
+  const render = (moment: Moment) => scene.render(moment, (name, run) => {
+    const repeated = () => { for (let i = 0; i < options.repeat; i++) run(); };
+    // Timed only while the panel is shown, or if the address gives options, as the tools' do. They read the times.
+    if (asked || !panel.hidden) overlay.pass(name, repeated);
+    else repeated();
+  });
 
   /** Draws a view that was not flown to: nothing of the old one may linger, and the eye starts adapted. */
   const redraw = async () => {

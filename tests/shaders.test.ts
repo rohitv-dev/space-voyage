@@ -46,6 +46,12 @@ describe('the shaders', () => {
     expect(clashes).toEqual([]);
   });
 
+  it('read a 32-bit table only through tableSample, as many phones cannot filter one', () => {
+    const all = new Set<string>();
+    for (const module of Object.values(modules)) for (const exported of Object.values(module)) codes(exported, all);
+    expect([...all].filter((code) => /textureSample\w*\(\s*(lut|lens)\b/.test(code))).toEqual([]);
+  });
+
   it('never give anything a name that WGSL reserves', () => {
     const all = new Set<string>();
     for (const module of Object.values(modules)) for (const exported of Object.values(module)) codes(exported, all);

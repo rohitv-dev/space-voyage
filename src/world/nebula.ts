@@ -10,7 +10,7 @@ import type { Tint } from './wind';
 import type { Body } from './types';
 
 /** In the order of their numbers in nebula.wgsl.ts: add at the end. */
-export const NEBULA_FORMS = ['lobes', 'bicone', 'shells', 'cocoon', 'dustdisc', 'stream', 'towers', 'threads', 'blister'] as const;
+export const NEBULA_FORMS = ['lobes', 'bicone', 'shells', 'cocoon', 'dustdisc', 'stream', 'towers', 'threads', 'blister', 'wings'] as const;
 type Four = readonly [number, number, number, number];
 
 export interface NebulaShape {

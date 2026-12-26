@@ -87,6 +87,9 @@ export class WindLayer extends VolumeLayer {
     if (!presence) { this.volume.reset(); return 'rest'; }
     const [x, y, z] = nearest.wind.axes;
     this.phase.value = (seconds / WISP_PERIOD) % 1;
+    // As the ball traceWind begins with.
+    const { cloud, jet } = nearest.wind;
+    this.volume.within([{ at: [0, 0, 0], radius: Math.max(1.05 * Math.max(cloud.across, cloud.half), 1.35 * jet.length) }]);
     this.volume.look(pose, nearest.wind.axes, [dot(way, x), dot(way, y), dot(way, z)] as Vec3, presence);
     return 'show';
   }

@@ -25,8 +25,18 @@ const SHARE = 1.5, STEPS = 1.6;
  * from the one to the other between 0.7 and 1.2 of the cloud's bound.
  */
 const CHEAPER: Partial<Record<NebulaShape['form'], readonly [within: number, outside: number]>> = {
-  lobes: [0.8, 1], shells: [0.75, 1], towers: [0.4, 0.8], threads: [0.8, 1],
+  lobes: [0.8, 1], wings: [0.6, 0.7], shells: [0.75, 1], towers: [0.4, 0.8], threads: [0.8, 1],
 };
+
+/** Forms with light that reaches further than their bound and soft glow: young stars' halos, and a disc's spots. */
+const UNBOUNDED: readonly NebulaShape['form'][] = ['towers', 'dustdisc'];
+
+/** Outside this ball nothing of a nebula shows. Its glows are Gaussian, gone at five times their width. */
+function ballOf({ form, bound, halo }: NebulaShape) {
+  if (UNBOUNDED.includes(form)) return undefined;
+  const radius = Math.max(bound, halo.light > 0 ? 5 * halo.radius : 0, halo.shine > 0 ? 5 * halo.core : 0, 0.2);
+  return [{ at: [0, 0, 0] as const, radius }];
+}
 
 /** A cloud of gas and dust (world/nebula.ts), as a volume: whichever nebula is nearest, counted in its own sizes. */
 export class NebulaLayer extends VolumeLayer {
@@ -104,6 +114,7 @@ export class NebulaLayer extends VolumeLayer {
     if (!presence) { this.volume.reset(); return 'rest'; }
     // Turning axes carry the past frames with them, so gas that goes round stays sharp.
     const axes = nebulaAxes(nearest.nebula, nearest.position), [x, y, z] = axes;
+    this.volume.within(ballOf(nearest.nebula));
     this.volume.look(pose, axes, [dot(way, x), dot(way, y), dot(way, z)] as Vec3, presence);
     return 'show';
   }

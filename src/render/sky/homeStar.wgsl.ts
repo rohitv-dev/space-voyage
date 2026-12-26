@@ -1,6 +1,7 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { FADE_OUT, GLOW, POINT, TINT } from '../../world/brightness';
 import { float } from '../wgslNumber';
+import { tableSample } from '../floatTables';
 import { LENS_SIZE, lensMap } from './sky.wgsl';
 
 const vector = (value: readonly number[]) => `vec3f(${value.map(float).join(', ')})`;
@@ -37,9 +38,9 @@ fn placeHomeStar(
   if (bends) {
     let row = lensRow(truth, rc);
     let step = 3.0 / ${LENS_SIZE}.0;
-    seen = truth + textureSampleLevel(lens, lensSampler, vec2f(row, 0.5), 0.0).x;
-    let before = textureSampleLevel(lens, lensSampler, vec2f(row - step, 0.5), 0.0).x;
-    let after = textureSampleLevel(lens, lensSampler, vec2f(row + step, 0.5), 0.0).x;
+    seen = truth + tableSample(lens, lensSampler, vec2f(row, 0.5)).x;
+    let before = tableSample(lens, lensSampler, vec2f(row - step, 0.5)).x;
+    let after = tableSample(lens, lensSampler, vec2f(row + step, 0.5)).x;
     let span = 2.0 * step * asinh(3.14159265 / lensScale(rc)) * sqrt(truth * truth + lensScale(rc) * lensScale(rc));
     radial = clamp(1.0 + (after - before) / (2.0 * span), 0.0, 4.0);
   }
@@ -76,6 +77,6 @@ fn placeHomeStar(
   // Its light spreads along the arc.
   homeStarLight = vec4f(tint * spread * more * sharp * sharp / (along * thick), atan2(slope.y, slope.x));
   return vec4f(spot, along, thick);
-}`, [lensMap, starLight]);
+}`, [lensMap, starLight, tableSample]);
 
 export const readHomeStarLight = wgslFn('fn readHomeStarLight() -> vec4f { return homeStarLight; }', [starLight]);

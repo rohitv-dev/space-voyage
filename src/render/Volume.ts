@@ -15,6 +15,7 @@ import type { RunPass } from './Layer';
 import type { Detail } from './quality';
 import { storageTexture } from './textures';
 import type { Aim } from './view';
+import { KeptRect, screenRect, wholeRect, type Ball, type Rect } from './volumeRect';
 import { showVolume, volumeMotion } from './volume.wgsl';
 
 /**
@@ -65,6 +66,14 @@ export class Volume {
   private readonly accumulateNodes;
   private readonly screens: QuadMesh[];
   private count = 0;
+  /** Outside these balls its rays see nothing. None given: they may see something anywhere. */
+  private balls?: readonly Ball[];
+  private readonly worked = new KeptRect();
+  /** The pixels worked on this frame, none if nothing of it has been in the picture for a while. */
+  private rect?: Rect;
+  /** Where the two dispatches begin, in their own pictures. */
+  private readonly traceFrom = uniform(new Vector2());
+  private readonly accumulateFrom = uniform(new Vector2());
   /** 1 while what it traces is thin bright lines: see accumulateLayer. */
   readonly lines = uniform(0);
 
@@ -77,29 +86,31 @@ export class Volume {
     // Where each ray starts within its step. Blue noise, as the formula of rayJitter shows as slanted lines in a smooth glow.
     const starts = blueNoiseTexture();
     this.traceNode = Fn(() => {
-      const screen = vec2(globalId.xy).add(0.5).add(this.offset).div(this.traced).toVar();
+      const at = globalId.xy.add(uvec2(this.traceFrom)).toVar();
+      const screen = vec2(at).add(0.5).add(this.offset).div(this.traced).toVar();
       const ray = (cameraRay({ screen, ...this.aim, scale }) as unknown as Node<'vec3'>).toVar();
-      textureStore(direct, uvec2(globalId.xy), trace({
+      textureStore(direct, uvec2(at), trace({
         eye: this.eye.now, ray, steps: this.steps, hidden: this.untraced,
-        jitter: tableJitter({ still: textureLoad(starts, uvec2(globalId.xy).mod(BLUE_SIZE)).x, frame: this.frame }) as unknown as Node<'float'>,
+        jitter: tableJitter({ still: textureLoad(starts, uvec2(at).mod(BLUE_SIZE)).x, frame: this.frame }) as unknown as Node<'float'>,
       }).toVar());
-      textureStore(motion, uvec2(globalId.xy), volumeMotion({ eye: this.eye.now, ray, screen, oldEye: this.eye.before, ...this.oldAim, scale }));
+      textureStore(motion, uvec2(at), volumeMotion({ eye: this.eye.now, ray, screen, oldEye: this.eye.before, ...this.oldAim, scale }));
     })().computeKernel([8, 8]);
 
     this.accumulateNodes = [0, 1].map((target) => Fn(() => {
-      const screen = vec2(globalId.xy).add(0.5).div(size).toVar();
+      const at = globalId.xy.add(uvec2(this.accumulateFrom)).toVar();
+      const screen = vec2(at).add(0.5).div(size).toVar();
       const ray = (cameraRay({ screen, ...this.aim, scale }) as unknown as Node<'vec3'>).toVar();
       const turned = (screenOf({ ray, ...this.oldAim, scale }) as unknown as Node<'vec2'>).sub(screen).toVar();
       const old = texture(this.large[1 - target]);
       const uncovered = (coneFreshnessNode({ ray, now: this.kept, before: this.keptBefore }) as unknown as Node<'float'>).toVar();
       // Hidden pixels were not traced, so their past is copied. After a reset it is another place's, so it is emptied.
       If(uncovered.lessThan(0), () => {
-        const past = textureLoad(this.large[1 - target], uvec2(globalId.xy));
-        textureStore(this.large[target], uvec2(globalId.xy), select(this.frame.lessThan(0.5), vec4(0, 0, 0, 1), past));
+        const past = textureLoad(this.large[1 - target], uvec2(at));
+        textureStore(this.large[target], uvec2(at), select(this.frame.lessThan(0.5), vec4(0, 0, 0, 1), past));
       }).Else(() => {
-        textureStore(this.large[target], uvec2(globalId.xy), accumulateLayer({
+        textureStore(this.large[target], uvec2(at), accumulateLayer({
           layer: texture(direct), motion: texture(motion), history: old, historySampler: sampler(old),
-          pixel: vec2(globalId.xy), offset: this.offset, frame: this.frame, truth: 0, turned, traced: this.traced, trust: 2.5, uncovered, lines: this.lines,
+          pixel: vec2(at), offset: this.offset, frame: this.frame, truth: 0, turned, traced: this.traced, trust: 2.5, uncovered, lines: this.lines,
         }));
       });
     })().computeKernel([8, 8]));
@@ -163,6 +174,9 @@ export class Volume {
     this.kept.value.set(x, y, z, radius(KEPT_WITHIN));
   }
 
+  /** Says where the next looks can see anything, in the coordinates of their eye. */
+  within(balls: readonly Ball[] | undefined): void { this.balls = balls; }
+
   /** The view of this frame. axes: the volume's own, which everything is turned to. eye: the camera along them. */
   look(aim: Aim, axes: readonly [Vec3, Vec3, Vec3], eye: Vec3, presence: number): void {
     const cut = this.count === 0;
@@ -176,12 +190,32 @@ export class Volume {
     }
     this.offset.value.set(...haltonOffset(this.count));
     this.frame.value = this.count++;
+    this.choosePixels(eye);
+  }
+
+  private choosePixels(eye: Vec3): void {
+    const { x: width, y: height } = this.camera.size.value, whole = wholeRect(width, height);
+    const { right, up, forward } = this.aim, { x, y } = this.camera.scale.value;
+    const view = { right: right.value.toArray(), up: up.value.toArray(), forward: forward.value.toArray() };
+    const seen = this.balls ? screenRect(this.balls, eye, view, [x, y], width, height) : whole;
+    // The first two frames after a reset fill both full-size pictures, whatever they held.
+    if (this.count <= 2) this.worked.clear();
+    const kept = this.worked.add(seen);
+    this.rect = this.count <= 2 ? whole : kept;
   }
 
   draw(target: RenderTarget, pass: RunPass): void {
-    const groups = ({ x, y }: Vector2) => [Math.ceil(x / 8), Math.ceil(y / 8), 1];
-    pass(this.name, () => this.renderer.compute(this.traceNode, groups(this.traced.value)));
-    pass(`${this.name} past`, () => this.renderer.compute(this.accumulateNodes[this.count % 2], groups(this.camera.size.value)));
+    if (!this.rect) return; // the past there is empty, so there is nothing to show either
+    const [x0, y0, x1, y1] = this.rect, { x: width, y: height } = this.camera.size.value, traced = this.traced.value;
+    // The small samples that those pixels read, and two more on every side.
+    const from = (at: number, size: number, small: number) => Math.max(0, Math.floor((at * small) / size) - 2);
+    const to = (at: number, size: number, small: number) => Math.min(small, Math.ceil((at * small) / size) + 2);
+    const left = from(x0, width, traced.x), top = from(y0, height, traced.y);
+    this.traceFrom.value.set(left, top);
+    this.accumulateFrom.value.set(x0, y0);
+    const groups = (wide: number, high: number) => [Math.ceil(wide / 8), Math.ceil(high / 8), 1];
+    pass(this.name, () => this.renderer.compute(this.traceNode, groups(to(x1, width, traced.x) - left, to(y1, height, traced.y) - top)));
+    pass(`${this.name} past`, () => this.renderer.compute(this.accumulateNodes[this.count % 2], groups(x1 - x0, y1 - y0)));
     pass(`${this.name} show`, () => { this.renderer.setRenderTarget(target); this.screens[this.count % 2].render(this.renderer); });
   }
 }

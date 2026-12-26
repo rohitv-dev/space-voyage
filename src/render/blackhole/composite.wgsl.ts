@@ -141,8 +141,10 @@ fn compositeBlackHole(
 
   // The glow behind everything, along the bent ray. It fades where the whole sky repeats inside a pixel.
   var sky = stars.rgb;
-  let source = skyAngle(lut, lutSampler, 3.14159265 - view, rc);
-  if (source > -1e8 && over < 0.5) {
+  // Over a sky that another layer has bent, none is added here, and the ray is not followed.
+  var source = -1e9;
+  if (over < 0.5) { source = skyAngle(lut, lutSampler, 3.14159265 - view, rc); }
+  if (source > -1e8) {
     let edge = select(1.0, smoothstep(0.0, 3.0 * v.pixel, low), facing < 0.0);
     let way = sin(source) * across - cos(source) * outward;
     // Around a quasar there is no Milky Way, only the faint violet haze of its own galaxy.

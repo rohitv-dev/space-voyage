@@ -6,6 +6,7 @@ import type { Space } from '../world/space';
 import type { Stars } from '../world/stars';
 import { BlackHoleLayer, placedDiscs } from './blackhole/BlackHoleLayer';
 import { createLightTable, type Lens } from './blackhole/lightTable';
+import { useFloatFiltering } from './floatTables';
 import { createNoise } from './blackhole/noise';
 import { BodiesLayer } from './bodies/BodiesLayer';
 import { Camera } from './Camera';
@@ -48,6 +49,7 @@ export class Scene {
 
   /** ofQuasar: the jet of 3C 273, if not the usual one (?jet2). */
   constructor(private readonly renderer: WebGPURenderer, space: Space, stars: Stars, ofQuasar: Jet = quasarJet) {
+    useFloatFiltering(renderer.hasFeature('float32-filterable'));
     this.lens = { table: createLightTable(renderer), noise: createNoise(7) };
     // Sagittarius A* is the first: the crowd of stars is its own.
     this.hole = new BlackHoleLayer(renderer, this.camera, this.lens, stars, sagittariusA, placedDiscs(handcrafted.places(), sagittariusA));

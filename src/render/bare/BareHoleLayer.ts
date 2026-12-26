@@ -2,6 +2,7 @@ import {
   CustomBlending, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, QuadMesh, RenderTarget, Vector3, Vector4, type Node, type WebGPURenderer,
 } from 'three/webgpu';
 import { sampler, screenCoordinate, texture, texture3D, textureLoad, uniform, uvec2 } from 'three/tsl';
+import { tableSampler } from '../floatTables';
 import { ballRim } from '../../physics/ball';
 import { displacement } from '../../space/frames';
 import { LIGHT_YEAR } from '../../space/units';
@@ -100,7 +101,7 @@ export class BareHoleLayer implements Layer {
     const lut = texture(lens.table), at = screenCoordinate.xy;
     const { now: { right, up, forward }, scale: view, size, pixelAngle } = camera;
     material.outputNode = lensPicture({
-      lut, lutSampler: sampler(lut), atlas: picture, atlasSampler: sampler(picture), mean: textureLoad(mean, uvec2(0, 0)),
+      lut, lutSampler: tableSampler(lut), atlas: picture, atlasSampler: sampler(picture), mean: textureLoad(mean, uvec2(0, 0)),
       stars: textureLoad(this.stars.image, at.toIVec2()), eye: this.eye.now,
       direction: cameraRay({ screen: at.div(size), right, up, forward, scale: view }), pixelAngle, presence: this.presence,
       nucleus: near, nucleusSampler: sampler(near), core, x: sky.axes[0], y: sky.axes[1], z: sky.axes[2],

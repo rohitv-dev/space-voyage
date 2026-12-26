@@ -1,12 +1,13 @@
 import {
   AdditiveBlending, BufferGeometry, Float32BufferAttribute, FloatType, HalfFloatType, IndirectStorageBufferAttribute,
-  Mesh, MeshBasicNodeMaterial, OrthographicCamera, RenderTarget, RGBAFormat, StorageBufferAttribute,
+  Mesh, MeshBasicNodeMaterial, OrthographicCamera, RenderTarget, RGBAFormat, StorageBufferAttribute, Vector3,
   type Node, type Texture, type WebGPURenderer,
 } from 'three/webgpu';
 import {
   Fn, If, atomicAdd, atomicStore, cos, exp, float, globalId, instanceIndex, sampler, sin, storage, texture, texture3D, textureStore,
   uint, uniform, uvec2, varying, vec2, vec4, vertexIndex,
 } from 'three/tsl';
+import { tableSampler } from '../floatTables';
 import type { Stars } from '../../world/stars';
 import type { Lens } from '../blackhole/lightTable';
 import type { Camera, Eye } from '../Camera';
@@ -46,17 +47,19 @@ export class StarField {
   private readonly count = uniform(0, 'uint');
   /** All of a home's stars are still to be sent. */
   private whole = false;
+  /** The camera that the lens map was last made for. The map depends on nothing else that changes. */
+  private readonly mapped = new Vector3(Number.NaN);
   /** Three.js wants one, though the shader places the stars itself. */
   private readonly unused = new OrthographicCamera();
 
-  constructor(private readonly renderer: WebGPURenderer, private readonly shared: Camera, position: Eye, lens: Lens, private readonly stars: Stars | HomeStars) {
+  constructor(private readonly renderer: WebGPURenderer, private readonly shared: Camera, private readonly position: Eye, lens: Lens, private readonly stars: Stars | HomeStars) {
     const lut = texture(lens.table), noise = texture3D(lens.noise);
     const { now: { right, up, forward }, scale } = shared, eye = position.now;
 
     const lensTexture = storageTexture(LENS_SIZE, 1, FloatType);
     this.lensNode = Fn(() => {
       textureStore(lensTexture, uvec2(globalId.x, 0), lensEntry({
-        lut, s: sampler(lut), index: float(globalId.x), distance: eye.length(),
+        lut, s: tableSampler(lut), index: float(globalId.x), distance: eye.length(),
       })).toWriteOnly();
     })().compute([LENS_SIZE / 64, 1, 1], [64, 1, 1]);
 
@@ -81,14 +84,14 @@ export class StarField {
     this.placeNode = home ? Fn(() => {
       If(number.lessThan(this.count), () => {
         const spot = (placeHomeStar({
-          lens: lensMap, lensSampler: sampler(lensMap), star: source.element(number.mul(uint(2))), look: source.element(number.mul(uint(2)).add(uint(1))),
+          lens: lensMap, lensSampler: tableSampler(lensMap), star: source.element(number.mul(uint(2))), look: source.element(number.mul(uint(2)).add(uint(1))),
           second, eye, unit: this.unit, right, up, forward, scale, density: this.density, gain: this.gain,
         }) as unknown as Node<'vec4'>).toVar();
         keep(spot, () => readHomeStarLight() as unknown as Node<'vec4'>);
       });
     })().compute(stars.capacity * 2) : Fn(() => {
       const spot = (placeStar({
-        lens: lensMap, lensSampler: sampler(lensMap), noise, noiseSampler: sampler(noise), star: source.element(number), seed: float(number),
+        lens: lensMap, lensSampler: tableSampler(lensMap), noise, noiseSampler: sampler(noise), star: source.element(number), seed: float(number),
         second, eye, unit: this.unit, right, up, forward, scale, density: this.density,
       }) as unknown as Node<'vec4'>).toVar();
       keep(spot, () => readStarLight() as unknown as Node<'vec4'>);
@@ -154,7 +157,9 @@ export class StarField {
   }
 
   place(): void {
-    this.renderer.compute([this.lensNode, this.clearNode, this.placeNode]);
+    const eye = this.position.now.value, moved = !this.mapped.equals(eye);
+    this.mapped.copy(eye);
+    this.renderer.compute(moved ? [this.lensNode, this.clearNode, this.placeNode] : [this.clearNode, this.placeNode]);
     this.whole = false; // the compute has sent what was waiting
   }
 

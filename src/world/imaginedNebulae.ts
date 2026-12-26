@@ -1,7 +1,8 @@
 /**
  * Imagined nebulae (NEBULA in blueprints.ts): here and there in the parts of the Milky Way that nobody has surveyed, one
  * to a cell of space at most, always in the same place. Drawn by the forms that the real ones have (render/nebula):
- * the hourglass, as MyCn18, as two cones with rings; the two long lobes, as M2-9, as two hollow lobes; the spiral, as
+ * the hourglass, as MyCn18, as two cones with rings; the two wide lobes, as Mz 3 and Hubble 5, as two hollow
+ * open-ended wings; the spiral, as
  * that round LL Pegasi, as shells that each grow by the gap to the next once round. All numbers chosen.
  */
 import { createFrame, displacement, move } from '../space/frames';
@@ -16,6 +17,7 @@ import { mixSeed, seededRandom, shortCode } from './random';
 import { crowdOf, partsOf } from './starCells';
 import { gapsFor, inGap } from './surveys';
 import type { Nebulous } from './types';
+import type { Tint } from './wind';
 import { WORLD_SEED } from './seed';
 
 export const NEBULAE = {
@@ -97,7 +99,7 @@ const far = (colour: NebulaShape['far']['colour']): NebulaShape['far'] => ({ col
 
 /** What each variant is drawn with, and how far off its axis, in degrees, a flight to it comes to rest. */
 export function nebulaShape({ id, values }: Cloud['rolled'], seed: number): { shape: NebulaShape; view: number; distance: number } {
-  const { size, waist, flare, rings, slim } = values;
+  const { size, waist, flare, rings, spread } = values;
   if (id === 'hourglass') {
     // As RED_RECTANGLE (redRectangle.ts), wider at the root than far out, so that the walls curve as cups, which end
     // at a rim (the last number) instead of running on as the arms of an X.
@@ -113,15 +115,22 @@ export function nebulaShape({ id, values }: Cloud['rolled'], seed: number): { sh
     };
   }
   if (id === 'two-lobes') {
-    // As HOMUNCULUS (etaCarinae.ts): the radius at 8 latitudes, little but near the pole. No debris, so no blue streaks.
-    const at = (radius: number) => radius * slim;
+    // The radius at 8 latitudes, between round lobes (as Mz 3) and broad ones (as Hubble 5): both as wide as they are long.
+    const between = (round: number, broad: number) => round + (broad - round) * spread;
+    const mix = (round: Tint, broad: Tint) => round.map((part, i) => between(part, broad[i])) as unknown as Tint;
     return {
-      view: 80, distance: 4,
+      view: 72, distance: 4,
       shape: {
-        form: 'lobes', size, bound: 1.3, seed,
-        numbers: [[at(0.045), at(0.055), at(0.07), at(0.095)], [at(0.14), at(0.23), at(0.48), 1], [0.017, 0.13, 0.045, 1], [0.15, 0.5, 0.35, 0]],
-        tints: [[0.36, 0.8, 0.85], [0.3, 0.48, 1], [0.95, 0.2, 0.08], [0, 0, 0], [0.45, 0.45, 0.75]],
-        halo: { radius: 0.2, light: 0.08, core: 0.035, shine: 1 },
+        form: 'wings', size, bound: 1.6, seed,
+        // Then the wall's half-thickness, what it takes of the light, how lumpy it is and its brightness; then how far
+        // towards the pole it is torn open, the light of the filaments, of the glow and of the knot in the middle.
+        numbers: [
+          [0.085, between(0.21, 0.23), between(0.43, 0.55), between(0.62, 0.8)],
+          [between(0.78, 0.93), between(0.9, 0.95), between(0.975, 0.87), between(1, 0.8)],
+          [0.022, 0.45, 0.17, 0.52], [0.91, 1.3, 0.22, 7],
+        ],
+        tints: [mix([0.9, 0.27, 0.12], [0.78, 0.43, 0.13]), [0.55, 0.45, 1], [0.14, 0.05, 0.03], mix([0.55, 0.3, 0.25], [0.35, 0.4, 0.55]), [0.08, 0.62, 0.55]],
+        halo: { radius: 0.75, light: 0.09, core: 0.022, shine: 3 },
         far: far([0.75, 0.85, 1]),
       },
     };
