@@ -18,6 +18,7 @@ import { ClusterLayer } from './cluster/ClusterLayer';
 import { FieldLayer } from './field/FieldLayer';
 import { JetLayer } from './jet/JetLayer';
 import { RingsLayer } from './rings/RingsLayer';
+import { RipplesLayer } from './ripples/RipplesLayer';
 import { BareHoleLayer } from './bare/BareHoleLayer';
 import { GalaxyLayer } from './galaxy/GalaxyLayer';
 import { Finish } from './post/Finish';
@@ -38,6 +39,7 @@ export class Scene {
   private readonly wind: WindLayer;
   private readonly bare: BareHoleLayer;
   private readonly nebula: NebulaLayer;
+  private readonly cluster: ClusterLayer;
   private readonly bodies: BodiesLayer;
   /** The field lines of a neutron star, which the player switches. */
   readonly field: FieldLayer;
@@ -63,6 +65,7 @@ export class Scene {
     this.bodies = new BodiesLayer(renderer, this.camera, this.lens.noise);
     this.bare = new BareHoleLayer(renderer, this.camera, this.lens, space, this.web, this.trail, this.wind);
     this.field = new FieldLayer(renderer, this.camera, this.lens);
+    this.cluster = new ClusterLayer(renderer, this.camera, omega);
     // Beside the quasar's jet: OJ 287's, with a core that glares from afar, and those of the small holes placed by hand,
     // such as SS 433's.
     const jets = smallHolePlaces.flatMap((place) => (
@@ -71,6 +74,7 @@ export class Scene {
     const blazar = { key: oj287.name, place: oj287, jet: ojJet, share: 1, glares: true as const };
     const jet = new JetLayer(renderer, this.camera, quasar, ofQuasar, this.lens, shared, [blazar, ...jets]);
     this.rings = new RingsLayer(renderer, this.camera, this.lens.noise, saturn, daphnis);
+    const closePair = handcrafted.places().find((place) => place.pair)!;
     const fedNeutronStar = handcrafted.places().find((place) => place.fed && place.companion)!;
     // Given once all are made. Bodies asks for lensed as it updates, so bare has to stand before it in layers.
     this.bodies.relight = (place) => this.rings.lightOf(place);
@@ -79,7 +83,7 @@ export class Scene {
     this.hole.ahead = () => [this.bare.front];
     jet.ahead = () => [this.bare.front, this.hole.front];
     this.bodies.ahead = () => this.bare.front ?? this.hole.front;
-    this.layers = [this.web, this.galaxy, this.trail, this.wind, new StarLayer(renderer, this.camera, space), this.nebula, new ClusterLayer(renderer, this.camera, omega), this.bare, this.field, this.hole, new PunchLayer(renderer, this.camera), jet, this.bodies, this.hole.overBodies, jet.overBodies, this.nebula.overBodies, new StreamLayer(renderer, this.camera, fedNeutronStar), this.rings];
+    this.layers = [this.web, this.galaxy, this.trail, this.wind, new StarLayer(renderer, this.camera, space), this.nebula, this.cluster, this.bare, this.field, this.hole, new PunchLayer(renderer, this.camera), jet, new RipplesLayer(renderer, this.camera, closePair), this.bodies, this.hole.overBodies, jet.overBodies, this.nebula.overBodies, new StreamLayer(renderer, this.camera, fedNeutronStar, this.lens.noise), this.rings];
     this.finish = new Finish(renderer);
   }
 
@@ -124,6 +128,7 @@ export class Scene {
     this.layers.forEach((layer, i) => { if (i >= first && presence[i] !== 'rest') layer.draw(finish.target, pass); });
     renderer.autoClear = true;
     renderer.setRenderTarget(null);
+    finish.shade.value = this.cluster.shade;
     pass('finish', () => { finish.measure(this.cut || moment.snap ? -1 : moment.step, this.bare.steadies); finish.draw(); });
     this.cut = false;
   }

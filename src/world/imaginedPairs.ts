@@ -106,14 +106,14 @@ export function pairedStars(star: Place, rolled: PairRoll, seed: number): { star
     ...star, axis, about: rolled.about, closest: 1.6,
     // Far enough to see both. In radii of the star.
     arrival: { distance: (PAIRED.distance * apart) / star.radius, elevation: PAIRED.elevation, way },
-    body: { ...body, sun: at, dwarf: { shine, heated: 0.12, tip, hot: body.colour, joined: contact || undefined } },
+    body: { ...body, sun: at, dwarf: { shine, heated: 0.12, tip, hot: body.colour, joined: contact ? apart / star.radius : undefined } },
   };
   const partner: Place = {
     name: `${star.name} B`, origin: 'imagined', position: at, radius, closest: 1.6, axis, orbit, about: rolled.about,
     arrival: { distance: Math.min(10, (beside.distance * apart) / radius), elevation: beside.elevation },
     speaksWithin: 2 * apart, picksWithin: 6 * apart, listedWithin: 0,
     body: contact
-      ? { kind: 'star', colour: body.colour, seed: body.seed + 1, sun: star.position, dwarf: { shine, heated: 0.12, tip, hot: body.colour, joined: true } }
+      ? { kind: 'star', colour: body.colour, seed: body.seed + 1, sun: star.position, dwarf: { shine, heated: 0.12, tip, hot: body.colour, joined: -apart / radius } }
       : { kind: 'star', colour: [0.5, 0.68, 1], seed: body.seed + 1, dwarf: { shine: 1.6 } },
   };
   if (contact) return { star: donor, within: [partner] };

@@ -5,12 +5,12 @@ import { float } from '../wgslNumber';
 export const STREAM_POINTS = 48;
 
 /**
- * The gas that falls from a star onto a disc: a soft thread along a path of points, with knots running down it. Its
- * light is that of the nearest piece alone, so that the joints do not show. points: place from the camera and width, in
+ * The gas that falls from a star onto a disc: a soft, clumpy stream along a path of points, its clumps running down it.
+ * Its light is that of the nearest piece alone, so that the joints do not show. points: place from the camera and width, in
  * km, the star's end first; in a second row, the share of each one's light. ball, star: place from the camera and radius, of what hides it.
  */
 export const stream = wgslFn(/* wgsl */ `
-fn gasStream(points: texture_2d<f32>, ray: vec3f, pixelAngle: f32, ball: vec4f, star: vec4f, time: f32, shows: f32) -> vec4f {
+fn gasStream(points: texture_2d<f32>, noise: texture_3d<f32>, s: sampler, ray: vec3f, pixelAngle: f32, ball: vec4f, star: vec4f, time: f32, shows: f32) -> vec4f {
   // How far along the ray anything is in sight.
   var reach = 1e30;
   var solids = array<vec4f, 2>(ball, star);
@@ -20,37 +20,55 @@ fn gasStream(points: texture_2d<f32>, ray: vec3f, pixelAngle: f32, ball: vec4f, 
     let inside = solids[i].w * solids[i].w - dot(miss, miss);
     if (inside > 0.0 && along > 0.0) { reach = min(reach, along - sqrt(inside)); }
   }
-  var light = vec3f(0.0);
   var most = 0.0;
+  var reached = 0.0;
+  var across2 = vec3f(0.0);
   var a = textureLoad(points, vec2i(0, 0), 0);
   var lit = textureLoad(points, vec2i(0, 1), 0).x;
   for (var i = 1; i < ${STREAM_POINTS}; i++) {
     let b = textureLoad(points, vec2i(i, 0), 0);
     let near = lit;
     lit = textureLoad(points, vec2i(i, 1), 0).x;
-    // Across the ray, where the piece comes nearest to it.
+    // Where the piece comes nearest to the ray: as seen, if both its ends are ahead, or a piece that comes towards the
+    // camera would be cut into teeth.
     let start = a.xyz - ray * dot(a.xyz, ray);
     let way = b.xyz - a.xyz;
     let across = way - ray * dot(way, ray);
-    let s = clamp(-dot(start, across) / max(dot(across, across), 1e-20), 0.0, 1.0);
-    let at = a.xyz + way * s;
+    var q = clamp(-dot(start, across) / max(dot(across, across), 1e-20), 0.0, 1.0);
+    let near0 = dot(a.xyz, ray);
+    let near1 = dot(b.xyz, ray);
+    if (near0 > 0.0 && near1 > 0.0) {
+      let head = a.xyz / near0 - ray;
+      let on = b.xyz / near1 - ray - head;
+      let u = clamp(-dot(head, on) / max(dot(on, on), 1e-20), 0.0, 1.0);
+      q = u * near0 / max(u * near0 + (1.0 - u) * near1, 1e-20);
+    }
+    let at = a.xyz + way * q;
     let t = dot(at, ray);
-    let width = mix(a.w, b.w, s);
+    let width = mix(a.w, b.w, q);
     a = b;
     if (t <= 0.0 || t > reach) { continue; }
     let wide = width / t;
     let thick = max(wide, 1.2 * pixelAngle);
     let off = length(at - ray * t) / t / thick;
     // Thinner than a pixel, it dims.
-    let body = exp(-off * off) * sqrt(wide / thick);
-    let u = (f32(i - 1) + s) / ${float(STREAM_POINTS - 1)};
-    let knots = 0.88 + 0.12 * sin(u * 55.0 - time * 1.8 + 2.0 * sin(u * 17.0 - time * 0.7));
-    let glow = body * knots * mix(near, lit, s);
+    let glow = exp(-off * off * 0.8) * sqrt(wide / thick) * mix(near, lit, q);
     if (glow > most) {
       most = glow;
-      // White where it leaves the star's hot tip, then blue.
-      light = glow * mix(vec3f(1.4, 1.5, 1.9), vec3f(0.55, 0.75, 1.5), smoothstep(0.0, 0.35, u));
+      reached = (f32(i - 1) + q) / ${float(STREAM_POINTS - 1)};
+      across2 = (at - ray * t) / (t * thick);
     }
   }
-  return vec4f(light * shows, 0.0);
+  if (most < 1e-4) { return vec4f(0.0); }
+  // Clumps that run down it, and ragged edges. The drift comes round with time, so that nothing jumps.
+  let drift = time * 3.0 / 62.831853;
+  let broad = textureSampleLevel(noise, s, vec3f(reached * 1.3 - drift, 0.2, 0.7) + across2 * 0.025, 0.0);
+  let fine = textureSampleLevel(noise, s, vec3f(reached * 3.0 - 2.0 * drift, 0.6, 0.1) + across2 * 0.05, 0.0);
+  let clumps = (0.45 + 1.1 * smoothstep(0.3, 0.7, broad.x)) * (0.7 + 0.6 * smoothstep(0.3, 0.7, fine.y));
+  // It is lost in the disc's rim.
+  let ends = (1.0 - smoothstep(0.93, 1.0, reached)) * (0.22 + 0.78 * smoothstep(0.05, 0.5, reached));
+  // The star's gold where it leaves it, then white, and blue as it heats near the disc.
+  let warm = mix(vec3f(1.2, 0.5, 0.14), vec3f(1.1, 0.9, 0.85), smoothstep(0.1, 0.5, reached));
+  let colour = mix(warm, vec3f(0.5, 0.75, 1.6), smoothstep(0.45, 0.9, reached));
+  return vec4f(colour * (0.9 * most * clumps * ends * shows), 0.0);
 }`);

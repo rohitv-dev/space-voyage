@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HeartOffer } from '../src/game/heart';
 import { nearestSite, sitesOf } from '../src/render/bare/site';
 import { gatherStars } from '../src/render/bare/gather';
-import { glowOf, centreGlowOf } from '../src/render/cluster/glow';
+import { glowOf, centreGlowOf, shadeOf } from '../src/render/cluster/glow';
 import { move } from '../src/space/frames';
 import { LIGHT_YEAR } from '../src/space/units';
 import { length, scale } from '../src/space/vec3';
@@ -61,6 +61,13 @@ describe('Omega Centauri', () => {
       expect(light).toBeGreaterThan(0);
       expect(light).toBeLessThanOrEqual(OMEGA_CENTAURI.glow.light * OMEGA_CENTAURI.glow.afar);
     }
+  });
+
+  it('closes the eye among its stars only', () => {
+    const { halfLight } = OMEGA_CENTAURI;
+    expect(shadeOf(OMEGA_CENTAURI, 0)).toBeLessThan(1);
+    expect(shadeOf(OMEGA_CENTAURI, omega.arrival.distance * halfLight)).toBe(1);
+    expect(shadeOf(OMEGA_CENTAURI, 17700)).toBe(1);
   });
 
   it('has a white central glow among its stars, and none where a flight ends or at its very middle', () => {

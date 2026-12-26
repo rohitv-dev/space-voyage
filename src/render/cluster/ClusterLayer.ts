@@ -15,7 +15,7 @@ import { CellSprites } from '../cells/CellSprites';
 import { placeStar, shadeStar } from '../cells/StarLayer';
 import { compileQuadFor } from '../compileQuad';
 import type { Layer, Moment, Presence, RunPass } from '../Layer';
-import { glowOf, centreGlowOf } from './glow';
+import { glowOf, centreGlowOf, shadeOf } from './glow';
 import { clusterGlow } from './glow.wgsl';
 
 /** Light-years between which the whole cluster fades out, as it gets smaller than a pixel. Beyond, the layer rests. */
@@ -35,6 +35,8 @@ export class ClusterLayer implements Layer {
   private readonly centreGlow = uniform(new Vector3());
   private readonly cluster: Cluster;
   private last?: Vec3;
+  /** The share of the eye's exposure left to it (Finish.shade). */
+  shade = 1;
 
   constructor(
     private readonly renderer: WebGPURenderer, private readonly camera: Camera, private readonly place: Place,
@@ -60,6 +62,7 @@ export class ClusterLayer implements Layer {
   update({ pose, step }: Moment): Presence {
     const off = scale(displacement(this.place.position, pose.position), 1 / LIGHT_YEAR), distance = length(off);
     const presence = 1 - smooth(...GONE, distance);
+    this.shade = shadeOf(this.cluster.shape, distance);
     if (!presence) { this.last = undefined; return 'rest'; }
     // As the stars' places are: from the Milky Way's centre.
     const at = scale(displacement(milkyWay.position, pose.position), 1 / LIGHT_YEAR);

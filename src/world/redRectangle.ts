@@ -29,12 +29,12 @@ export const RED_RECTANGLE: NebulaShape = {
   form: 'bicone', size: 0.2, bound: 1.6, seed: 44179,
   numbers: [
     [0.54, 0.75, 0.35, 3.3],
-    [0.012, 0.016, 10, 1.7],
+    [0.024, 0.04, 10, 1.7],
     [0.012, 0.13, 0.018, 4],
     [0.6, 0.042, 0.055, 0],
   ],
-  tints: [[1, 0.8, 0.82], [1, 0.4, 0.17], [0.6, 0.11, 0.045], [0.12, 0.04, 0.025], [0.75, 0.45, 0.6]],
-  halo: { radius: 0.16, light: 0.16, core: 0.1, shine: 0 },
+  tints: [[1, 0.74, 0.8], [1, 0.4, 0.17], [0.6, 0.11, 0.045], [0.12, 0.04, 0.025], [0.75, 0.45, 0.6]],
+  halo: { radius: 0.2, light: 0.24, core: 0.07, shine: 0.45 },
   // About magnitude 9 from home.
   far: { colour: [1, 0.82, 0.68], luminosity: luminosityOf(-0.3), reach: 2048 },
 };

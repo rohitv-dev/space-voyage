@@ -41,10 +41,12 @@ fn nebulaBicone(
     // Gone to their mean before they are closer than pixels.
     let seen = nebSeen(0.5 * pow(max(along, 0.02), 0.3) / (0.7 * wall.z), foot);
     // The far wall's are kept dim, or each would close into a ring and the X would read as a stack of hoops.
-    let rung = mix(0.3, exp(-off * off) * (0.4 + 1.4 * smoothstep(0.3, 0.7, each.x)), seen) * smoothstep(0.04, 0.12, along)
+    // Seen along the axis they would be a stack of circles, so there the cups without rims (the Red Rectangle) lose them.
+    let level = select(1.0 - 0.75 * smoothstep(0.2, 0.65, abs(ray.y)), 1.0, core.w > 0.0);
+    let rung = mix(0.3, exp(-off * off) * (0.4 + 1.4 * smoothstep(0.3, 0.7, each.x)), seen * level) * smoothstep(0.04, 0.12, along)
       * mix(1.0, 0.2, smoothstep(-0.15, 0.35, facing)) * (1.0 - smoothstep(0.65, 1.0, along + 0.3 * (streak.z - 0.5)));
     // Where the ray only grazes the wall it shines along its whole length: the two arms of the X.
-    let edge = 1.0 + select(11.0, 5.0, core.w > 0.0) * exp(-facing * facing / 0.035);
+    let edge = 1.0 + select(8.0, 5.0, core.w > 0.0) * exp(-facing * facing / select(0.085, 0.035, core.w > 0.0));
     let torn = (0.55 + 0.9 * smoothstep(0.32, 0.68, streak.x)) * (1.0 + 0.8 * (grain.x - 0.5) * nebSeen(0.06, foot));
     // The arms reach on beyond the last rung.
     var ends = 1.0 - smoothstep(0.8, 1.25, along + 0.3 * (streak.z - 0.5));
@@ -69,7 +71,7 @@ fn nebulaBicone(
     let curtain = textureSampleLevel(noise, s, vec3f(p.x * 2.6, p.y * 0.45, p.z * 2.6) + seed.yxz, 0.0);
     let thin = (0.2 + 1.8 * smoothstep(0.4, 0.68, curtain.x)) * (1.0 - smoothstep(0.55, 1.0, a)) * smoothstep(0.0, 0.05, -d);
     let tint = mix(middle * 0.8, mid, smoothstep(0.08, 0.45, a));
-    nebAdd(&gas, tint * (0.3 * thin / (1.0 + a * a / 0.09)), 0.0, 0.0, 0.05);
+    nebAdd(&gas, tint * (select(0.65, 0.3, core.w > 0.0) * thin / (1.0 + a * a / 0.09)), 0.0, 0.0, 0.05);
   }
 
   // The dust ring, thicker further out.

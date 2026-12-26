@@ -113,8 +113,11 @@ export interface Body {
     readonly shine: number; readonly heated?: number; readonly stretch?: number; readonly tip?: number;
     /** The colour of the heated face, blue-white if missing, and how strong bands of latitude are (a planet's). */
     readonly hot?: Vec3; readonly bands?: number;
-    /** With a tip: it touches its partner there, and its edge does not darken, or each would be outlined on the other. */
-    readonly joined?: true;
+    /**
+     * With a tip: it touches its partner there. The distance between their middles in radii of this one, negative for one
+     * of the two, so that both make the same surface where they meet.
+     */
+    readonly joined?: number;
   };
   /** Rings, from inner to outer edge, in radii. */
   readonly rings?: readonly [number, number];

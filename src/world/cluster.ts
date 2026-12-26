@@ -155,7 +155,7 @@ export const OMEGA_CENTAURI: ClusterShape = {
   ],
   glow: { light: 0.055, afar: 4, from: [400, 8000], colour: [1, 0.9, 0.78] },
   // By eye from ESO's picture (eso0844a). It is gone where a flight ends, about 180 light-years out.
-  centreGlow: { size: 4, light: 0.17, colour: [0.95, 0.97, 1], from: [40, 120], at: [1, 6] },
+  centreGlow: { size: 3, light: 0.085, colour: [0.82, 0.89, 1], from: [40, 120], at: [1, 6] },
 };
 
 /** Its two places: the cluster, and the candidate black hole in its middle. Placed from the Sun. */

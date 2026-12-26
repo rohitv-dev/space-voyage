@@ -122,7 +122,7 @@ fn companionLight(
   let distance = far / star.w;
   if (drawn.x > 0.0) {
     let ball = vec4f(distance, asin(min(1.0 / distance, 1.0)), 1.0, 0.0);
-    return dwarfLight(d, d, to / far, -normalize(star.xyz), colour, ball, width, drawn.xy, drawn.z, drawn.w, vec4f(0.66, 0.79, 1.0, 0.0));
+    return dwarfLight(noise, s, d, d, to / far, -normalize(star.xyz), y, colour, ball, width, drawn.xy, drawn.z, drawn.w, vec4f(0.66, 0.79, 1.0, 0.0));
   }
   let m = meetBall(d, d, to / far, vec4f(distance, asin(min(1.0 / distance, 1.0)), 1.0, 0.0), width);
   let air = starAir(m.angle, distance, colour) * starGas(colour, face);

@@ -42,6 +42,11 @@ const PASSES = 4;
  * are traced smaller, into a picture of their own, and laid into the view with the last, so no view is ever seen half done.
  */
 const SOFT = 6, SOFT_FACE = 960;
+/**
+ * Seen from its middle, another galaxy fills the sky, and a view traced in one frame takes about 20 ms. So it is drawn a
+ * square at a time, this many to a side, each whole with what lies behind it, so that a sky in use never shows half done.
+ */
+const SPLIT = 2;
 
 /** A world ray along other axes. */
 const turned = (ray: Node<'vec3'>, [x, y, z]: readonly Node<'vec3'>[]) => vec3(ray.dot(x), ray.dot(y), ray.dot(z));
@@ -169,7 +174,10 @@ export class SiteSky {
   /** Passes to each view: a volume takes several, and so does a softened sky, before the first of those. */
   private get passes(): number { return (this.site.trail || this.site.wind ? PASSES : 1) + (this.softened ? SOFT - 1 : 0); }
 
-  private all(): number[] { return Array.from({ length: FACES.length * this.passes }, (_, i) => i); }
+  /** Squares each view is drawn in. Where there are more than one, there is one pass. */
+  private get squares(): number { return this.softened || this.site.trail || this.site.wind ? 1 : SPLIT * SPLIT; }
+
+  private all(): number[] { return Array.from({ length: FACES.length * this.passes * this.squares }, (_, i) => i); }
 
   /** Sets the galaxy's uniforms for the sky from the hole, and draws it again if it shows otherwise by now. */
   look({ hole, home, galaxy, trail }: Site, visited: Moment['visited']): void {
@@ -293,7 +301,7 @@ export class SiteSky {
     this.soft.scissorTest = false;
   }
 
-  /** One pass of what waits, or all of it at once, and then their mean light. */
+  /** One step of what waits, or all of it at once, and then their mean light. */
   draw(pass: RunPass): void {
     if (!this.queue.length) return;
     const now = this.queue.splice(0, this.atOnce ? this.queue.length : 1);
@@ -310,9 +318,9 @@ export class SiteSky {
    * by their own layer, as if the camera looked there.
    */
   private drawPass(n: number): void {
-    const { renderer, camera, atlas, face, passes } = this, i = Math.floor(n / passes), { forward, right, up } = FACES[i];
+    const { renderer, camera, atlas, face, passes, squares } = this, each = passes * squares, i = Math.floor(n / each), { forward, right, up } = FACES[i];
     const [x, y] = faceCorner(i);
-    const softened = this.softened, lead = softened ? SOFT - 1 : 0, k = n % passes, m = k - lead;
+    const softened = this.softened, lead = softened ? SOFT - 1 : 0, square = squares > 1 ? n % each : 0, k = squares > 1 ? 0 : n % each, m = k - lead;
     face.right.value.set(...right); face.up.value.set(...up); face.forward.value.set(...forward);
     face.corner.value.set(x, y);
     if (softened && k <= lead) {
@@ -333,7 +341,8 @@ export class SiteSky {
     camera.size.value.set(FACE, FACE);
     camera.pixelAngle.value = (2 * FACE_SCALE) / FACE;
     atlas.viewport.set(x, y, FACE, FACE);
-    atlas.scissor.set(x, y, FACE, FACE);
+    const side = squares > 1 ? FACE / SPLIT : FACE;
+    atlas.scissor.set(x + (square % SPLIT) * side, y + Math.floor(square / SPLIT) * side, side, side);
     atlas.scissorTest = true;
     renderer.setRenderTarget(atlas);
     if (m === 0) {

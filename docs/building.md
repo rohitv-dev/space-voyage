@@ -73,7 +73,7 @@ A new shape parameter touches `world/galaxyShape.ts`, `render/galaxy/shapeUnifor
 
 ### A close pair of stars
 
-`world/closePair.ts`: a place with `pair` at the middle, which is listed, and two star places that orbit it by real seconds (`body.dwarf` draws one smooth, heated and drawn out). The stars speak only from close by (`speaksWithin`, `listedWithin: 0`). Keep their `orbit.within` under their distance apart, or the camera watching the pair is carried off. Check `tests/closePair.test.ts`.
+`world/closePair.ts`: a place with `pair` at the middle, which is listed, and two star places that orbit it by real seconds (`body.dwarf` draws one smooth, heated and drawn out; with a `tip` it is a larger star, and has a surface). `render/ripples` draws the pair's gravitational waves, an illustration. The stars speak only from close by (`speaksWithin`, `listedWithin: 0`). Keep their `orbit.within` under their distance apart, or the camera watching the pair is carried off. Check `tests/closePair.test.ts`.
 
 ### A planet or a moon
 

@@ -20,7 +20,7 @@ export const HER = { days: 1.700167499, separation: 6.6e9, inclination: 85.1, co
  * The gas that falls from the star's tip: how far it has swung ahead of the star, in radians, when it nears the disc, and
  * how much further it winds as it joins it, the way the disc turns. Imagined.
  */
-const BEND = 0.6, WRAP = 2.6;
+const BEND = 0.6, WRAP = 2.1;
 /**
  * The disc's swing: 35 days really, and as shown so many real seconds (chosen), since close by the clock runs at true
  * speed, at which it would stand still to the eye. It leans 20 degrees to the orbit and goes round against it (taken).
@@ -63,8 +63,9 @@ export function herculesX1(position: Position, sight: Vec3): { readonly companio
     about: 'The star that feeds Hercules X-1: about 2.2 Suns, drawn out towards it and hotter on the side that faces it.'
       + ' Its orbit is measured. Its gas falls from its tip onto the disc; that stream and its surface are imagined.',
     body: {
-      kind: 'star', colour: [0.78, 0.85, 1], seed: 1697, sun: position,
-      dwarf: { shine: 0.06, heated: 0.11, tip: HER.tip },
+      // Its far side is yellow-white, the face that the neutron star heats blue-white.
+      kind: 'star', colour: [1, 0.84, 0.62], seed: 1697, sun: position,
+      dwarf: { shine: 0.08, heated: 0.14, tip: HER.tip },
       // Its brightness from afar is from general knowledge.
       glow: { luminosity: luminosityOf(0), reach: 256 },
     },
@@ -114,6 +115,7 @@ export function streamPath(toStar: Vec3, normal: Vec3, up: Vec3, tip: number, en
     // Round the disc's pole, more and more as it comes in.
     const turn = WRAP * (end / r - (end / start)), c = Math.cos(turn);
     const way = add(add(scale(level, c), scale(cross(up, level), Math.sin(turn))), scale(up, dot(up, level) * (1 - c)));
-    return { at: scale(way, r), width: r * (0.006 + 0.014 * Math.exp(-10 * g)) + 0.045 * end };
+    // Broad where it pours from the star's tip, thinning as it falls.
+    return { at: scale(way, r), width: r * (0.012 + 0.075 * Math.exp(-7 * g)) + 0.04 * end };
   });
 }

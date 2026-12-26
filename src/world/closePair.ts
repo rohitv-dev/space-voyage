@@ -5,7 +5,7 @@
  */
 import { move, type Position } from '../space/frames';
 import { KM, PARSEC, SOLAR_RADIUS } from '../space/units';
-import { add, cross, normalize, scale, type Vec3 } from '../space/vec3';
+import { add, cross, dot, normalize, scale, type Vec3 } from '../space/vec3';
 import { luminosityOf } from './brightness';
 import { celestial, skyNorth } from './directions';
 import { ORBITS, orbitTo, type Orbiting } from './orbiting';
@@ -14,6 +14,8 @@ import { systemFrames } from './universe';
 
 /** Seconds, degrees between the orbit and the sky, parsecs from the Sun. */
 export const ZTF = { period: 414.7915, inclination: 84.15, parsecs: 2340, separation: 0.11218 * SOLAR_RADIUS } as const;
+/** Degrees above the orbit that a flight to the pair ends. */
+const ARRIVES = 27;
 /** In Suns. */
 const HOT = { mass: 0.61, radius: 0.01562 }, COOL = { mass: 0.21, radius: 0.0314 };
 
@@ -63,12 +65,14 @@ export function closePair(sunAt: Position) {
       dwarf: { shine: 0.06, heated: 0.14, stretch: 0.06 },
     });
 
-  const toSun = scale(sight, -1);
+  // Where a flight ends: round as the Sun is seen, but higher above the orbit, so that its waves are seen as spirals.
+  const toSun = scale(sight, -1), above = (ARRIVES * Math.PI) / 180;
+  const level = normalize(add(toSun, scale(normal, -dot(toSun, normal))));
+  const way = add(scale(level, Math.cos(above)), scale(normal, Math.sin(above)));
   const pair: Place = {
     name: 'ZTF J1539+5027', aliases: ['ZTF J1539', 'white dwarfs', 'double white dwarf'], origin: 'handcrafted', position,
     radius: ZTF.separation, closest: 0, axis: normal, faster: 1, pair: [hot, cool],
-    // Where the Sun would be seen, so that they hide each other.
-    arrival: { distance: 4, elevation: Math.PI / 2 - tilt, way: toSun },
+    arrival: { distance: 4, elevation: above, way },
     about: 'Two white dwarfs, about 78,000 km apart, that circle each other every 415 seconds.'
       + ' Sizes, heat, orbit and distance are measured; the surfaces are imagined.',
   };

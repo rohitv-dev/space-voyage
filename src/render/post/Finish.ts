@@ -29,6 +29,8 @@ export class Finish {
   private readonly screen: QuadMesh;
   /** The player's own change to the adapted exposure, as a factor. */
   readonly compensation = uniform(1);
+  /** What the surroundings take of it: below 1 closes the eye further than what is in view would. */
+  readonly shade = uniform(1);
   /** No adapting, while the picture is held still. */
   held = false;
 
@@ -60,7 +62,7 @@ export class Finish {
     const at = screenCoordinate.xy;
     material.colorNode = develop({
       light: textureLoad(this.target.texture, at.toIVec2()), glow: texture(this.up[0], screenUV),
-      exposure: storage(this.state, 'vec4').toReadOnly().element(uint(0)).x.mul(this.compensation), strength: GLOW, pixel: at, frame: float(this.frame),
+      exposure: storage(this.state, 'vec4').toReadOnly().element(uint(0)).x.mul(this.compensation).mul(this.shade), strength: GLOW, pixel: at, frame: float(this.frame),
     }) as unknown as Node<'vec3'>;
     this.screen = new QuadMesh(material);
   }

@@ -2,7 +2,7 @@ import {
   CustomBlending, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PlaneGeometry, Vector2, Vector3, Vector4,
   ZeroFactor, type Data3DTexture, type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
-import { mix, positionGeometry, sampler, screenCoordinate, texture3D, uniform, vec4 } from 'three/tsl';
+import { mix, positionGeometry, sampler, screenCoordinate, texture3D, uniform, vec4, vec3 } from 'three/tsl';
 import { cross, dot, normalize, scale, sub, type Vec3 } from '../../space/vec3';
 import { turnAt, turnedAxes } from '../../world/clock';
 import { axesAbout } from '../../world/directions';
@@ -110,8 +110,8 @@ export class BodiesLayer implements Layer {
     }));
     this.discs = { star: disc(star), earth: disc(earth), rock: disc(rock), io: disc(io), gas: clouded, world: other };
     this.dwarf = mesh(dwarf({
-      ray: cameraRay({ screen: screenCoordinate.xy.div(size), ...aim, scale }), forward: aim.forward,
-      toward, sun, colour, ball, pixelAngle, light: rings, stretch: this.stretch, tip: this.tip, hot: this.hot,
+      noise, s: sampler(noise), ray: cameraRay({ screen: screenCoordinate.xy.div(size), ...aim, scale }), forward: aim.forward,
+      toward, sun, pole: vec3(0, 1, 0), colour, ball, pixelAngle, light: rings, stretch: this.stretch, tip: this.tip, hot: this.hot,
     }));
     this.point = mesh(point({ pixel: screenCoordinate.xy, spot: this.spot, light: colour, softness: this.softness }));
   }
@@ -192,8 +192,8 @@ export class BodiesLayer implements Layer {
     if (body.kind === 'star') this.rings.value.set(body.face ?? 0, 0);
     if (body.dwarf) {
       this.rings.value.set(body.dwarf.shine, body.dwarf.heated ?? 0);
-      // With a tip there is no stretch, and the shader reads from it whether the two are joined.
-      this.stretch.value = body.dwarf.joined ? 1 : body.dwarf.stretch ?? 0;
+      // With a tip there is no stretch, and the shader reads from it how the two are joined.
+      this.stretch.value = body.dwarf.joined ?? body.dwarf.stretch ?? 0;
       this.tip.value = body.dwarf.tip ?? 0;
       this.hot.value.set(...(body.dwarf.hot ?? [0.66, 0.79, 1]), body.dwarf.bands ?? 0);
     }
