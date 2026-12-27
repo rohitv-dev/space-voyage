@@ -13,7 +13,7 @@ import type { Destinations } from './Destinations';
 import { HeartButton } from './HeartButton';
 import { Help } from './help';
 import { Hints } from './hints';
-import { keyAction, listenForKeys } from './keys';
+import { browsersKey, keyAction, listenForKeys } from './keys';
 import { isDark, UNSEEN } from '../game/lookedAt';
 import { Markers } from './Markers';
 import { Gestures, listenToPointer } from './pointer';
@@ -151,9 +151,10 @@ export class Controls {
     this.home = new HomeView(element('#home'));
     // Any key ends light speed, except in photo mode. Heard first, before a panel keeps it to itself. Its own key and
     // button toggle it, those that change its multiple leave it on, and so does Shift, which types + on some keyboards.
+    // Keys meant for the browser or the system leave it on too.
     addEventListener('keydown', (event) => {
       const action = keyAction(event);
-      const own = action === 'light' || action === 'lightSlower' || action === 'lightFaster' || event.key === 'Shift'
+      const own = action === 'light' || action === 'lightSlower' || action === 'lightFaster' || event.key === 'Shift' || browsersKey(event)
         || (this.bar.lightButtons.includes(event.target as HTMLElement) && (event.code === 'Space' || event.key === 'Enter'));
       this.keyEnded = !game.photographing() && voyage.atLightSpeed && !event.repeat && !own;
       if (this.keyEnded) voyage.stop();

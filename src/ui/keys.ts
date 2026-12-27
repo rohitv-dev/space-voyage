@@ -25,6 +25,14 @@ export function keyAction({ code, key = '', repeat, ctrlKey, metaKey, altKey }: 
   return Object.hasOwn(TYPED, key) ? TYPED[key as keyof typeof TYPED] : undefined;
 }
 
+/**
+ * A key pressed for the browser or the system, not the game: Tab, a bare modifier, any shortcut, or a screenshot.
+ * AltGraph is named, as it need not come with Ctrl or Alt.
+ */
+export function browsersKey({ key, ctrlKey, metaKey, altKey }: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>): boolean {
+  return ctrlKey || metaKey || altKey || ['Tab', 'Control', 'Alt', 'AltGraph', 'Meta', 'PrintScreen'].includes(key);
+}
+
 export function listenForKeys(actions: Record<KeyAction, () => void>): void {
   addEventListener('keydown', (event) => {
     const action = keyAction(event);

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { flightInput } from '../src/flight/input';
 import { guarded } from '../src/ui/actions';
 import { Hints, type Moment } from '../src/ui/hints';
-import { keyAction } from '../src/ui/keys';
+import { browsersKey, keyAction } from '../src/ui/keys';
 import { placeWords, type Rect } from '../src/ui/placing';
 import { Gestures, type Click, type Sample } from '../src/ui/pointer';
 import { Seen } from '../src/ui/seen';
@@ -162,6 +162,13 @@ describe('keys', () => {
     expect(['KeyF', 'KeyB', 'KeyL', 'Escape', 'KeyM', 'KeyP', 'KeyG', 'KeyH', 'KeyW'].map((code) => key(code)))
       .toEqual(['flyOrStop', 'blackHole', 'field', 'escape', 'destinations', 'performance', 'quality', 'help', undefined]);
     for (const held of ['repeat', 'ctrlKey', 'metaKey', 'altKey']) expect(key('KeyF', { [held]: true })).toBeUndefined();
+  });
+
+  it('know a key meant for the browser or the system', () => {
+    const own = (name: string, held: object = {}) => browsersKey({ key: name, ctrlKey: false, metaKey: false, altKey: false, ...held });
+    for (const name of ['Tab', 'Control', 'Alt', 'AltGraph', 'Meta', 'PrintScreen']) expect(own(name)).toBe(true);
+    for (const held of ['ctrlKey', 'metaKey', 'altKey']) expect(own('-', { [held]: true })).toBe(true);
+    for (const name of ['f', 'w', ' ', 'Enter', 'Escape', 'ArrowUp']) expect(own(name)).toBe(false);
   });
 
   it('answer to the letter typed, but not where the key flies or opens a panel', () => {

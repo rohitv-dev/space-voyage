@@ -178,9 +178,9 @@ export class Sound {
   }
 
   private build(): Parts {
-    // An iPhone's silent switch would otherwise mute it.
+    // An iPhone's silent switch mutes it, and the player's own music plays on beside it.
     const session = typeof navigator === 'undefined' ? undefined : (navigator as { audioSession?: { type: string } }).audioSession;
-    if (session) session.type = 'playback';
+    if (session) session.type = 'ambient';
     const context = this.makeContext();
     // Only the loudest moments reach the limiter.
     const limit = context.createDynamicsCompressor();

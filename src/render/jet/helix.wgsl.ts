@@ -99,7 +99,7 @@ fn traceHelix(
         let s = far / size;
         // When it left, in turns: clumps, which fade where the pixels cannot part them.
         let left = 6.2831853 * (helix.y - far / helix.z);
-        let parted = smoothstep(3.0 * pixel * t, 8.0 * pixel * t, 0.2 * helix.z);
+        let parted = smoothstep(3.0 * pixel * max(t, 1e-6), 8.0 * pixel * max(t, 1e-6), 0.2 * helix.z);
         let clumps = 1.0 + 0.75 * parted * sin(5.0 * left) * sin(3.0 * left + 1.3);
         let along = 0.35 + 1.4 / (1.0 + far / (0.3 * helix.z));
         let ends = smoothstep(shape.z, 4.0 * shape.z, far) * (1.0 - smoothstep(0.6, 1.0, s));
