@@ -15,6 +15,7 @@ import { ORBITS_MOVE } from '../world/orbiting';
 import { glimpse, glimpseHole } from '../world/glimpse17775';
 import { cartwheel, hoag } from '../world/ringGalaxies';
 import { wayTo } from '../world/clock';
+import { featuresOf } from '../world/starLook';
 
 /** A fixed view of a place. Distance is in its radii, angles in degrees. */
 export interface Shot {
@@ -156,6 +157,19 @@ function besidePele(): Shot {
   };
 }
 
+/** The first spot group and the first prominence of the Sun, at time 0 of the clock. */
+const solarFeatures = featuresOf(sun.body!.look!);
+const [spot] = solarFeatures.groups[0], [arch] = solarFeatures.prominences;
+
+/** Low by the Sun's first prominence, so that it stands on the rim ahead. */
+function alongLimb(): Shot {
+  const distance = 1.22, edge = Math.acos(1 / distance), at = wayTo(sun, arch.latitude, arch.longitude, 0);
+  const aside = normalize(cross(sun.axis!, at)), a = edge + 0.02;
+  const up = mix(at, Math.cos(a), aside, Math.sin(a));
+  const level = normalize(sub(at, scale(up, dot(at, up))));
+  return { place: sun, clock: 0, distance, elevation: 0, yaw: 0, pitch: 0, fov: 50, over: { up, ahead: mix(level, Math.cos(edge - 0.05), up, -Math.sin(edge - 0.05)) } };
+}
+
 /** Directions to measure a place from: its pole, the way to walk out from it, and the way round. */
 export function basis(place?: Place): [Vec3, Vec3, Vec3] {
   if (!place?.axis) return [[0, 1, 0], [0, 0, 1], [1, 0, 0]];
@@ -269,7 +283,12 @@ export const shots = {
   'io-night': { place: planet('Io'), distance: 3.6, elevation: 10, round: 160, yaw: 0, pitch: 0, fov: 46 },
   mars: { place: planet('Mars'), distance: 2, elevation: 8, round: 60, yaw: 0, pitch: 0, fov: 50 },
   saturn: { place: planet('Saturn'), distance: 6, elevation: 14, round: 50, yaw: 0, pitch: 0, fov: 50 },
-  sun: { place: sun, distance: 700, elevation: 10, yaw: 12, pitch: 0, fov: 50 },
+  /** The Sun as a flight ends, close over a spot group, along its rim by a prominence, far off, and as a speck. */
+  sun: { ...besideSmall(sun, 6, wayTo(sun, spot.latitude * 0.3, spot.longitude + 25, 0)), clock: 0 },
+  'sun-close': { ...besideSmall(sun, 1.35, wayTo(sun, spot.latitude - 4, spot.longitude, 0)), clock: 0 },
+  'sun-limb': alongLimb(),
+  'sun-far': { ...besideSmall(sun, 40, wayTo(sun, spot.latitude * 0.3, spot.longitude + 25, 0)), clock: 0 },
+  'sun-speck': { place: sun, distance: 700, elevation: 10, yaw: 12, pitch: 0, fov: 50 },
   /** The night sky towards the centre of the galaxy, from beyond Neptune. */
   'milky-way-inside': { place: sun, distance: 12000, elevation: 30, look: milkyWay, yaw: 0, pitch: 0, fov: 80 },
   /** The same sky in the other direction, where the galaxy is thin. */

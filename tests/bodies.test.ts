@@ -7,6 +7,7 @@ import { AU, LIGHT_YEAR } from '../src/space/units';
 import { add, cross, dot, length, normalize, scale, type Vec3 } from '../src/space/vec3';
 import { earth, moon, solar, sun } from '../src/world/handcrafted';
 import type { Place } from '../src/world/types';
+import { flareAt } from '../src/world/starLook';
 import { lens, pixelAngle } from './setup';
 
 
@@ -197,5 +198,19 @@ describe('the disc that hides what lies behind', () => {
   it('is nothing while every ball is still fading in', () => {
     expect(hidingDisc([one(2, 0.99)])).toBeUndefined();
     expect(hidingDisc([])).toBeUndefined();
+  });
+});
+
+describe("a star's flares", () => {
+  it('swell and fade with no flash, however long one watches', () => {
+    const look = sun.body!.look!;
+    let before = flareAt(look, 5, 0).strength, brightest = 0;
+    for (let t = 0.1; t < 7200; t += 0.1) {
+      const { strength } = flareAt(look, 5, t);
+      expect(Math.abs(strength - before)).toBeLessThan(0.02);
+      brightest = Math.max(brightest, strength);
+      before = strength;
+    }
+    expect(brightest).toBeGreaterThan(0.5);
   });
 });

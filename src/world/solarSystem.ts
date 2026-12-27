@@ -9,6 +9,7 @@ import { KEELER } from './saturnRings';
 import { axesAbout, celestial } from './directions';
 import { moonAt } from './moon';
 import type { Body, Place, Storm } from './types';
+import type { StarLook } from './starLook';
 
 /** How far Earth's equator leans from its orbit, in degrees, in the year 2000. */
 const OBLIQUITY = 23.4393;
@@ -83,6 +84,16 @@ function moonOffset(days: number): Vec3 {
   return onOrbit(longitude - (1.396971 * days) / 36525, distance, latitude);
 }
 
+/** The Sun as cameras that look at it see it: granules of 1000 km, a few spot groups, turning in 25 to 34 days. */
+const SUN_LOOK: StarLook = {
+  seed: 7, temperature: 5772, granule: 1000 / 695700, spots: 0.75, prominences: 5, height: 0.2, activity: 1, turn: [25, 34],
+  // Gold with an orange-red rim, as it is known from pictures, rather than the near white of its temperature.
+  colours: {
+    pale: [1, 0.81, 0.62], deep: [1, 0.14, 0.018], rim: [0.11, 0.045, 0.02], gas: [1, 0.08, 0.075], corona: [1, 0.92, 0.8],
+    loop: [1, 0.85, 0.5], flare: [1, 0.75, 0.35], under: [0.85, 0.56, 0.33],
+  },
+};
+
 /** Builds the Sun, its planets and the Moon around a position in the galaxy. */
 export function solarSystem(at: Position): { frame: Frame; sun: Place; earth: Place; moon: Place; saturn: Place; daphnis: Place; places: Place[] } {
   const frame = createFrame('system', AU, 1e5, at);
@@ -91,7 +102,7 @@ export function solarSystem(at: Position): { frame: Frame; sun: Place; earth: Pl
   const sun: Place = {
     name: 'The Sun', aliases: ['Sol'], origin: 'handcrafted', position: sunAt, radius: 695700 * KM, closest: 1.3, axis: ECLIPTIC_POLE,
     arrival: { distance: 6, elevation: 0.1 }, about: 'Our star.', faster: FASTER,
-    body: { kind: 'star', colour: [1, 0.86, 0.7], seed: 1, glow: { luminosity: SUN, reach: 64 } },
+    body: { kind: 'star', colour: [1, 0.86, 0.7], seed: 1, glow: { luminosity: SUN, reach: 64 }, look: SUN_LOOK },
   };
   const planets = PLANETS.map((p, i): Place => {
     // The frame's origin is what moves.

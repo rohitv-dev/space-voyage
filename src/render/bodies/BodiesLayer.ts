@@ -1,8 +1,8 @@
 import {
-  CustomBlending, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PlaneGeometry, Vector2, Vector3, Vector4,
+  CustomBlending, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PlaneGeometry, SrcAlphaFactor, Vector2, Vector3, Vector4,
   ZeroFactor, type Data3DTexture, type Node, type RenderTarget, type WebGPURenderer,
 } from 'three/webgpu';
-import { mix, positionGeometry, sampler, screenCoordinate, texture3D, uniform, vec4, vec3 } from 'three/tsl';
+import { mix, positionGeometry, sampler, screenCoordinate, texture, texture3D, uniform, vec4, vec3 } from 'three/tsl';
 import { cross, dot, normalize, scale, sub, type Vec3 } from '../../space/vec3';
 import { turnAt, turnedAxes } from '../../world/clock';
 import { axesAbout } from '../../world/directions';
@@ -18,6 +18,8 @@ import { gas } from './gas.wgsl';
 import { io } from './io.wgsl';
 import { rock } from './rock.wgsl';
 import { point, star } from './star.wgsl';
+import { sunLight, sunVeil } from './sun.wgsl';
+import { sunShares, SunValues } from './SunValues';
 import { world } from './worlds.wgsl';
 import { character, hidingDisc, visibleBodies, type Box, type HidingDisc, type Shown } from './visible';
 
@@ -67,6 +69,12 @@ export class BodiesLayer implements Layer {
   private readonly tip = uniform(0);
   private readonly hot = uniform(new Vector4());
   private readonly point: Mesh;
+  /** For a star with a look, in place of discs.star once it is large enough to show it. */
+  private readonly detailed: Mesh;
+  /** Drawn after it, into the frame's alpha alone: how much glow may show there. */
+  private readonly veil: Mesh;
+  private readonly values = new SunValues();
+  private seconds = 0;
   private readonly natures = new WeakMap<Place, Nature>();
   /** Three.js wants one, though the shader places everything itself. */
   private readonly unused = new OrthographicCamera();
@@ -113,12 +121,22 @@ export class BodiesLayer implements Layer {
       noise, s: sampler(noise), ray: cameraRay({ screen: screenCoordinate.xy.div(size), ...aim, scale }), forward: aim.forward,
       toward, sun, pole: vec3(0, 1, 0), colour, ball, pixelAngle, light: rings, stretch: this.stretch, tip: this.tip, hot: this.hot,
     }));
+    const { table, rim, face, gas: flames, corona, loop, flare, under, counts, look, activity, time } = this.values;
+    this.detailed = mesh(sunLight({
+      noise, s: sampler(noise), table: texture(table), ray: cameraRay({ screen: screenCoordinate.xy.div(size), ...aim, scale }), forward: aim.forward,
+      toward, colour, seed, ball, pixelAngle, rim, face, gas: flames, coronaTone: corona, loopTone: loop, flareTone: flare, underTone: under, counts, look, activity, time,
+    }));
+    this.veil = mesh(sunVeil({
+      ray: cameraRay({ screen: screenCoordinate.xy.div(size), ...aim, scale }), forward: aim.forward, toward, ball, pixelAngle, shares: this.values.shares,
+    }));
+    const alpha = this.veil.material as MeshBasicNodeMaterial;
+    [alpha.blendSrc, alpha.blendDst, alpha.blendSrcAlpha, alpha.blendDstAlpha] = [ZeroFactor, OneFactor, ZeroFactor, SrcAlphaFactor];
     this.point = mesh(point({ pixel: screenCoordinate.xy, spot: this.spot, light: colour, softness: this.softness }));
   }
 
   prepare(target: RenderTarget): Promise<unknown> {
     this.renderer.setRenderTarget(target);
-    const draws = [this.point, this.dwarf, ...Object.values(this.discs)].map((mesh) => this.renderer.compileAsync(mesh, this.unused));
+    const draws = [this.point, this.dwarf, this.detailed, this.veil, ...Object.values(this.discs)].map((mesh) => this.renderer.compileAsync(mesh, this.unused));
     this.renderer.setRenderTarget(null);
     return Promise.all(draws);
   }
@@ -137,6 +155,7 @@ export class BodiesLayer implements Layer {
 
   update({ pose, places, visited, seconds, clock, step }: Moment): Presence {
     this.clock = clock;
+    this.seconds = seconds;
     const most = this.cut || step < 0 ? 1 : step / EASING, { value } = this.ground;
     value.set(ease(value.x, this.goal.x, most), ease(value.y, this.goal.y, most));
     this.cut = false;
@@ -164,7 +183,7 @@ export class BodiesLayer implements Layer {
     });
   }
 
-  private drawDisc({ place, body, toward, distance, sun, disc }: Shown, box: Box): void {
+  private drawDisc({ place, body, toward, distance, pixels, sun, disc }: Shown, box: Box): void {
     let nature = this.natures.get(place);
     if (!nature) this.natures.set(place, (nature = natureOf(place)));
     // Everything is turned to the body's own axes here, so the shader never needs to.
@@ -197,7 +216,11 @@ export class BodiesLayer implements Layer {
       this.tip.value = body.dwarf.tip ?? 0;
       this.hot.value.set(...(body.dwarf.hot ?? [0.66, 0.79, 1]), body.dwarf.bands ?? 0);
     }
-    this.render(body.dwarf ? this.dwarf : this.discs[body.kind], box);
+    // In window pixels, as the other handovers go by.
+    const across = pixels / Math.sqrt(this.density), detailed = body.look && sunShares(across)[0] > 0;
+    if (detailed) this.values.describe(body.look!, across, this.clock, this.seconds);
+    this.render(body.dwarf ? this.dwarf : detailed ? this.detailed : this.discs[body.kind], box);
+    if (detailed) this.render(this.veil, box);
   }
 
   /** The shader takes the ground's own colour, not that of the soft point, which has the starlight in it. */

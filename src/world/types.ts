@@ -6,6 +6,7 @@ import type { Nebula } from './nebula';
 import type { NeutronStar } from './neutronStars';
 import type { Jet } from './quasar';
 import type { Orbiting } from './orbiting';
+import type { StarLook } from './starLook';
 import type { Wind } from './wind';
 import type { TrailShape } from './runaway';
 
@@ -103,6 +104,8 @@ export interface Body {
    * one seen large keeps its colour.
    */
   readonly face?: number;
+  /** A star with granules, spots, prominences and a corona, drawn by sun.wgsl.ts from far enough in. */
+  readonly look?: StarLook;
   readonly seed: number;
   /**
    * A star drawn smooth: a white dwarf, or one drawn out by its partner. shine: the light of its surface in those of a usual star. heated: added
