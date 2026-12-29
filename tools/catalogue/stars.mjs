@@ -2,7 +2,9 @@
 // Run: node tools/catalogue/stars.mjs <hyg.csv.gz>
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { decodeSpectrum, encodeSpectrum } from '../../src/world/catalogue/spectral.ts';
 import { halfMagnitudes, table, writeColumns, writeList } from './common.mjs';
+import { spectrumOf } from './spectrum.mjs';
 
 const LY_PER_PARSEC = 3.26156;
 /** Light-years within which two stars are shown as one. */
@@ -113,6 +115,16 @@ for (const row of rows) {
   const place = typeOf(row.spect);
   star.colour = row.ci !== '' ? Number(row.ci) : place === undefined ? 0.6 : between(COLOURS, place);
   if (row.ci === '') colourGuessed++;
+  const spectrum = spectrumOf(row.spect);
+  star.spectrum = encodeSpectrum(spectrum);
+  // Every O and B class must be in the table of codes.
+  if (spectrum?.letter === 'O' || spectrum?.letter === 'B') {
+    const back = decodeSpectrum(star.spectrum);
+    const luminosity = spectrum.luminosity === 'Ia0' ? 'Ia' : spectrum.luminosity;
+    if (back?.letter !== spectrum.letter || back.subtype !== spectrum.subtype || back.luminosity !== luminosity) {
+      throw new Error(`No code for the spectral type ${row.spect} of star ${id}`);
+    }
+  }
   found.push(star);
 }
 
@@ -152,12 +164,14 @@ writeColumns('stars.bin', 'SVST', count, [
   ['u32', (i) => kept[i].hip],
   ['u32', (i) => kept[i].hd],
   ['u8', (i) => kept[i].uncertain],
+  ['u8', (i) => kept[i].spectrum],
 ]);
 const named = kept.filter((star) => star.names.length);
 writeList('star-names.json', named.map((star) => [star.id, ...star.names]));
 
 estimated = kept.filter((star) => star.uncertain).length;
 console.log(`read ${rows.length}, kept ${count}, named ${named.length}, distance estimated ${estimated}, colour filled in ${colourGuessed}`);
+console.log(`spectral class known ${kept.filter((star) => star.spectrum).length}`);
 console.log('left out:', left);
 const apparent = (star) => star.magnitude + 5 * Math.log10(Math.hypot(...star.at) / LY_PER_PARSEC) - 5;
 halfMagnitudes('apparent visual magnitude', kept.map(apparent));

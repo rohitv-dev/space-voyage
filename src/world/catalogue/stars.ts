@@ -6,11 +6,13 @@ import { handcrafted, milkyWayFrame, sunPosition } from '../handcrafted';
 import { starTint } from '../imagined';
 import { starFrame } from '../solarSystem';
 import { STAR_SIZES } from '../starCells';
+import { hotStar } from '../starLook';
 import type { CatalogueEntry, Place } from '../types';
 import { CatalogueBlocks } from './blocks';
 import { NameIndex, type Reading } from './names';
 import type { StarCatalogue } from './read';
 import { RealObjects } from './real';
+import { decodeSpectrum } from './spectral';
 
 /** Always in the list of destinations. */
 const FEATURED = ['Sirius', 'Betelgeuse', 'Rigel', 'Polaris', 'Alcyone'];
@@ -27,7 +29,7 @@ function withoutByHand(all: StarCatalogue): StarCatalogue {
   };
   return {
     count: keep.length, at: pick(all.at, 3), magnitude: pick(all.magnitude), colour: pick(all.colour), id: pick(all.id),
-    hip: pick(all.hip), hd: pick(all.hd), uncertain: pick(all.uncertain), names: all.names,
+    hip: pick(all.hip), hd: pick(all.hd), uncertain: pick(all.uncertain), spectrum: pick(all.spectrum), names: all.names,
   };
 }
 
@@ -81,25 +83,31 @@ export class RealStars extends RealObjects {
     return [...(names.get(id[i]) ?? []), ...numbers, `HYG ${id[i]}`];
   }
 
+  /** Its look and radius, if it is one drawn in detail. */
+  private detailed(i: number): ReturnType<typeof hotStar> {
+    const { magnitude, colour, id, uncertain, spectrum } = this.catalogue;
+    return hotStar({ magnitude: magnitude[i], colour: colour[i], spectrum: decodeSpectrum(spectrum[i]), seed: id[i], uncertain: !!uncertain[i] });
+  }
+
   protected entry(i: number): CatalogueEntry {
     const { at, magnitude, colour, id } = this.catalogue;
     const [name, ...aliases] = this.namesOf(i);
     const from: Vec3 = [at[3 * i], at[3 * i + 1], at[3 * i + 2]];
     return {
       name, aliases, origin: 'catalogue', position: { frame: milkyWayFrame, offset: add(sunPosition.offset, from) },
-      radius: starRadius(magnitude[i], colour[i]) * SOLAR_RADIUS, closest: 1.3, catalogue: { kind: 'star', key: id[i] },
+      radius: (this.detailed(i)?.radius ?? starRadius(magnitude[i], colour[i])) * SOLAR_RADIUS, closest: 1.3, catalogue: { kind: 'star', key: id[i] },
     };
   }
 
   place(key: number | string): Place {
     const i = this.blocks.indexOf(key), entry = this.entry(i), found = this.blocks.found(key)!;
-    const guessed = this.catalogue.uncertain[i];
+    const guessed = this.catalogue.uncertain[i], look = this.detailed(i)?.look;
     return {
       ...entry, position: starFrame(entry.position), arrival: { distance: 6, elevation: 0.1 },
       about: guessed ? 'A real star. Its distance is uncertain, and its surface imagined.' : 'A real star. Its surface is imagined.',
       body: {
         kind: 'star', colour: starTint(heatOf(this.catalogue.colour[i])), seed: this.catalogue.id[i],
-        glow: { luminosity: this.luminosity[i], reach: found.reach },
+        glow: { luminosity: this.luminosity[i], reach: found.reach }, look,
       },
     };
   }

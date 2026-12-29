@@ -80,7 +80,7 @@ export function readOptions(address: string): Options {
   };
   const adjusted = Object.fromEntries((['distance', 'elevation', 'round', 'yaw', 'pitch', 'fov'] as const).filter((k) => query.has(k)).map((k) => [k, number(k)]));
   const shot = pick<Record<ShotName, Shot>>(shots, 'shot', 'earth');
-  const beside = query.get('beside'), rare = query.get('rare');
+  const beside = query.get('beside') ?? shot.named ?? null, rare = query.get('rare');
   if (rare !== null && !RARE_IDS.includes(rare)) throw new Error(`Unknown rare "${rare}". Known: ${RARE_IDS.join(', ')}`);
   const view = (place: Place) => {
     // A galaxy, its black hole or a rare thing is seen as a flight to it ends.

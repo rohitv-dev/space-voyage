@@ -13,6 +13,8 @@ const SURFACE = 20;
  * Close up, where the exposure is at its limit all the same, it may keep less, and its red glow stays in bounds.
  */
 const DEEPENS = [45, 180] as const, KEPT = 0.75;
+/** The Sun's powers of limb darkening (StarLook.darkening). */
+const DARKENING = [1, 1.35, 1.6] as const;
 /** The shares of the frame's glow that show over the disc and beside it, once the colour is deep (sun.wgsl.ts, veil). */
 const GLOW_OVER = 0.04, GLOW_BESIDE = 0.2;
 
@@ -26,6 +28,10 @@ export class SunValues {
   private readonly data = new Float32Array(8 * (MOST_GROUPS + MOST_PROMINENCES));
   readonly table = new DataTexture(this.data, 2, MOST_GROUPS + MOST_PROMINENCES, RGBAFormat, FloatType);
   readonly rim = uniform(new Vector3());
+  /** StarLook.darkening. */
+  readonly power = uniform(new Vector3());
+  /** StarLook's grain, mottle, streamers and wind. */
+  readonly made = uniform(new Vector4());
   /** The colour, and the share of the disc's light that is kept. */
   readonly face = uniform(new Vector4());
   readonly gas = uniform(new Vector3());
@@ -73,14 +79,17 @@ export class SunValues {
     this.counts.value.set(groups.length, prominences.length, flare.group, flare.strength);
     this.look.value.set(look.granule, ...sunShares(pixels), spinAt(look, SURFACE, clock));
     this.rim.value.set(...colours.rim);
-    const deep = smooth(...DEEPENS, pixels), [r, g, b] = colours.pale.map((pale, i) => pale * (colours.deep[i] / pale) ** deep);
-    this.face.value.set(r, g, b, 1 + (KEPT - 1) * deep);
+    this.power.value.set(...(look.darkening ?? DARKENING));
+    this.made.value.set(look.grain ?? 1, look.mottle ?? 0, look.streamers ?? 1, look.wind ?? 0);
+    const deep = smooth(...DEEPENS, pixels), turned = deep * (look.deepens ?? 1);
+    const [r, g, b] = colours.pale.map((pale, i) => pale * (colours.deep[i] / pale) ** turned);
+    this.face.value.set(r, g, b, 1 + ((look.kept ?? KEPT) - 1) * deep);
     this.gas.value.set(...colours.gas);
     this.corona.value.set(...colours.corona);
     this.loop.value.set(...colours.loop);
     this.flare.value.set(...colours.flare);
     this.under.value.set(...colours.under);
-    this.shares.value.set(1 + (GLOW_OVER - 1) * deep, 1 + (GLOW_BESIDE - 1) * deep);
+    this.shares.value.set(1 + (GLOW_OVER - 1) * deep, (1 + (GLOW_BESIDE - 1) * deep) * (look.spill ?? 1));
     this.activity.value = look.activity;
     this.time.value = seconds % 3600;
   }

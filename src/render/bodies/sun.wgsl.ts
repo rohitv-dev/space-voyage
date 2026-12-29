@@ -46,14 +46,38 @@ fn granules(x: vec3f, time: f32) -> f32 {
   return (0.55 + 0.45 * lane) * (1.15 - 0.35 * first) * (0.8 + 0.4 * warmth) / 0.772;
 }
 
+// The face of a hot star (StarLook.mottle), as a brightness around 1: broad patches of the convection far below, which
+// slowly form and fade, broad waves of a pulsation passing over them, and close up a finer unevenness. Each moves round
+// a small ring or runs whole waves an hour, so that all comes back where time starts again, and none is finer than
+// the pixels.
+fn swell(noise: texture_3d<f32>, s: sampler, q: vec3f, grain: f32, seed: vec3f, time: f32) -> f32 {
+  let a = hourly(time) * 36.0;
+  let drift = 0.14 * vec3f(sin(a), cos(a), sin(a + 2.0));
+  let bend = detail(noise, s, q * 0.6 + seed.zxy + drift.yzx, 0.6 * grain);
+  let great = detail(noise, s, q * 0.85 + bend.xyz * 0.3 + seed + drift, 0.85 * grain);
+  let lesser = detail(noise, s, TURN * q * 1.9 + bend.yzw * 0.3 + seed.yzx - drift, 1.9 * grain);
+  let wave = sin(dot(q, vec3f(4.1, 2.3, -1.7)) + hourly(time) * 83.0 + seed.x * WHOLE_TURN)
+    + sin(dot(q, vec3f(-2.2, 3.9, 2.8)) - hourly(time) * 61.0) + sin(dot(q, vec3f(1.4, -2.6, 4.4)) + hourly(time) * 47.0);
+  var v = 1.0 + 0.8 * great.x + 0.55 * lesser.y + 0.022 * wave;
+  // Comes in as the camera nears.
+  let close = 1.0 - smoothstep(0.0015, 0.005, grain);
+  if (close > 0.0) {
+    let fine = detail(noise, s, TURN * TURN * q * 5.0 + bend.xyz * 0.6 + seed + 2.0 * drift, 5.0 * grain);
+    let finer = detail(noise, s, TURN * q * 13.0 + fine.xyz * 0.25 + seed.zxy - 3.0 * drift, 13.0 * grain);
+    let finest = detail(noise, s, q * 42.0 + finer.xyz * 0.3 + seed.yzx + 4.0 * drift, 42.0 * grain);
+    v += close * (0.18 * fine.y + 0.18 * finer.x + 0.16 * finest.z);
+  }
+  return v;
+}
+
 // light, and how much of a spot lies here, 0..1.
 struct Face { light: vec3f, spot: f32 }
 
 // The surface. p: on the ball along the body's axes. q: the same, turned back with the surface.
-fn sunFace(noise: texture_3d<f32>, s: sampler, table: texture_2d<f32>, p: vec3f, q: vec3f, facing: f32, grain: f32, colour: vec3f, seed: vec3f, rim: vec3f, face: vec4f, counts: vec4f, look: vec4f, time: f32, flareTone: vec3f) -> Face {
+// made: the strengths of the grains and of the broad unevenness, of the streamers and of the wind (StarLook).
+fn sunFace(noise: texture_3d<f32>, s: sampler, table: texture_2d<f32>, p: vec3f, q: vec3f, facing: f32, grain: f32, colour: vec3f, seed: vec3f, rim: vec3f, power: vec3f, face: vec4f, counts: vec4f, look: vec4f, made: vec4f, time: f32, flareTone: vec3f) -> Face {
   // The limb. face: the colour of the middle, and in w the share of today's mean light that the disc keeps, as the
   // exposure meters it.
-  let power = vec3f(1.0, 1.35, 1.6);
   let mean = rim + (1.0 - rim) * 2.0 / (2.0 + power);
   let before = colour * (1.0 - vec3f(0.42, 0.56, 0.72) / 3.0) * STAR_LIGHT * 1.15;
   let weight = vec3f(0.35, 0.5, 0.15);
@@ -79,13 +103,13 @@ fn sunFace(noise: texture_3d<f32>, s: sampler, table: texture_2d<f32>, p: vec3f,
   }
   let fineness = look.x / grain; // drawn pixels across a granule
   let shows = smoothstep(1.6, 3.2, fineness);
-  if (shows > 0.0) {
+  if (shows > 0.0 && made.x > 0.0) {
     let warp = detail(noise, s, q * 70.0 + seed, 0.0);
     bright *= 1.0 + shows * 0.85 * (granules(q / look.x + warp.xyz * 1.6, time) - 1.0);
   }
   // Bright patches, seen mostly towards the rim.
   bright += 0.28 * lanes * edge * edge * near;
-
+  if (made.x < 1.0) { bright = 1.0 + (bright - 1.0) * made.x; }
   var flare = vec3f(0.0);
   for (var i = 0; i < i32(counts.x); i++) {
     let lead = textureLoad(table, vec2i(0, i), 0);
@@ -142,7 +166,13 @@ fn sunFace(noise: texture_3d<f32>, s: sampler, table: texture_2d<f32>, p: vec3f,
     }
   }
   // Hotter gas is yellower, cooler redder.
-  return Face(tint * limb * pow(vec3f(clamp(bright, 0.2, 2.2)), vec3f(0.8, 1.35, 2.0)) * stain + flare, spotted);
+  var light = tint * limb * pow(vec3f(clamp(bright, 0.2, 2.2)), vec3f(0.8, 1.35, 2.0)) * stain + flare;
+  // But on a hot star what is darker is a deeper blue, and what is brighter nearer to white.
+  if (made.y > 0.0) {
+    let v = 1.0 + made.y * (swell(noise, s, q, grain, seed, time) - 1.0);
+    light *= pow(vec3f(clamp(v, 0.55, 1.5)), vec3f(1.6, 1.25, 0.8));
+  }
+  return Face(light, spotted);
 }
 
 // The span of a ray within a ball, no nearer than the camera and no further than most.
@@ -362,12 +392,32 @@ fn corona(noise: texture_3d<f32>, s: sampler, angle: f32, distance: f32, way: ve
   let tail = pale * STAR_LIGHT * 0.012 * pow(clamp(gas, 0.0, 1.0), 1.4) * fade * streamer * streamer * streamer * clamp(1.0 + 1.0 * rays.y, 0.5, 1.5);
   return inner + tail;
 }
+
+// Round a hot star in place of streamers: a soft glow, and in it a very faint wind drifting outwards, both imagined.
+// Two copies of broad noise take turns, each fading in and out as it moves, so that nothing jumps.
+fn windGlow(noise: texture_3d<f32>, s: sampler, angle: f32, distance: f32, way: vec3f, seed: vec3f, pale: vec3f, time: f32) -> vec3f {
+  let gas = (3.14159265 - angle) / (3.14159265 * max(distance * sin(angle), 1e-3));
+  let fade = smoothstep(1.0 / ${wgslNumber(CORONA)}, 0.5, gas);
+  if (fade <= 0.0) { return vec3f(0.0); }
+  let near = clamp(gas, 0.0, 1.0);
+  let out = 1.0 / max(gas, 1.0 / ${wgslNumber(CORONA)});
+  var flow = 0.0;
+  for (var i = 0; i < 2; i++) {
+    let phase = fract(time / 40.0 + 0.5 * f32(i));
+    let at = way * (1.1 + 0.35 * (out - 2.0 * phase)) + seed + f32(i) * vec3f(0.37, 0.59, 0.71);
+    flow += detail(noise, s, at, 0.0).x * (1.0 - abs(2.0 * phase - 1.0));
+  }
+  let streaks = clamp(1.0 + 1.1 * flow, 0.7, 1.3);
+  // Thinner still from close by, where it would lie over the whole sky like fog.
+  let thin = mix(0.4, 1.0, smoothstep(1.5, 7.0, distance));
+  return pale * STAR_LIGHT * thin * (0.085 * pow(near, 7.0) + 0.05 * pow(near, 3.0) * streaks) * fade;
+}
 `, [common, starLooks]);
 
 export const sunLight = wgslFn(/* wgsl */ `
 fn sunLight(
   noise: texture_3d<f32>, s: sampler, table: texture_2d<f32>, ray: vec3f, forward: vec3f, toward: vec3f, colour: vec3f, seed: vec3f,
-  ball: vec4f, pixelAngle: f32, rim: vec3f, face: vec4f, gas: vec3f, coronaTone: vec3f, loopTone: vec3f, underTone: vec3f, flareTone: vec3f, counts: vec4f, look: vec4f, activity: f32,
+  ball: vec4f, pixelAngle: f32, rim: vec3f, power: vec3f, made: vec4f, face: vec4f, gas: vec3f, coronaTone: vec3f, loopTone: vec3f, underTone: vec3f, flareTone: vec3f, counts: vec4f, look: vec4f, activity: f32,
   time: f32,
 ) -> vec4f {
   let m = meetBall(ray, forward, toward, ball, pixelAngle);
@@ -379,16 +429,22 @@ fn sunLight(
   if (m.middle < 0.0) { way = -toward * ball.x; }
   way = turnAbout(way / max(length(way), 1e-4), up, -look.w);
   var glow = starAir(m.angle, ball.x, colour);
-  if (m.cover < 1.0) { glow = mix(glow, corona(noise, s, m.angle, ball.x, way, colour, seed, coronaTone), far); }
+  if (m.cover < 1.0) {
+    var around = vec3f(0.0);
+    if (made.z > 0.0) { around = made.z * corona(noise, s, m.angle, ball.x, way, colour, seed, coronaTone); }
+    if (made.w > 0.0) { around += made.w * windGlow(noise, s, m.angle, ball.x, way, seed, coronaTone, time); }
+    glow = mix(glow, around, far);
+  }
   var light = vec3f(0.0);
   var spotted = 0.0;
   if (m.cover > 0.0) {
     let q = turnAbout(m.normal, up, -look.w);
-    let found = sunFace(noise, s, table, m.normal, q, m.facing, m.grain, colour, seed, rim, face, counts, look, time, flareTone);
+    let found = sunFace(noise, s, table, m.normal, q, m.facing, m.grain, colour, seed, rim, power, face, counts, look, made, time, flareTone);
     light = found.light;
     spotted = found.spot * m.cover;
     // Today's face, which this one takes over from.
-    if (far < 1.0) { light = mix(starFace(noise, s, m.normal, m.facing, m.grain, colour, seed, ball.w, 0.0), light, far); }
+    // A star with little grain has none of today's either: pixels said to be huge leave the noise out.
+    if (far < 1.0) { light = mix(starFace(noise, s, m.normal, m.facing, select(m.grain, 1.0, made.x < 0.5), colour, seed, ball.w, 0.0), light, far); }
   }
   var out = mix(glow, light, m.cover);
 

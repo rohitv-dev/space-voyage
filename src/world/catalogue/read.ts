@@ -17,6 +17,8 @@ export interface StarCatalogue {
   readonly hd: Uint32Array;
   /** 1 if the distance is a guess. */
   readonly uncertain: Uint8Array;
+  /** Spectral class, as world/catalogue/spectral.ts codes it. */
+  readonly spectrum: Uint8Array;
   /** By id, best first. */
   readonly names: Map<number, string[]>;
 }
@@ -79,7 +81,7 @@ const isNamed = (entry: unknown, first: 'number' | 'string') =>
   Array.isArray(entry) && typeof entry[0] === first && entry.slice(1).every((name) => typeof name === 'string');
 
 export function readStars(buffer: ArrayBuffer, names: unknown): StarCatalogue {
-  const { count, next, wrong } = columns(buffer, 'SVST', 29);
+  const { count, next, wrong } = columns(buffer, 'SVST', 30);
   if (!Array.isArray(names) || !names.every((entry) => isNamed(entry, 'number'))) throw wrong('names are not a list');
   const at = new Float32Array(count * 3);
   for (let k = 0; k < 3; k++) next('f32', at, 1, 3, k);
@@ -92,6 +94,7 @@ export function readStars(buffer: ArrayBuffer, names: unknown): StarCatalogue {
     hip: next('u32', new Uint32Array(count)),
     hd: next('u32', new Uint32Array(count)),
     uncertain: next('u8', new Uint8Array(count)).map((flags) => flags & 1),
+    spectrum: next('u8', new Uint8Array(count)),
     names: new Map((names as [number, ...string[]][]).map(([id, ...rest]) => [id, rest])),
   };
 }

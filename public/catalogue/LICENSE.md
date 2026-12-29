@@ -20,6 +20,9 @@ Stars (`tools/catalogue/stars.mjs`):
   spectral type, at most 5,000 light-years away, and marked as uncertain. Fainter ones are left out.
 - Beta Phoenicis is placed at 56.7 parsecs, from the note in SIMBAD that the HYG 4.4 read-me quotes.
 - Missing colours are filled in from the spectral type.
+- The spectral type is kept as a one-byte code of its class. Exact types are kept for O and B stars (Ia0 as
+  Ia); cooler ones only as early or late, with their luminosity class. Of a pair the first star's type counts,
+  of a range of classes the least luminous, and what is unclear is marked unknown.
 - Stars within 0.05 light-years of a brighter one are merged into it; their names and HIP and HD numbers
   become its names.
 - Names are written out in several forms, and a few well-known second names are added.

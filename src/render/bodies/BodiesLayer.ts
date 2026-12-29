@@ -121,10 +121,10 @@ export class BodiesLayer implements Layer {
       noise, s: sampler(noise), ray: cameraRay({ screen: screenCoordinate.xy.div(size), ...aim, scale }), forward: aim.forward,
       toward, sun, pole: vec3(0, 1, 0), colour, ball, pixelAngle, light: rings, stretch: this.stretch, tip: this.tip, hot: this.hot,
     }));
-    const { table, rim, face, gas: flames, corona, loop, flare, under, counts, look, activity, time } = this.values;
+    const { table, rim, power, made, face, gas: flames, corona, loop, flare, under, counts, look, activity, time } = this.values;
     this.detailed = mesh(sunLight({
       noise, s: sampler(noise), table: texture(table), ray: cameraRay({ screen: screenCoordinate.xy.div(size), ...aim, scale }), forward: aim.forward,
-      toward, colour, seed, ball, pixelAngle, rim, face, gas: flames, coronaTone: corona, loopTone: loop, flareTone: flare, underTone: under, counts, look, activity, time,
+      toward, colour, seed, ball, pixelAngle, rim, power, made, face, gas: flames, coronaTone: corona, loopTone: loop, flareTone: flare, underTone: under, counts, look, activity, time,
     }));
     this.veil = mesh(sunVeil({
       ray: cameraRay({ screen: screenCoordinate.xy.div(size), ...aim, scale }), forward: aim.forward, toward, ball, pixelAngle, shares: this.values.shares,

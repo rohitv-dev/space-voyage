@@ -43,6 +43,8 @@ export interface Shot {
   readonly over?: { readonly up: Vec3; readonly ahead: Vec3 };
   /** Where the clock of the planets starts, unless the address says. */
   readonly clock?: number;
+  /** A catalogue star to stand beside, by name, in place of `place`. */
+  readonly named?: string;
 }
 
 /** A patch of the sky seen from beside the Sun. */
@@ -289,6 +291,10 @@ export const shots = {
   'sun-limb': alongLimb(),
   'sun-far': { ...besideSmall(sun, 40, wayTo(sun, spot.latitude * 0.3, spot.longitude + 25, 0)), clock: 0 },
   'sun-speck': { place: sun, distance: 700, elevation: 10, yaw: 12, pitch: 0, fov: 50 },
+  /** The blue giant Bellatrix, with its glow, and close over it. */
+  bellatrix: { named: 'Bellatrix', distance: 7, elevation: 6, yaw: 0, pitch: 0, fov: 50 },
+  'bellatrix-near': { named: 'Bellatrix', distance: 1.15, elevation: 6, yaw: 45, pitch: 0, fov: 50 },
+  'bellatrix-close': { named: 'Bellatrix', distance: 1.6, elevation: 6, yaw: 24, pitch: 0, fov: 50 },
   /** The night sky towards the centre of the galaxy, from beyond Neptune. */
   'milky-way-inside': { place: sun, distance: 12000, elevation: 30, look: milkyWay, yaw: 0, pitch: 0, fov: 80 },
   /** The same sky in the other direction, where the galaxy is thin. */
