@@ -51,6 +51,8 @@ A quiet line tells how long light from where you are takes to reach home, and a 
 
 Sound is on from your first click, tap or key, as browsers require; the Mute button or V turns it off, and that is remembered. Space is silent: the sounds and music are our own, made in the browser.
 
+The game draws about 60 frames a second, to save battery and heat on fast screens. Help, then Settings, turns that off, and holds quality and sound too. To stay smooth it draws every refresh, every second one and so on, and never fewer than 60: 60 a second at 120 and 240 Hz, 72 at 144 Hz, 82.5 at 165 Hz, and all of 75, 90 and 100 Hz.
+
 A first visit asks where you would like to go: Saturn, a black hole, or nowhere yet. Moving the ship answers that too. Short hints above the buttons then tell what you have not tried. The Help button, which stays when the others fade, shows how to play, with all keys and the settings.
 
 With the keyboard:

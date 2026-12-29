@@ -4,6 +4,7 @@ import { findRare } from './debug/rare';
 import { Overlay } from './debug/overlay';
 import { shots, viewFromShot, type Shot } from './debug/shots';
 import { startFlight } from './flight/flight';
+import { FramePacer } from './game/framePacing';
 import { Jump } from './game/Jump';
 import { spotStore, writeSpot } from './game/spot';
 import { Voyage } from './game/Voyage';
@@ -18,6 +19,7 @@ import { measuredQuasarJet, quasarJet } from './world/quasar';
 import { cardDone, timeFrames } from './render/speedTest';
 import { CONTROLS, Controls } from './ui/Controls';
 import { Destinations } from './ui/Destinations';
+import { FrameChoice } from './ui/FrameChoice';
 import { metresTo } from './ui/groups';
 import { Label } from './ui/Label';
 import { Message } from './ui/Message';
@@ -158,8 +160,9 @@ async function start(): Promise<void> {
   });
   const choice = new SoundChoice();
   let sound: { chime(): void } | undefined;
+  const frameRate = new FrameChoice(), pacer = new FramePacer();
   const controls = new Controls({
-    voyage, canvas: renderer.domElement, destinations, quality, showQuality, field: scene.field, sound: choice,
+    voyage, canvas: renderer.domElement, destinations, quality, showQuality, field: scene.field, sound: choice, frameRate,
     visit: { asked, restored, clean: options.clean },
     stopped: () => message.stopped, jumping: () => jump.busy, photographing: () => !!photo?.open,
   });
@@ -230,7 +233,9 @@ async function start(): Promise<void> {
     filling = true;
     void space.full().then(() => { filling = false; render(voyage.moment(time + at, 1 / 60, true)); });
   };
-  if (!message.stopped) void renderer.setAnimationLoop(frames ? script : play);
+  // The player's frames are capped. A scripted run draws at every refresh.
+  const paced = (now: number) => { if (pacer.due(now, frameRate.capped)) play(now); };
+  if (!message.stopped) void renderer.setAnimationLoop(frames ? script : paced);
   // Sound, loaded apart as the journal is. None with the text hidden, as there is no button to quiet it.
   if (!options.clean && !message.stopped) {
     void import('./sound').then(({ startSound }) => {

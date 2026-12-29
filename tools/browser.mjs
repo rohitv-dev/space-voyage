@@ -22,6 +22,8 @@ export async function withGame(tool) {
       page.on('console', (m) => { if (m.type() === 'error') report(m.text()); });
       page.on('pageerror', (e) => report(e.message));
     }
+    // The tools time and picture every refresh, so the frame cap is off (ui/FrameChoice.ts).
+    await page.addInitScript(() => localStorage.setItem('space-voyage-frame-rate', 'screen'));
     await before?.(page);
     await page.goto(`${server.resolvedUrls.local[0]}?${query}`);
     await page.waitForFunction(() => window.voyage || window.voyageError, null, { timeout: 30000 });

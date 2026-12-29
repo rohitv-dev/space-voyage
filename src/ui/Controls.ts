@@ -48,6 +48,8 @@ export interface Game {
   readonly field: { on: boolean };
   /** Whether the player wants sound. */
   readonly sound: { readonly on: boolean; toggle(): void };
+  /** Whether drawing is held near 60 frames a second. */
+  readonly frameRate: { readonly capped: boolean; toggle(): void };
 }
 
 const element = (selector: string) => document.querySelector<HTMLElement>(selector)!;
@@ -72,6 +74,7 @@ export class Controls {
   private readonly start: Start;
   private readonly help: Help;
   private readonly hints: Hints;
+  private readonly soundSetting = element('#sound-setting');
   private readonly home: HomeView;
   /** The last key pressed ended light speed, so that it does nothing more as F or Esc. */
   private keyEnded = false;
@@ -142,6 +145,11 @@ export class Controls {
     const help = this.help = new Help(element('#help'), this.bar.helpButton);
     onPress(element('#help .close'), () => help.close());
     onPress(element('#help summary'), () => {});
+    for (const page of ['play', 'settings'] as const) onPress(element(`#help [data-page="${page}"]`), () => help.turn(page));
+    onPress(element('#sound-button'), all.sound);
+    const showFrameRate = () => { element('#frame-rate').textContent = game.frameRate.capped ? 'about 60' : 'as the screen'; };
+    showFrameRate();
+    onPress(element('#frame-button'), () => { game.frameRate.toggle(); showFrameRate(); });
     onPress(element('#quality-button'), all.quality);
     onPress(element('#performance'), all.performance);
     this.start = new Start(element('#start'), seen, guarded(ready, {
@@ -199,6 +207,8 @@ export class Controls {
     this.magnetic = !!beside && beside.distance < SHOWN_WITHIN;
     this.bar.offerField(this.magnetic, this.game.field.on);
     this.bar.showSound(this.game.sound.on);
+    const heard = this.game.sound.on ? 'on' : 'off';
+    if (this.soundSetting.textContent !== heard) this.soundSetting.textContent = heard;
     this.bar.showLight(voyage.atLightSpeed, voyage.lightExponent, voyage.speed / LIGHT);
     const short = voyage.stoppedShort;
     if (short) this.bar.say(`Stopped short of ${isDark(short) ? UNSEEN : short.name}`);
