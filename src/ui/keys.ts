@@ -1,6 +1,6 @@
 /** What each key does. Flying and looking are in flight/input.ts, and the list has its own keys. */
 export const KEYS = {
-  KeyF: 'flyOrStop', KeyB: 'blackHole', KeyX: 'light', KeyL: 'field', Escape: 'escape', KeyM: 'destinations', KeyP: 'performance', KeyG: 'quality', KeyH: 'help', KeyV: 'sound',
+  KeyF: 'flyOrStop', KeyB: 'blackHole', KeyX: 'light', KeyL: 'field', Escape: 'escape', KeyM: 'destinations', KeyP: 'performance', KeyG: 'quality', KeyH: 'help', KeyV: 'sound', KeyR: 'warp',
 } as const;
 /**
  * Keys known by what they type, not where they are, so that - and + are the keys that say so on every layout. = is

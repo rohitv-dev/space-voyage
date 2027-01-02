@@ -23,9 +23,10 @@ export class Destinations {
   /** Always on the page, so that screen readers hear it change. */
   private readonly nothing = make('p', 'nothing');
   private readonly results = make('div', 'results');
-  /** The button that flies, of every row, and the one that jumps. */
+  /** The button that flies, of every row, the one that jumps and the one that warps. */
   private buttons: HTMLElement[] = [];
   private jumps: HTMLElement[] = [];
+  private warps: HTMLElement[] = [];
   private places: readonly Destination[] = [];
   private at!: Position;
   /** Writes each row's distance anew. */
@@ -36,7 +37,8 @@ export class Destinations {
 
   constructor(
     private readonly element: HTMLElement, private readonly onChoose: (place: Destination) => void,
-    private readonly onJump: (place: Destination) => void, private readonly catalogue?: Searchable,
+    private readonly onJump: (place: Destination) => void, private readonly onWarp: (place: Destination) => void,
+    private readonly catalogue?: Searchable,
   ) {
     const { input } = this;
     input.type = 'text';
@@ -97,6 +99,7 @@ export class Destinations {
     if (this.results.contains(document.activeElement)) this.input.focus();
     this.buttons = [];
     this.jumps = [];
+    this.warps = [];
     this.rewrites = [];
     const query = this.input.value;
     const content = plain(query)
@@ -138,10 +141,14 @@ export class Destinations {
     const jump = make('button', 'jump', 'Jump');
     jump.ariaLabel = `Jump to ${nameInside(place)}`;
     jump.addEventListener('click', () => { this.close(); this.onJump(place); });
+    const warp = make('button', 'warp', 'Warp');
+    warp.ariaLabel = `Warp to ${nameInside(place)}`;
+    warp.addEventListener('click', () => { this.close(); this.onWarp(place); });
     this.buttons.push(button);
     this.jumps.push(jump);
+    this.warps.push(warp);
     const row = make('div', 'row');
-    row.append(button, jump);
+    row.append(button, jump, warp);
     return row;
   }
 
@@ -162,7 +169,8 @@ export class Destinations {
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const active = document.activeElement as HTMLElement, typing = active === this.input;
-    const row = Math.max(this.buttons.indexOf(active), this.jumps.indexOf(active));
+    const columns = [this.buttons, this.jumps, this.warps], column = columns.findIndex((one) => one.includes(active));
+    const row = column < 0 ? -1 : columns[column].indexOf(active);
     if (event.key === 'Escape') this.close();
     else if (event.key === 'Enter' && typing) {
       event.preventDefault();
@@ -172,7 +180,8 @@ export class Destinations {
       this.jumps[row].click();
     } else if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && row >= 0) {
       event.preventDefault();
-      (event.key === 'ArrowLeft' ? this.buttons : this.jumps)[row].focus();
+      const next = column + (event.key === 'ArrowLeft' ? -1 : 1);
+      columns[Math.min(columns.length - 1, Math.max(0, next))][row].focus();
     } else if (!typing && (event.key === 'Backspace' || (event.key.length === 1 && event.key !== ' '))) {
       this.input.focus(); // the character then lands there
     }
@@ -181,7 +190,8 @@ export class Destinations {
   /** Up and down go round the box and the results, staying with the same kind of button. */
   private moveBy(step: number): void {
     const active = document.activeElement as HTMLElement;
-    const ring = [this.input, ...(this.jumps.includes(active) ? this.jumps : this.buttons)], now = ring.indexOf(active);
+    const column = [this.jumps, this.warps].find((one) => one.includes(active)) ?? this.buttons;
+    const ring = [this.input, ...column], now = ring.indexOf(active);
     const next = now < 0 ? 0 : (now + step + ring.length) % ring.length;
     ring[next].focus();
   }

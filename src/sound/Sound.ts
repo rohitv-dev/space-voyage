@@ -7,14 +7,20 @@ import { Effects } from './Effects';
 import { GeneratedMusic } from './GeneratedMusic';
 import { type Mood, musicMoodOf, QUIET } from './mood';
 import type { MakeMusic, Music } from './Music';
+import type { WarpCues } from '../game/warpCues';
+import { WarpSound } from './WarpSound';
 
 /** The one place that chooses the music. */
 const chooseMusic: MakeMusic = (context, out) => new GeneratedMusic(context, out);
 
 /** Seconds: how often more is arranged, and how far ahead. Timers are slowed to once a second in the background. */
 const EVERY = 0.25, AHEAD = 3;
+/** All that is heard is made this much louder, so that their levels keep their balance and none needs a loud device. */
+const LOUDNESS = 3.6;
 /** Milliseconds for the sound to fade before the context rests: when the page is hidden, and when it is stopped. */
 const HIDING = 300, STOPPING = 2500;
+/** Hidden in a warp it rests at once, as the picture stops at once and the sound's clock must not run on past it. */
+const HIDING_WARP = 50;
 
 /** Whether the player has yet to click, tap or press a key, where the browser tells. */
 const untouched = (): boolean => typeof navigator !== 'undefined' && navigator.userActivation?.hasBeenActive === false;
@@ -24,6 +30,8 @@ interface Parts {
   readonly master: GainNode;
   readonly music: Music;
   readonly effects: Effects;
+  /** Nothing if it could not be made. */
+  readonly warp?: WarpSound;
 }
 
 export class Sound {
@@ -87,6 +95,16 @@ export class Sound {
     });
   }
 
+  /** The sounds of a warp jump. Like the chime, one that begins while the sound is not playing is not heard at all. */
+  readonly warp: WarpCues = {
+    enter: (near) => this.safely(() => {
+      if (this.playing && (this.parts?.context as AudioContext).state !== 'suspended') this.parts!.warp?.enter(near);
+    }),
+    tunnel: () => this.safely(() => this.parts?.warp?.tunnel()),
+    arrive: (seconds) => this.safely(() => this.parts?.warp?.arrive(seconds)),
+    end: () => this.safely(() => this.parts?.warp?.end()),
+  };
+
   /** May be called every frame. */
   setMood(mood: Mood): void {
     this.mood = mood;
@@ -104,6 +122,7 @@ export class Sound {
       clearInterval(this.timer);
       this.parts?.music.stop();
       this.parts?.effects.stop();
+      this.parts?.warp?.end();
       this.rest(STOPPING);
     });
   }
@@ -144,10 +163,10 @@ export class Sound {
     this.hidden = hidden;
     this.safely(() => {
       if (!this.parts) return;
-      const { context, master } = this.parts;
+      const { context, master, warp } = this.parts, soon = hidden && warp?.sounding;
       master.gain.cancelScheduledValues(context.currentTime);
-      master.gain.setTargetAtTime(hidden ? 0 : 1, context.currentTime, hidden ? 0.04 : 0.4);
-      if (hidden) this.rest(HIDING);
+      master.gain.setTargetAtTime(hidden ? 0 : 1, context.currentTime, soon ? 0.012 : hidden ? 0.04 : 0.4);
+      if (hidden) this.rest(soon ? HIDING_WARP : HIDING);
       else if (this.playing) this.wake();
       else this.rest(STOPPING);
     });
@@ -191,8 +210,12 @@ export class Sound {
     limit.release.value = 0.6;
     // The compressor raises what it is given by a fixed amount; this takes that back.
     limit.connect(gainInto(context, context.destination, 0.7));
-    const master = gainInto(context, limit, 1);
-    return { context, master, music: this.makeMusic(context, master), effects: new Effects(context, master) };
+    const master = gainInto(context, gainInto(context, limit, LOUDNESS), 1);
+    // The music alone is turned down in a warp's tunnel.
+    const duck = gainInto(context, master, 1), effects = new Effects(context, master);
+    let warp: WarpSound | undefined;
+    try { warp = new WarpSound(context, effects.volume, duck.gain); } catch (error) { console.warn('The sound of the warp failed.', error); }
+    return { context, master, music: this.makeMusic(context, duck), effects, warp };
   }
 
   private safely(run: () => void): void {

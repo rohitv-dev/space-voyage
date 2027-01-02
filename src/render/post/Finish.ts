@@ -2,10 +2,13 @@ import {
   HalfFloatType, MeshBasicNodeMaterial, QuadMesh, RenderTarget, RGBAFormat, StorageBufferAttribute,
   type Node, type StorageTexture, type WebGPURenderer,
 } from 'three/webgpu';
-import { Fn, float, globalId, sampler, screenCoordinate, screenUV, storage, texture, textureLoad, textureStore, uint, uniform, uvec2, vec2 } from 'three/tsl';
+import { Fn, float, globalId, sampler, screenCoordinate, screenUV, storage, texture, textureLoad, textureStore, uint, uniform, uvec2, vec2, vec4 } from 'three/tsl';
+import { Vector4 } from 'three/webgpu';
+import type { WarpLook } from '../../flight/warpJump';
 import { compileQuad } from '../compileQuad';
 import { storageTexture } from '../textures';
 import { develop, meter, shrink, spread } from './post.wgsl';
+import { warpLight } from './warp.wgsl';
 
 const LEVELS = 6;
 const SPREAD = 0.86; // how far the glow reaches
@@ -27,6 +30,13 @@ export class Finish {
   private readonly frame = uniform(0);
   private readonly least = uniform(LEAST_EXPOSURE);
   private readonly screen: QuadMesh;
+  /** In place of it while a warp jump runs. */
+  private readonly warped: QuadMesh;
+  private readonly view = uniform(new Vector4());
+  private readonly tube = uniform(new Vector4());
+  private readonly swell = uniform(0);
+  private readonly lens = uniform(new Vector4());
+  private warping = false;
   /** The player's own change to the adapted exposure, as a factor. */
   readonly compensation = uniform(1);
   /** What the surroundings take of it: below 1 closes the eye further than what is in view would. */
@@ -58,13 +68,31 @@ export class Finish {
       at.assign(meter({ source: texture(this.down[LEVELS - 1]), before: at, seconds: this.seconds, least: this.least }) as unknown as Node<'vec4'>);
     })().compute(1, [1]);
 
-    const material = new MeshBasicNodeMaterial();
     const at = screenCoordinate.xy;
-    material.colorNode = develop({
-      light: textureLoad(this.target.texture, at.toIVec2()), glow: texture(this.up[0], screenUV),
-      exposure: storage(this.state, 'vec4').toReadOnly().element(uint(0)).x.mul(this.compensation).mul(this.shade), strength: GLOW, pixel: at, frame: float(this.frame),
-    }) as unknown as Node<'vec3'>;
-    this.screen = new QuadMesh(material);
+    const exposure = storage(this.state, 'vec4').toReadOnly().element(uint(0)).x.mul(this.compensation).mul(this.shade);
+    const quad = (light: unknown, glow: unknown, strength: number) => {
+      const material = new MeshBasicNodeMaterial();
+      material.colorNode = develop({ light, glow, exposure, strength, pixel: at, frame: float(this.frame) } as never) as unknown as Node<'vec3'>;
+      return new QuadMesh(material);
+    };
+    this.screen = quad(textureLoad(this.target.texture, at.toIVec2()), texture(this.up[0], screenUV), GLOW);
+    const source = texture(this.target.texture);
+    // Its light has the glow in it already.
+    this.warped = quad(warpLight({
+      source, glow: texture(this.up[0]), s: sampler(source), pixel: at, strength: float(GLOW), exposure, frame: float(this.frame),
+      view: this.view, tube: this.tube, lens: this.lens, swell: this.swell,
+    }), vec4(0), 0);
+  }
+
+  /** Draws as a warp jump until called with nothing. */
+  warp(look: WarpLook | undefined): void {
+    this.warping = !!look;
+    if (!look) return;
+    this.view.value.set(look.inner, look.outer, look.picture, look.edge);
+    this.tube.value.set(look.tunnel, look.open, look.length, look.travel);
+    this.lens.value.set(look.bulge, look.ring, look.ripple, look.fringe);
+    this.swell.value = look.swell;
+    this.frame.value++; // the noise goes on while only this is drawn
   }
 
   resize(width: number, height: number): void {
@@ -83,6 +111,7 @@ export class Finish {
     return Promise.all([
       this.renderer.compileComputeAsync([...this.nodes, this.meterNode]),
       compileQuad(this.renderer, this.screen),
+      compileQuad(this.renderer, this.warped),
     ]);
   }
 
@@ -95,7 +124,7 @@ export class Finish {
     if (!this.held) this.renderer.compute(this.meterNode);
   }
 
-  draw(): void { this.screen.render(this.renderer); }
+  draw(): void { (this.warping ? this.warped : this.screen).render(this.renderer); }
 
   /** Exposure, average light, light of the bright parts, and the exposure being approached. */
   async reading(): Promise<number[]> { return [...new Float32Array(await this.renderer.getArrayBufferAsync(this.state))]; }

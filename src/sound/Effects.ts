@@ -118,7 +118,8 @@ interface Session {
 }
 
 export class Effects {
-  private readonly volume: GainNode;
+  /** The effects' volume: the warp's sounds go through it too. */
+  readonly volume: GainNode;
   private readonly level: Glide;
   private session: Session | null = null;
   private mood: Mood | null = null;

@@ -6,6 +6,7 @@ import { LIGHT } from '../home/numbers';
 import { HomeView } from '../home/View';
 import type { QualitySettings } from '../render/QualitySettings';
 import { sagittariusA, saturn } from '../world/handcrafted';
+import type { Destination } from '../world/types';
 import { neutronBeside, SHOWN_WITHIN } from '../world/magneticField';
 import { guarded } from './actions';
 import { Bar } from './Bar';
@@ -41,6 +42,8 @@ export interface Game {
   stopped(): boolean;
   /** A jump is going on. */
   jumping(): boolean;
+  /** Turns to it, then jumps there by the warp. */
+  warp(goal: Destination): void;
   /** Photo mode is open, and the keys are its own. */
   photographing(): boolean;
   readonly visit: Visit;
@@ -93,7 +96,7 @@ export class Controls {
     const actions = guarded(ready, {
       flyOrStop: () => {
         if (this.keyEnded) return;
-        const goal = voyage.trip ? undefined : voyage.lookedAt();
+        const goal = voyage.trip || voyage.liningUp ? undefined : voyage.lookedAt();
         if (goal) voyage.flyTo(goal); else voyage.stop();
       },
       light: () => {
@@ -104,11 +107,15 @@ export class Controls {
       lightFaster: () => { if (voyage.atLightSpeed) voyage.stepLight(1); },
       // The button: to what was clicked, or else to what is in the middle of the view.
       fly: () => {
-        if (voyage.trip) return voyage.stop();
+        if (voyage.trip || voyage.liningUp) return voyage.stop();
         const goal = this.markers.selected ?? voyage.lookedAt();
         if (goal) voyage.flyTo(goal); else this.bar.sayNothingThere();
       },
       flyToSelected,
+      warp: () => {
+        const goal = this.markers.selected ?? voyage.lookedAt();
+        if (goal) game.warp(goal); else this.bar.sayNothingThere();
+      },
       blackHole: () => { if (this.offered) voyage.flyTo(this.offered.hole); },
       field: () => { if (this.magnetic) game.field.on = !game.field.on; },
       destinations: () => { help.close(); destinations.toggle(...list()); },
@@ -136,7 +143,7 @@ export class Controls {
         escape: () => {
           if (this.keyEnded) return;
           if (!help.isOpen) this.start.close(); // the help is in front of it
-          if (voyage.trip && !help.focused) voyage.stop(); else if (help.isOpen) help.close(); else this.markers.clear();
+          if ((voyage.trip || voyage.liningUp) && !help.focused) voyage.stop(); else if (help.isOpen) help.close(); else this.markers.clear();
         },
       }),
     };
@@ -176,7 +183,7 @@ export class Controls {
       else if (!game.visit.clean && ready()) this.markers.select(x, y);
     });
     canvas.addEventListener('wheel', (event) => {
-      if (!event.ctrlKey && !voyage.trip) this.speed.wheel(event.deltaY, event.deltaMode);
+      if (!event.ctrlKey && !voyage.trip && !game.jumping()) this.speed.wheel(event.deltaY, event.deltaMode);
     }, { passive: true });
     this.input = flightInput([this.mouse, this.bar.hand]);
   }
@@ -201,8 +208,10 @@ export class Controls {
     this.offered = off ? undefined : this.heart.offer(voyage);
     this.heartButton.show(this.offered?.galaxy, this.offered?.hole);
     if (jumping) this.mouse.cancel();
-    if (voyage.trip || jumping) this.start.close();
-    this.bar.show(!!voyage.trip, jumping);
+    // Lining up for a warp is under way as a flight is: the same button stops it.
+    const going = !!voyage.trip || voyage.liningUp;
+    if (going || jumping) this.start.close();
+    this.bar.show(going, jumping);
     const beside = off ? undefined : neutronBeside(voyage.places, voyage.flight.position);
     this.magnetic = !!beside && beside.distance < SHOWN_WITHIN;
     this.bar.offerField(this.magnetic, this.game.field.on);

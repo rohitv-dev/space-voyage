@@ -60,7 +60,7 @@ await withGame(async (open) => {
   expect('Enter flies to one, and closes the list', await flying() && !await page.locator('#destinations.open').count());
   await hold('KeyA', 100);
 
-  const list = page.locator('#destinations.open'), box = page.locator('#destinations input'), results = page.locator('#destinations .results button:not(.jump)');
+  const list = page.locator('#destinations.open'), box = page.locator('#destinations input'), results = page.locator('#destinations .results button:not(.jump, .warp)');
   const typed = async (text) => { await box.fill(''); await page.keyboard.type(text); };
   await page.keyboard.down('KeyW'); // still held, so it repeats, while the list opens
   await page.keyboard.press('KeyM');
@@ -124,7 +124,7 @@ await withGame(async (open) => {
   await small.keyboard.press('KeyM');
   await small.waitForTimeout(400);
   const shown = await small.locator('#destinations .results').boundingBox();
-  const row = await small.locator('#destinations .results button:not(.jump)', { hasText: 'Sagittarius A*' }).boundingBox();
+  const row = await small.locator('#destinations .results button:not(.jump, .warp)', { hasText: 'Sagittarius A*' }).boundingBox();
   expect('at 720 px the list shows Sagittarius A* without scrolling', row.y >= shown.y && row.y + row.height <= shown.y + shown.height,
     `row ends at ${Math.round(row.y + row.height)}, list at ${Math.round(shown.y + shown.height)}`);
   await small.screenshot({ path: `${out}/list.png` });

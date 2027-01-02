@@ -37,8 +37,8 @@
       #destinations button { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: baseline; width: 100%; padding: 4px 8px; background: none; border: 0; border-left: 1px solid transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
       #destinations .row { display: flex; }
       #destinations .row button:first-child { flex: 1; min-width: 0; }
-      #destinations button.jump { display: block; flex: none; width: 44px; padding: 4px 0; border: 0; text-align: center; font-size: 12px; opacity: 0.45; }
-      #destinations button.jump:hover, #destinations button.jump:focus { opacity: 1; }
+      #destinations :is(button.jump, button.warp) { display: block; flex: none; width: 40px; padding: 4px 0; border: 0; text-align: center; font-size: 12px; opacity: 0.45; }
+      #destinations :is(button.jump, button.warp):is(:hover, :focus) { opacity: 1; }
       #destinations button:hover { background: rgb(207 200 191 / 0.06); }
       #destinations button:focus { outline: 1px solid rgb(207 200 191 / 0.55); outline-offset: -1px; }
       #destinations input:focus ~ .results button.first { background: rgb(207 200 191 / 0.1); outline: 1px solid rgb(207 200 191 / 0.3); outline-offset: -1px; }
@@ -150,6 +150,8 @@
       @media (min-width: 701px) and (max-width: 960px) and (max-height: 500px) { #label { width: 360px; } body #home-words, body:has(#bar .light:not([hidden])) #home-words { bottom: 108px; } }
       /* Without a mouse there is likely no keyboard either. */
       @media (hover: none) { #bar kbd, #heart kbd, #journal-button kbd, #system-button kbd, #bookmarks-bar kbd { display: none; } }
+      /* Nothing of the game's stays over a warp jump. The help can still be asked for. */
+      body.warping :is(#label, #sights, #home, #heart, #destinations, #notice, #journal-button, #journal, #system-button, #system-map, #bookmarks-bar, #bookmarks) { visibility: hidden; }
       @media (prefers-reduced-motion: reduce) { #start, #label, #destinations, #destinations.open, #heart, #heart.on, #bar [role=toolbar], #bar [role=toolbar] > *, #bar button > * { transition: none; } }
     </style>
     <script>
@@ -214,13 +216,14 @@
         <details>
           <summary>More</summary>
           <dl>
-            <dt>M</dt><dd>Find a destination. Enter flies there, Shift+Enter or its Jump button goes at once</dd>
+            <dt>M</dt><dd>Find a destination. Enter flies there, Shift+Enter or its Jump button goes at once, its Warp button goes by warp</dd>
             <dt>W A S D</dt><dd>Fly, or take over from an automatic flight</dd>
             <dt>Space / C</dt><dd>Up / down, or take over</dd>
             <dt>Arrow keys</dt><dd>Look around</dd>
             <dt>Q / E</dt><dd>Roll</dd>
             <dt>Shift</dt><dd>Fly faster</dd>
             <dt>F</dt><dd>Fly to what you look at, or stop</dd>
+            <dt>R</dt><dd>Warp to what you clicked or look at</dd>
             <dt>B</dt><dd>Fly to the black hole of the galaxy you are in or have just reached</dd>
             <dt>X</dt><dd>Fly at light speed where you look. Any other key or a click on the view stops</dd>
             <dt>- / +</dt><dd>At light speed: ten times slower or faster, up to 1,000 trillion times it</dd>

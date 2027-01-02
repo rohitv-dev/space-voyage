@@ -10,7 +10,7 @@ const PULSE = 1000; // milliseconds that Forward flies on a click alone, as a sc
 const NOTHING = 'Nothing there. Click a star or planet first.';
 
 const ICONS = {
-  fly: 'M5 12h13M13 6l6 6-6 6', stop: 'M7 7h10v10H7z', forward: 'M12 19V6M6 11l6-6 6 6', slower: 'M6 12h12',
+  fly: 'M5 12h13M13 6l6 6-6 6', warp: 'M9 9L3 3M15 9l6-6M9 15l-6 6M15 15l6 6M11.5 12h1', stop: 'M7 7h10v10H7z', forward: 'M12 19V6M6 11l6-6 6 6', slower: 'M6 12h12',
   faster: 'M6 12h12M12 6v12', destinations: 'M8 7h11M8 12h11M8 17h11M4 7h.5M4 12h.5M4 17h.5',
   help: 'M9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 18h.01', field: 'M12 3v18M12 7C2 3 2 21 12 17M12 7c10-4 10 14 0 10',
   light: 'M3 8h7M2 12h11M3 16h7M17 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6',
@@ -18,7 +18,7 @@ const ICONS = {
 };
 type Icon = keyof typeof ICONS;
 
-export interface BarActions { fly(): void; slower(): void; faster(): void; field(): void; light(): void; lightSlower(): void; lightFaster(): void; destinations(): void; sound(): void; help(): void }
+export interface BarActions { fly(): void; warp(): void; slower(): void; faster(): void; field(): void; light(): void; lightSlower(): void; lightFaster(): void; destinations(): void; sound(): void; help(): void }
 
 /** The buttons at the bottom, for playing with the mouse alone. */
 export class Bar {
@@ -69,6 +69,8 @@ export class Bar {
     this.pace.className = 'pace';
     this.pace.append(this.paceName, Object.assign(document.createElement('kbd'), { textContent: '(wheel)' }));
     this.fly = this.button('fly', 'Fly there', actions.fly, 'F');
+    const warp = this.button('warp', 'Warp', actions.warp, 'R');
+    warp.title = 'Warp there';
     const forward = this.button('forward', 'Forward', undefined, 'W');
     this.slower = this.button('slower', 'Slower', actions.slower);
     this.faster = this.button('faster', 'Faster', actions.faster);
@@ -95,7 +97,7 @@ export class Bar {
     this.helpButton.setAttribute('aria-controls', 'help');
     // Or the press takes the keyboard from the open list, which closes it, and the click opens it again.
     destinations.addEventListener('mousedown', (event) => event.preventDefault());
-    this.buttons.append(this.fly, forward, this.slower, this.pace, this.faster, this.lightButton, this.field, destinations, this.sound, this.helpButton);
+    this.buttons.append(this.fly, warp, forward, this.slower, this.pace, this.faster, this.lightButton, this.field, destinations, this.sound, this.helpButton);
     element.replaceChildren(this.says, this.stepper, this.buttons);
     this.holdForward(forward);
     addEventListener('pointermove', () => this.wake());

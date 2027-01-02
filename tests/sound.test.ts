@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DROP, IMPACT, NEAR_AFTER, STRETCH } from '../src/flight/warpJump';
+import { type NearClock, type TunnelClock, type WarpCues, WarpCueing } from '../src/game/warpCues';
 import { Effects, pulseOf, SWELL_APART, SwellGate } from '../src/sound/Effects';
 import { GeneratedMusic } from '../src/sound/GeneratedMusic';
 import { type Mood, musicMoodOf, QUIET } from '../src/sound/mood';
 import { Sound } from '../src/sound/Sound';
+import { WarpSound } from '../src/sound/WarpSound';
 import { neutronPlaces } from '../src/world/handcrafted';
 
 const mood = (part: Partial<Mood>): Mood => ({ ...QUIET, ...part });
@@ -131,7 +134,8 @@ describe('sound', () => {
     for (const name of effects) vi.spyOn(Effects.prototype, name).mockImplementation(() => {});
     const made = vi.fn(() => context as unknown as BaseAudioContext);
     // Effects make their noise as they are made.
-    Object.assign(context, { sampleRate: 100, createBuffer: (_: number, length: number) => ({ getChannelData: () => new Float32Array(length) }) });
+    // The warp's sounds make their reverb and waves too.
+    Object.assign(context, { createConvolver: node, createPeriodicWave: () => ({}), sampleRate: 100, createBuffer: (_: number, length: number) => ({ getChannelData: () => new Float32Array(length) }) });
     const sound = new Sound(made, () => silent);
     sound.prepare();
     expect(state).toBe('suspended');
@@ -154,6 +158,169 @@ describe('sound', () => {
     sound.stop();
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('tells each moment of a warp once, and an early end', () => {
+    const heard: string[] = [];
+    const cues: WarpCues = {
+      enter: (near) => heard.push(near ? 'near' : 'enter'), tunnel: () => heard.push('tunnel'),
+      arrive: (seconds) => heard.push(`arrive ${seconds.toFixed(1)}`), end: () => heard.push('end'),
+    };
+    const watch = new WarpCueing();
+    type Clocks = [TunnelClock?, NearClock?];
+    const run = (...clocks: Clocks[]) => {
+      heard.length = 0;
+      for (const [tunnel, near] of [...clocks, []]) watch.step(tunnel, near, cues);
+      return heard;
+    };
+    const stretch = { phase: 'stretch', seconds: 0 } as const, tunnel = { phase: 'tunnel', seconds: 1 } as const;
+    const drop = (seconds: number) => ({ phase: 'drop', seconds }) as const;
+    expect(run([stretch], [stretch], [tunnel], [tunnel], [drop(0)], [drop(IMPACT)], [drop(DROP - 0.01)]))
+      .toEqual(['enter', 'tunnel', `arrive ${IMPACT.toFixed(1)}`]);
+    expect(run([stretch], [tunnel])).toEqual(['enter', 'tunnel', 'end']);
+    expect(run([tunnel], [stretch])).toEqual(['enter', 'tunnel', 'end', 'enter', 'end']); // a second one
+    const flight = { seconds: 0, path: { lasts: 2.3 } };
+    const at = (seconds: number): Clocks => [undefined, Object.assign(flight, { seconds })];
+    heard.length = 0;
+    for (const seconds of [0, 1, 2.3 - IMPACT + 0.01, 2.3, 2.3 + NEAR_AFTER]) watch.step(...at(seconds), cues);
+    watch.step(undefined, undefined, cues);
+    expect(heard).toEqual(['near', 'arrive 0.7']);
+    expect(run(at(0), at(1))).toEqual(['near', 'end']);
+  });
+
+  /**
+   * An audio context for the warp's sounds, as strict as the standard about curves, whose clock moves on at every
+   * reading as a busy thread's does.
+   */
+  const warpContext = () => {
+    interface Source { from: number; to: number; onended?: () => void }
+    const sources: Source[] = [], heard = { cut: 0, duck: 0, crests: [] as number[] };
+    let time = 10;
+    const clock = { get currentTime() { return (time += 0.003); }, wait(seconds: number) { time += seconds; } };
+    const param = (aims?: (value: number) => void) => {
+      let value = 0, events: number[] = [];
+      const curves: [number, number][] = [];
+      const add = (at: number) => {
+        if (curves.some(([from, to]) => at > from && at < to)) throw new Error('An event within a curve');
+        events.push(at);
+      };
+      return {
+        get value() { return value; },
+        set value(to: number) { add(clock.currentTime); value = to; },
+        setValueAtTime(_: number, at: number) { add(at); },
+        linearRampToValueAtTime(to: number, at: number) { add(at); if (to > 0) heard.crests.push(at); },
+        exponentialRampToValueAtTime(_: number, at: number) { add(at); },
+        setTargetAtTime(to: number, at: number) { add(at); aims?.(to); },
+        setValueCurveAtTime(_: Float32Array, at: number, lasts: number) {
+          const end = at + lasts;
+          if (!(lasts > 0) || events.some((e) => e > at && e < end) || curves.some(([from, to]) => at < to && end > from)) {
+            throw new Error('A curve over another event');
+          }
+          curves.push([at, end]);
+        },
+        cancelScheduledValues(at: number) { events = events.filter((e) => e < at); },
+      };
+    };
+    const node = () => ({
+      gain: param(), frequency: param(), detune: param(), Q: param(), pan: param(), delayTime: param(), playbackRate: param(),
+      connect: (to: unknown) => to, disconnect() { heard.cut++; }, setPeriodicWave() {},
+    });
+    const source = () => {
+      const made = {
+        ...node(), from: 0, to: Infinity, onended: undefined as (() => void) | undefined,
+        start(at = 0) { made.from = at; }, stop(at = 0) { made.to = at; },
+      };
+      sources.push(made);
+      return made;
+    };
+    const context = Object.assign(clock, {
+      sampleRate: 100, createGain: node, createBiquadFilter: node, createStereoPanner: node, createDelay: node,
+      createConvolver: node, createWaveShaper: node, createOscillator: source, createBufferSource: source,
+      createPeriodicWave: () => ({}), createBuffer: (_: number, length: number) => ({ getChannelData: () => new Float32Array(length) }),
+    });
+    const duck = param((to) => { heard.duck = to; });
+    const warp = new WarpSound(context as unknown as BaseAudioContext, node() as unknown as AudioNode, duck as unknown as AudioParam);
+    return { context, sources, heard, warp };
+  };
+
+  it('crests at the impact whenever the cues come, and leaves nothing behind', () => {
+    const warn = vi.spyOn(console, 'warn');
+    const { context, sources, heard, warp } = warpContext();
+    // Begun before the sound was on: nothing of it is heard.
+    warp.tunnel();
+    warp.arrive(IMPACT);
+    warp.end();
+    expect(sources.length).toBe(0);
+
+    // The tunnel at once, early, on time or late; the goal with its full warning, a little, or none.
+    for (const near of [false, true]) {
+      for (const gap of [0, 0.01, STRETCH, STRETCH + 0.2]) {
+        for (const seconds of [0, 0.01, 0.06, 0.09, IMPACT]) {
+          sources.length = 0;
+          warp.enter(near);
+          context.wait(gap);
+          warp.tunnel();
+          context.wait(gap);
+          const before = sources.length, now = context.currentTime;
+          heard.crests.length = 0;
+          warp.arrive(seconds);
+          // Its swells are loudest on the picture's moment, or a gentle climb on if the cue came too late for one.
+          // Nothing starts at the impact itself, which would be a hit.
+          const crest = now + Math.max(seconds, 0.2);
+          expect(heard.crests.filter((at) => Math.abs(at - crest) < 0.02).length).toBeGreaterThan(3);
+          expect(Math.max(...heard.crests)).toBeLessThan(crest + 0.02);
+          expect(sources.slice(before).every((s) => s.from < now + 0.05)).toBe(true);
+          expect(sources.every((s) => Number.isFinite(s.to))).toBe(true);
+          const cut = heard.cut;
+          for (const s of sources) s.onended!();
+          expect(heard.cut).toBe(cut + sources.length + 2); // and the warp's two buses
+          expect(warp.sounding).toBe(false);
+        }
+      }
+    }
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('breaks off all of a warp, also the one still ringing beside the next', () => {
+    const { context, sources, heard, warp } = warpContext();
+    warp.enter(false);
+    warp.tunnel();
+    warp.arrive(IMPACT);
+    const first = sources.length;
+    warp.enter(true);
+    // The first rings on.
+    expect(sources.slice(0, first).some((s) => s.to > context.currentTime + 2)).toBe(true);
+    warp.end();
+    for (const s of sources) expect(s.to).toBeLessThan(context.currentTime + 0.6);
+    expect([warp.sounding, heard.duck]).toEqual([false, 1]);
+  });
+
+  it('loses only the warp to a fault in it, and gives the music back', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { context, sources, heard, warp } = warpContext();
+    // Partway into the bed.
+    context.createDelay = () => { throw new Error('no delay'); };
+    expect(() => {
+      warp.enter(true);
+      warp.enter(true);
+      warp.end();
+    }).not.toThrow();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(sources.length).toBeGreaterThan(0);
+    for (const s of sources) expect(s.to).toBeLessThanOrEqual(context.currentTime + 0.6);
+    expect([warp.sounding, heard.duck]).toEqual([false, 1]);
+    warn.mockRestore();
+  });
+
+  it('does nothing at the cues of a warp while the sound has not started', () => {
+    const made = vi.fn();
+    const sound = new Sound(made);
+    sound.warp.enter(false);
+    sound.warp.tunnel();
+    sound.warp.arrive(IMPACT);
+    sound.warp.end();
+    expect(made).not.toHaveBeenCalled();
   });
 
   it('goes silent, and never throws, when the audio fails', () => {

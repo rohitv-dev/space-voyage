@@ -8,6 +8,8 @@ import { FramePacer } from './game/framePacing';
 import { Jump } from './game/Jump';
 import { spotStore, writeSpot } from './game/spot';
 import { Voyage } from './game/Voyage';
+import { WarpCover } from './game/WarpCover';
+import { WarpCueing, type WarpCues } from './game/warpCues';
 import type { Photo } from './photo';
 import { Still } from './photo/still';
 import { PlayerError } from './PlayerError';
@@ -28,7 +30,7 @@ import { displacement } from './space/frames';
 import { length } from './space/vec3';
 import { addExtras, earth, moon, sagittariusA } from './world/handcrafted';
 import { nearestGalaxy, whereabouts, type NearestGalaxy } from './world/whereabouts';
-import type { Place } from './world/types';
+import type { Destination, Place } from './world/types';
 import { loadCatalogue } from './world/catalogue/load';
 import { loadStars } from './world/loadStars';
 import { fixedHomes } from './world/home';
@@ -103,7 +105,7 @@ async function start(): Promise<void> {
   scene.field.on = options.field;
   const overlay = new Overlay(renderer, element('#overlay'), gpuName);
   const label = new Label(element('#label'));
-  const destinations = new Destinations(element('#destinations'), (place) => voyage.flyTo(place), (place) => void jump.to(place), space.catalogue);
+  const destinations = new Destinations(element('#destinations'), (place) => voyage.flyTo(place), (place) => void jump.to(place), (place) => void warpTo(place), space.catalogue);
   const panel = element('#overlay');
   const render = (moment: Moment) => scene.render(moment, (name, run) => {
     const repeated = () => { for (let i = 0; i < options.repeat; i++) run(); };
@@ -158,13 +160,28 @@ async function start(): Promise<void> {
     },
     report: (error) => console.warn(error),
   });
+  const warp = new WarpCover();
+  /** A jump, or a warp within a system, which the game treats alike. */
+  const busy = () => jump.busy || voyage.warping;
+  /**
+   * Turns to the goal, then warps: for real within a system, and otherwise by a jump behind the tunnel. A line-up that
+   * is broken off goes nowhere.
+   */
+  const warpTo = async (goal: Destination) => {
+    if (busy()) return;
+    if (await voyage.lineUp(goal) && !busy()) await (voyage.warpNear(goal) ?? jump.to(goal, warp));
+  };
   const choice = new SoundChoice();
-  let sound: { chime(): void } | undefined;
+  let sound: { chime(): void; readonly warp: WarpCues } | undefined;
+  /** Tells the sound of a warp in the same frame that its picture moves on. */
+  const cueing = new WarpCueing();
+  const cue = () => cueing.step(warp.at, voyage.nearWarp, sound?.warp);
   const frameRate = new FrameChoice(), pacer = new FramePacer();
   const controls = new Controls({
     voyage, canvas: renderer.domElement, destinations, quality, showQuality, field: scene.field, sound: choice, frameRate,
+    warp: (goal) => void warpTo(goal),
     visit: { asked, restored, clean: options.clean },
-    stopped: () => message.stopped, jumping: () => jump.busy, photographing: () => !!photo?.open,
+    stopped: () => message.stopped, jumping: busy, photographing: () => !!photo?.open,
   });
   // Shown only now, since until here there is nothing to jump with.
   for (const id of CONTROLS) element(id).hidden = options.clean || message.stopped;
@@ -185,21 +202,36 @@ async function start(): Promise<void> {
   let named: Place | undefined, around: NearestGalaxy | undefined, lookedAround = 0;
   const name = () => (named = whereabouts(voyage.places, voyage.flight.position, named));
   const play = (now: number) => {
-    if (jump.held) return;
+    // Covered by the fade nothing is drawn. Covered by the warp, the warp is.
+    if (jump.held && !warp.active) return;
     // Long pauses, such as a hidden tab, must not fling the camera.
     const seconds = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
-    if (last && !photo?.open) quality.frame(now - last);
+    // A warp's frames are not the scene's usual ones, and say nothing of the quality to keep.
+    if (last && !photo?.open && !warp.active && !voyage.warping) quality.frame(now - last);
     last = now;
+    scene.finish.warp(warp.step(seconds));
+    // Nothing of the game's stays over the warp.
+    document.body.classList.toggle('warping', warp.active || voyage.warping);
+    if (jump.held) {
+      cue();
+      overlay.pause();
+      scene.finish.draw();
+      return;
+    }
     const time = options.time ?? still.seconds(now / 1000);
     if (photo?.open) {
       // The world stands still: only the view is drawn, and nothing reads the input or the game.
+      voyage.cancelLineUp();
       overlay.pause();
       render(photo.frame(voyage.moment(time, seconds)));
       photo.drawn();
       return;
     }
     const input = controls.read(seconds);
-    voyage.step(jump.busy ? STILL : input, seconds);
+    voyage.step(busy() ? STILL : input, seconds);
+    cue();
+    const near = voyage.warpLook;
+    if (near) scene.finish.warp(near);
     render(voyage.moment(time, seconds));
     if (wanted.length) for (const copy of wanted.splice(0)) copy();
     notice.hidden = options.clean || !space.stuck;
@@ -242,8 +274,9 @@ async function start(): Promise<void> {
       sound = startSound({
         places: () => voyage.places,
         position: () => voyage.flight.position,
-        speed: () => (photo?.open ? 0 : voyage.speed),
-        flying: () => !!voyage.trip,
+        // A warp has sounds of its own, so the swell of flight is not asked for under them.
+        speed: () => (photo?.open || warp.active || voyage.warping ? 0 : voyage.speed),
+        flying: () => !!voyage.trip && !warp.active,
         stopped: () => message.stopped,
       }, choice);
     }).catch((error: unknown) => console.warn(error));
@@ -255,7 +288,7 @@ async function start(): Promise<void> {
         canvas: renderer.domElement,
         camera: () => voyage.flight,
         place: () => (named?.unseen ? '' : named?.name ?? ''),
-        available: () => !message.stopped && !jump.busy,
+        available: () => !message.stopped && !busy(),
         still, finish: scene.finish, quality,
         resume: () => void controls.read(0),
       });
@@ -267,7 +300,7 @@ async function start(): Promise<void> {
       places: () => voyage.places,
       position: () => voyage.flight.position,
       goTo: (goal) => voyage.flyTo(goal),
-      busy: () => jump.busy || message.stopped,
+      busy: () => busy() || message.stopped,
     })).catch((error: unknown) => console.warn(error));
   }
   if (store) {
@@ -283,14 +316,14 @@ async function start(): Promise<void> {
       picture,
       flying: () => !!voyage.trip,
       goTo: (goal) => voyage.flyTo(goal),
-      busy: () => jump.busy || message.stopped,
+      busy: () => busy() || message.stopped,
       paused: () => !!photo?.open,
       found: () => sound?.chime(),
     })).catch((error: unknown) => console.warn(error));
     // Bookmarks, loaded apart as the journal is. None with the text hidden.
     if (!options.clean && !message.stopped) {
       void import('./bookmarks').then(({ startBookmarks }) => {
-        bookmarks = startBookmarks({ voyage, busy: () => jump.busy || message.stopped });
+        bookmarks = startBookmarks({ voyage, busy: () => busy() || message.stopped });
       }).catch((error: unknown) => console.warn(error));
     }
     const save = () => store.save(voyage.spot);
@@ -307,6 +340,7 @@ async function start(): Promise<void> {
     flyingThere: () => !!voyage.trip,
     flyTo: (name: string) => voyage.flyTo(destination(name)!),
     jumpTo: (name: string) => jump.to(destination(name)!),
+    warpTo: (name: string) => warpTo(destination(name)!),
     place: () => ({ near: voyage.near.name, named: name().name, frame: voyage.flight.position.frame.name, fromEarth: length(displacement(earth.position, voyage.flight.position)) }),
     distance: () => voyage.distance(sagittariusA),
     exposure: () => scene.finish.reading(),

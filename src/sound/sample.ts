@@ -1,6 +1,7 @@
 /**
  * The listening sample (sample.html): not part of the game. tools/sound-sample.mjs makes one file of the two.
  */
+import { IMPACT, STRETCH, TUNNEL } from '../flight/warpJump';
 import { createFrame } from '../space/frames';
 import { LIGHT_YEAR } from '../space/units';
 import { neutronStars } from '../world/neutronStars';
@@ -73,10 +74,20 @@ $('#chime').onclick = () => {
   tapped();
   sound.chime();
 };
+let warping: number[] = [];
+$('#warp').onclick = () => {
+  tapped();
+  warping.forEach(clearTimeout);
+  sound.warp.end();
+  // A moment for the sound to wake, then the cues as the game gives them.
+  const cue = (seconds: number, run: () => void) => window.setTimeout(run, 200 + seconds * 1000);
+  warping = [cue(0, () => sound.warp.enter(false)), cue(STRETCH, () => sound.warp.tunnel()), cue(STRETCH + TUNNEL, () => sound.warp.arrive(IMPACT))];
+};
 $('#flight').onclick = () => { flight = flight ? 0 : performance.now(); tapped(); };
 $('#stop').onclick = () => {
   music = spot = null;
   flight = 0;
+  warping.forEach(clearTimeout);
   sound.stop();
   apply();
 };

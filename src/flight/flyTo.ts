@@ -14,7 +14,7 @@ import { FASTEST, warpSpeed } from './warp';
  */
 const NEAR = { ease: 0.9, least: 0.15, from: 0.5 }, FAR = { ease: 0.6, least: 0.3, from: 0 };
 /** A goal further than this is out of the system. */
-const OUT = 0.1 * LIGHT_YEAR;
+export const OUT = 0.1 * LIGHT_YEAR;
 const TURN = 1.1; // radians per second at most
 const TURN_EASE = 1.2; // radians per second, gained each second
 const FACING = 0.99999; // the cosine of how nearly the ship must face its goal to have arrived
@@ -67,15 +67,20 @@ export function arrivalAt(goal: Place, from: Flight): Flight {
       flat = add(scale(towards, cosine), scale(aside, side * Math.sqrt(1 - cosine * cosine)));
     }
   }
-  const away = goal.arrival.way ?? add(scale(flat, Math.cos(elevation)), scale(axis, Math.sin(elevation)));
+  return arrivalFrom(goal, goal.arrival.way ?? add(scale(flat, Math.cos(elevation)), scale(axis, Math.sin(elevation))), from.fov);
+}
+
+/** At rest off the goal on this side, at the arrival distance, facing it and upright. away: a unit vector from the goal. */
+export function arrivalFrom(goal: Place, away: Vec3, fov: number): Flight {
+  const axis = goal.axis ?? UP;
   const position = rebase(move(goal.position, scale(away, goal.arrival.distance * goal.radius)));
   const forward = sight(goal, scale(away, goal.arrival.distance * goal.radius)), upright = sub(axis, scale(forward, dot(axis, forward)));
   const up = normalize(length(upright) > 1e-6 ? upright : sidesOf(forward)[0]);
-  return { position, velocity: [0, 0, 0], drive: [0, 0, 0], forward, up, right: cross(forward, up), fov: from.fov, turning: 0 };
+  return { position, velocity: [0, 0, 0], drive: [0, 0, 0], forward, up, right: cross(forward, up), fov, turning: 0 };
 }
 
 /** Which way an arrival looks, from so many metres off the goal: at the goal, or at what it shows beside it. */
-const sight = ({ arrival: { aim } }: Place, offset: Vec3): Vec3 => normalize(sub(aim ?? [0, 0, 0], offset));
+export const sight = ({ arrival: { aim } }: Place, offset: Vec3): Vec3 => normalize(sub(aim ?? [0, 0, 0], offset));
 
 /** An automatic flight under way. */
 export interface Trip {

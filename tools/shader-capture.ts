@@ -87,6 +87,8 @@ export async function captureShaders(filtered = true): Promise<Shader[]> {
   renderer.setRenderTarget(null);
   finish.measure(1 / 60);
   finish.draw();
+  finish.warp({ picture: 1, inner: 0.5, outer: 2, edge: 0.1, tunnel: 1, open: 0.5, length: 1, travel: 1, swell: 0.5, bulge: 0.3, ring: 0.5, ripple: 0.02, fringe: 0.5 });
+  finish.draw();
   renderer.dispose();
   return shaders;
 }

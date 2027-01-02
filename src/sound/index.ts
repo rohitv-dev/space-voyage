@@ -1,4 +1,5 @@
 import type { Position } from '../space/frames';
+import type { WarpCues } from '../game/warpCues';
 import type { Place } from '../world/types';
 import { QUIET } from './mood';
 import { readMood } from './read';
@@ -26,7 +27,7 @@ export interface Choice {
 }
 
 /** The game's sound. It reads the game on a timer of its own, so that it never disturbs a frame. */
-export function startSound(game: Game, choice: Choice): { chime(): void } {
+export function startSound(game: Game, choice: Choice): { chime(): void; readonly warp: WarpCues } {
   const sound = new Sound();
   let mood = QUIET;
   const read = () => sound.setMood(mood = readMood(game.places(), game.position(), game.speed(), game.flying(), mood.flying));
@@ -59,5 +60,5 @@ export function startSound(game: Game, choice: Choice): { chime(): void } {
   if (!game.stopped()) sound.prepare();
   apply();
   if (document.hidden) sound.setHidden(true);
-  return { chime: () => sound.chime() };
+  return { chime: () => sound.chime(), warp: sound.warp };
 }

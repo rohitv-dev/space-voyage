@@ -1,11 +1,14 @@
 import type { Moment, Visited } from '../render/Layer';
 import { flightView, startFlight, stepFlight, turnView, type Axes, type Flight, type FlightInput } from '../flight/flight';
-import { angleBetween, arrivalAt, planTrip, SETTLED, stepFlyTo, swingView, takeOver, trueMotion, type Trip } from '../flight/flyTo';
+import { canWarpNear, leavingUp, nearPath, type NearPath } from '../flight/nearWarp';
+import { NEAR_AFTER, nearWarpAt, type WarpLook } from '../flight/warpJump';
+import { angleBetween, arrivalAt, OUT, planTrip, SETTLED, stepFlyTo, swingView, takeOver, trueMotion, type Trip } from '../flight/flyTo';
 import type { View } from '../render/view';
 import { LightTravel, obstacle } from '../home/light';
 import { LIGHT, TOP_EXPONENT } from '../home/numbers';
 import { displacement, move, rebase } from '../space/frames';
-import { cross, length, normalize, scale, type Vec3 } from '../space/vec3';
+import { cross, dot, length, normalize, scale, sub, type Vec3 } from '../space/vec3';
+import { sidesOf } from '../world/directions';
 import { handcrafted } from '../world/handcrafted';
 import { nearest, room } from '../world/nearest';
 import { shareAt } from '../world/clock';
@@ -14,7 +17,7 @@ import { ORBITS_MOVE, orbitTo } from '../world/orbiting';
 import type { Space } from '../world/space';
 import type { Found } from '../world/cells';
 import type { Home } from '../world/home';
-import type { Destination, Place } from '../world/types';
+import { isPlace, type Destination, type Place } from '../world/types';
 import { Carry } from './carry';
 import { ImaginedNebulae } from './ImaginedNebulae';
 import { LoneHoles } from './LoneHoles';
@@ -40,6 +43,12 @@ const CRAWL = 1e-3;
  */
 const NEARBY = 3, GENTLE_START = 0.1, GENTLE = 3.5;
 
+/** A warp within a system that is going on. */
+interface NearWarp { readonly goal: Place; readonly path: NearPath; seconds: number; arrived: boolean; done(): void }
+
+/** Radians: a view this near its goal is lined up with it for a warp. */
+const LINED_UP = 0.02;
+
 /** An imagined object with no name yet: a galaxy as the cells hold it, or the cell of a lone hole. */
 /** itself: the galaxy is meant, not its black hole. */
 export type Imagined = { readonly galaxy: Found; readonly itself?: boolean } | { readonly home: Home; readonly cell: readonly [number, number, number] }
@@ -52,6 +61,10 @@ export class Voyage {
   flight: Flight;
   /** The automatic flight under way, if any. */
   trip?: Trip;
+  /** Set while the view turns to the goal of a warp jump. */
+  private aim?: { readonly goal: Destination; turning: number; done(lined: boolean): void };
+  /** Set from the start of a warp within a system until its picture has settled. */
+  private warp?: NearWarp;
   /** Set while the ship flies at the speed of light. */
   private light?: LightTravel;
   /** The power of ten times light speed that was last chosen: light speed goes at it, and it is kept for next time. */
@@ -144,19 +157,24 @@ export class Voyage {
     const pressed = input.move.some((value, axis) => value !== 0 && Math.sign(value) !== Math.sign(this.moved[axis]));
     this.moved = input.move;
     if ((this.trip && input.move.some(Boolean)) || (this.light && pressed)) this.stop();
+    if (input.move.some(Boolean)) this.cancelLineUp();
     // At light speed the planets' clock stands: in real time they would barely move, and the camera goes with none.
-    if (!this.light) this.moveWorld(seconds);
-    if (this.light) this.shine(seconds);
+    // In a warp within a system too, so that the goal stays where it was aimed at.
+    if (!this.light && (!this.warp || this.warp.arrived)) this.moveWorld(seconds);
+    if (this.warp) this.warpOn(seconds);
+    else if (this.light) this.shine(seconds);
     else if (this.trip) this.fly(input.turn, seconds);
+    else if (this.aim) this.turnToAim(seconds);
     else {
       this.pace.updateRoom(seconds, !input.move.some(Boolean));
       this.flight = stepFlight(this.flight, this.gently(input, seconds), seconds, this.near, this.pace.room);
     }
     this.space.update(this.flight.position, seconds);
-    this.lone.look(this.flight.position, this.speed, this.trip?.goal);
-    this.clouds.look(this.flight.position, this.trip?.goal);
+    const goal = this.trip?.goal ?? this.warp?.goal;
+    this.lone.look(this.flight.position, this.speed, goal);
+    this.clouds.look(this.flight.position, goal);
     this.unlooked += seconds;
-    if (!this.trip && this.unlooked >= LOOK_EVERY) {
+    if (!this.trip && !this.warp && this.unlooked >= LOOK_EVERY) {
       this.unlooked = 0;
       this.visits.reach();
     }
@@ -164,6 +182,102 @@ export class Voyage {
   }
 
   get atLightSpeed(): boolean { return !!this.light; }
+
+  get liningUp(): boolean { return !!this.aim; }
+
+  /**
+   * Stops where it is and turns the view to the goal, for a warp jump there. True once it faces it. False if anything
+   * else was asked of the ship first: movement, a stop, a flight, a jump or light speed.
+   */
+  lineUp(goal: Destination): Promise<boolean> {
+    this.endWarp();
+    this.cancelLineUp();
+    if (this.trip || this.light) this.stop();
+    this.gentle = undefined;
+    this.flight = { ...this.flight, velocity: [0, 0, 0], drive: [0, 0, 0], turning: 0 };
+    return new Promise((done) => { this.aim = { goal, turning: 0, done }; });
+  }
+
+  cancelLineUp(): void { this.endLineUp(false); }
+
+  private endLineUp(lined: boolean): void {
+    const aim = this.aim;
+    this.aim = undefined;
+    aim?.done(lined);
+  }
+
+  /** One frame of lining up. */
+  private turnToAim(seconds: number): void {
+    const aim = this.aim!, { flight } = this;
+    const offset = displacement(flight.position, aim.goal.position);
+    const forward = length(offset) > 0 ? normalize(offset) : flight.forward;
+    // Up stays as near to what it was as facing the goal allows. For a warp within the system, which shows the sky all
+    // along, it rolls towards the arrival's up already here, at the gentle rate of this turn.
+    const { goal } = aim;
+    const wanted = isPlace(goal) && canWarpNear(flight, goal) ? leavingUp(flight, goal) : flight.up;
+    const lean = sub(wanted, scale(forward, dot(wanted, forward)));
+    const up = length(lean) > 1e-6 ? normalize(lean) : sidesOf(forward)[0];
+    const to = { forward, up, right: cross(forward, up) };
+    const swing = swingView(flight, to, aim.turning, seconds);
+    aim.turning = swing.turning;
+    this.flight = { ...flight, right: swing.view.right, up: swing.view.up, forward: swing.view.forward };
+    // Not to the last hair, which takes seconds: the jump cuts away from here.
+    if (swing.aligned || angleBetween(this.flight, to) < LINED_UP) this.endLineUp(true);
+  }
+
+  /** A warp within a system is going on, which the game treats as a jump. */
+  get warping(): boolean { return !!this.warp; }
+  /** The one that is going on, by its own clock, for the sound. */
+  get nearWarp(): NearWarp | undefined { return this.warp; }
+  /** What its picture is made of now. */
+  get warpLook(): WarpLook | undefined { return this.warp && nearWarpAt(this.warp.seconds, this.warp.path.lasts); }
+
+  /**
+   * Flies there at once and for real, if the goal is a solid thing in this system: resolves when it is over.
+   * Nothing if not, which is for the warp by tunnel.
+   */
+  warpNear(destination: Destination): Promise<void> | undefined {
+    // Before it is made a place, which for a far object of a catalogue would be for nothing.
+    if (length(displacement(this.flight.position, destination.position)) > OUT) return undefined;
+    const goal = this.visits.recall(destination);
+    if (!canWarpNear(this.flight, goal)) return undefined;
+    this.endWarp();
+    this.cancelLineUp();
+    if (this.trip || this.light) this.stop();
+    this.gentle = this.looked = undefined;
+    this.flight = { ...this.flight, velocity: [0, 0, 0], drive: [0, 0, 0], turning: 0 };
+    const path = nearPath(this.flight, goal, this.places);
+    return new Promise((done) => { this.warp = { goal, path, seconds: 0, arrived: false, done }; });
+  }
+
+  /** One frame of it. */
+  private warpOn(seconds: number): void {
+    const warp = this.warp!;
+    try {
+      warp.seconds += seconds;
+      if (!warp.arrived) {
+        this.flight = warp.path.at(warp.seconds);
+        if (warp.seconds >= warp.path.lasts) {
+          warp.arrived = true;
+          this.visits.arriveAt(warp.goal);
+          this.takeUp(warp.goal);
+        }
+      }
+      if (warp.seconds >= warp.path.lasts + NEAR_AFTER) this.endWarp();
+    } catch (error) {
+      this.endWarp(); // whatever went wrong, the controls come back
+      throw error;
+    }
+  }
+
+  /** Ends it, wherever it is. */
+  private endWarp(): void {
+    const warp = this.warp;
+    if (!warp) return;
+    this.warp = undefined;
+    if (!warp.arrived) this.takeUp();
+    warp.done();
+  }
 
   /** Chooses ten times more of light speed, or ten times less. */
   stepLight(by: number): void { this.lightExponent = Math.min(TOP_EXPONENT, Math.max(0, this.lightExponent + by)); }
@@ -173,6 +287,8 @@ export class Voyage {
    * which stoppedShort then names.
    */
   startLight(): boolean {
+    this.endWarp();
+    this.cancelLineUp();
     if (this.trip) this.stop();
     const { metres, place } = obstacle(this.flight.position, normalize(this.flight.forward), this.places);
     if (metres < 1000) {
@@ -246,6 +362,8 @@ export class Voyage {
 
   /** Starts an automatic flight from what the player sees. */
   flyTo(destination: Destination): void {
+    this.endWarp();
+    this.cancelLineUp();
     if (this.light) this.stop();
     // A view of the player's own turns to the new goal gently, not at the old flight's rate of turning.
     if (this.looked) this.flight = { ...this.flight, turning: 0 };
@@ -260,6 +378,8 @@ export class Voyage {
 
   /** Puts the camera where an automatic flight to the goal would end, at rest. The cells there are not made yet: see settle. */
   jumpTo(destination: Destination): void {
+    this.endWarp();
+    this.cancelLineUp();
     this.trip = this.ship = this.looked = this.light = undefined;
     const goal = this.visits.recall(destination);
     this.visits.arriveAt(goal);
@@ -273,6 +393,7 @@ export class Voyage {
    * hole: beside the black hole of that galaxy instead.
    */
   standBeside(destination: Destination, view: (place: Place) => View, hole = false): Place {
+    this.endWarp();
     let goal = this.visits.recall(destination);
     if (hole) {
       const its = this.visits.ofPlace(goal)?.hole;
@@ -361,6 +482,7 @@ export class Voyage {
       this.setTime(before);
       return false;
     }
+    this.endWarp();
     this.visits.arriveAt(place!);
     const right = normalize(cross(forward, up));
     this.trip = this.ship = this.looked = this.light = undefined;
@@ -371,6 +493,8 @@ export class Voyage {
 
   /** Ends an automatic flight or light speed, wherever it is. The view stays as it is. */
   stop(): void {
+    this.endWarp();
+    this.cancelLineUp();
     if (this.light) {
       this.light = undefined;
       this.flight = { ...this.flight, velocity: [0, 0, 0], drive: [0, 0, 0] };
